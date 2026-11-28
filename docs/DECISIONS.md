@@ -82,6 +82,13 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 
 **Rota saklama süresi (26 Kasım 2026):** Ayarlanabilir: 3 ay / 12 ay (varsayılan) / süresiz. Süresi dolan yolculukların rota noktaları silinir (+ WAL kırpma); yolculuğun kendisi (tarih, süre, mesafe, durum) kalır. Gerekçe: süresiz rota geçmişi ev, iş ve tüm eski park yerlerini ortaya çıkarır; "son 3 park" kuralının gizlilik amacını korur. Süre, "şimdi" ile son yolculuğun bitişinden erken olana göre hesaplanır: cihaz saati ileri alınırsa yeni rotalar geri dönüşsüz silinmez; bunun bedeli, en son yolculuğun rotasının bir sonraki yolculuğa kadar kalmasıdır.
 
+**Manuel düzeltmeler (28 Kasım 2026):** Kullanıcı en iyi bilen kişidir; elle yapılan düzeltme otomatik kararların önüne geçer.
+- **Belirsiz yolculuğu onaylama / geri alma:** "Bu benim aracımdı" belirsiz yolculuğu onaylı yapar (istatistiğe girer; geriye dönük park yazılmaz). "Araç değildim" onaylı yolculuğu belirsiz yapar; o yolculuğun parkı silinir.
+- **Park yerini düzeltme:** Haritada seçilen nokta "elle" kaynaklı, yüksek güvenli park olur ve güncel parkın yerini alır; otomatik düşük güvenli bir kayıt onu ezemez, yalnızca sonraki bir yolculuğun parkı geçer. Ekranda "Elle düzeltildi" yazar; geofence yeni noktaya taşınır.
+- **Tek yolculuğu silme:** Yolculuk, rotası ve parkı kalıcı silinir (onaylı); güncel park silinirse bir önceki park güncel olur, geofence ona taşınır ya da kalkar.
+- **Bölme:** Yolculuk rota üzerindeki bir noktadan ikiye bölünür; mesafeler parçalardan yeniden hesaplanır, park sonraki parçada kalır.
+- **Birleştirme:** Ardışık iki yolculuk tek yolculuk olur (aradaki park silinir, sonrakinin parkı kalır); biri belirsizse sonuç belirsizdir.
+
 ## Teknik kararlar
 
 Algılama ve veri yazımı tamamen Swift'te; React Native yalnızca arayüz. Uygulama arka planda uyandığında JS tarafı hazır olmayabilir.
