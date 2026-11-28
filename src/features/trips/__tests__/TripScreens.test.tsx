@@ -28,7 +28,7 @@ const trip = (over: Partial<TripRecord> = {}): TripRecord => ({
   distanceMeters: 12_400,
   ...over,
 });
-const pt = (lat: number) => ({ latitude: lat, longitude: -40.0 });
+const pt = (lat: number) => ({ latitude: lat, longitude: -40.0, timestamp: 1_800_000_000_000 + Math.round((lat - 41) * 1e7) });
 const info = (els: ReturnType<typeof flatten>) =>
   Object.fromEntries(all(els, 'InfoRow').map((e) => [e.props.label as string, e.props.value as string]));
 

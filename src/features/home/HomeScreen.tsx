@@ -40,6 +40,8 @@ export type HomeNavigation = {
   diagnosticsValue?: string;
   /** Settings page; omitted in previews. */
   settingsValue?: string;
+  /** Manual park correction page; omitted in previews. */
+  fixParkValue?: string;
 };
 
 export function HomeScreen({
@@ -85,8 +87,16 @@ export function HomeScreen({
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
             <TimeRow label="Park edildi" date={new Date(park.parkedAt)} />
-            <InfoRow label="Güven" value={confidenceCopy[park.confidence].label} />
+            <InfoRow
+              label="Güven"
+              value={park.source === 'manual' ? 'Elle düzeltildi' : confidenceCopy[park.confidence].label}
+            />
             <PrimaryButton label="Yürüyüş rotası" iconName="directions" onPress={() => actions.onDirections(park)} />
+            {navigation?.fixParkValue ? (
+              <NavRow value={navigation.fixParkValue}>
+                <NavLabel title="Park yerini düzelt" iconName="edit" />
+              </NavRow>
+            ) : null}
           </>
         ) : (
           <>

@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
-import { Linking } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
-import CarCrumbDetection, { type ParkingRecord } from './modules/carcrumb-detection';
+import CarCrumbDetection, { type ManualEditResult, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
 import { Screen } from './src/design/components';
 import { HomeScreen } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
@@ -13,7 +13,11 @@ import { markAsked } from './src/features/permissions/asked';
 import { nextOnboardingStep } from './src/features/permissions/flow';
 import { OnboardingScreen } from './src/features/permissions/OnboardingScreen';
 import { DesignPreview, requestedPreview } from './src/features/preview/DesignPreview';
-import { HISTORY, HistoryPage, TripPage, tripIdFromValue } from './src/features/trips/TripScreens';
+import { FIX_PARK, FixParkPage, SplitPage, splitIdFromValue, type TripEditActions } from './src/features/trips/EditScreens';
+import { nextTrip } from './src/features/trips/edit';
+import { editErrorMessage } from './src/features/trips/editErrors';
+import type { RouteCoordinate } from './src/features/trips/camera';
+import { HISTORY, HistoryPage, TripPage, tripIdFromValue, tripValue } from './src/features/trips/TripScreens';
 import { useTripRoute, useTrips } from './src/features/trips/useTrips';
 
 export default function App() {
@@ -42,6 +46,25 @@ function Root() {
         .then(refresh);
     },
     [refresh],
+  );
+
+  /** Runs a manual correction, refreshes everything, reports a rejection in Turkish. */
+  const runEdit = useCallback(
+    (fn: () => Promise<ManualEditResult>, onDone?: (result: ManualEditResult) => void) => {
+      fn().then(
+        (result) => {
+          void refresh();
+          void history.refresh();
+          onDone?.(result);
+        },
+        (e: unknown) => {
+          Alert.alert('Düzeltme yapılamadı', editErrorMessage(e));
+          void refresh();
+          void history.refresh();
+        },
+      );
+    },
+    [refresh, history],
   );
 
   const onDirections = useCallback((park: ParkingRecord) => {
@@ -84,12 +107,30 @@ function Root() {
     );
   }
 
-  const pushedTrips = path
-    .map(tripIdFromValue)
-    .flatMap((id) => history.trips.filter((t) => t.id === id));
-  // A trip on the stack that no longer exists (history deleted, beyond the list limit) would
+  const tripOf = (id: number | null) => (id === null ? undefined : history.trips.find((t) => t.id === id));
+  const idOf = (v: string) => tripIdFromValue(v) ?? splitIdFromValue(v);
+  const pushedTrips = path.map(tripIdFromValue).flatMap((id) => tripOf(id) ?? []);
+  const pushedSplits = path.map(splitIdFromValue).flatMap((id) => tripOf(id) ?? []);
+  // A trip on the stack that no longer exists (deleted, merged, beyond the list limit) would
   // leave an empty page: drop such values from the path.
-  const knownPath = path.filter((v) => tripIdFromValue(v) === null || history.trips.some((t) => t.id === tripIdFromValue(v)));
+  const knownPath = path.filter((v) => idOf(v) === null || tripOf(idOf(v)) !== undefined);
+
+  const tripActions: TripEditActions = {
+    onSetConfirmed: (trip, confirmed) => runEdit(() => CarCrumbDetection.setTripConfirmed(trip.id, confirmed)),
+    onDelete: (trip) =>
+      runEdit(
+        () => CarCrumbDetection.deleteTrip(trip.id),
+        () => setPath((p) => p.filter((v) => idOf(v) !== trip.id)),
+      ),
+    // The merged trip keeps the later trip's id.
+    onMergeWithNext: (trip, next) =>
+      runEdit(
+        () => CarCrumbDetection.mergeTrips(trip.id, next.id),
+        (r) => setPath(r.tripId === null ? [HISTORY] : [HISTORY, tripValue(r.tripId)]),
+      ),
+  };
+  const location = d?.location.authorization;
+  const showUserLocation = location === 'whenInUse' || location === 'always';
   if (history.loaded && knownPath.length !== path.length) setPath(knownPath);
 
   return (
@@ -105,6 +146,7 @@ function Root() {
         historyValue: HISTORY,
         diagnosticsValue: DIAGNOSTICS,
         settingsValue: SETTINGS,
+        fixParkValue: FIX_PARK,
         destinations: (
           <>
             <HistoryPage trips={history.trips} loaded={history.loaded} />
@@ -118,8 +160,27 @@ function Root() {
                 }}
               />
             ) : null}
+            {path.includes(FIX_PARK) ? (
+              <PushedFixPark
+                current={data.parking}
+                showUserLocation={showUserLocation}
+                onSave={(point) =>
+                  runEdit(
+                    () => CarCrumbDetection.setManualParking(point.latitude, point.longitude),
+                    () => setPath([]),
+                  )
+                }
+              />
+            ) : null}
             {pushedTrips.map((trip) => (
-              <PushedTrip key={trip.id} trip={trip} />
+              <PushedTrip key={trip.id} trip={trip} next={nextTrip(history.trips, trip)} actions={tripActions} />
+            ))}
+            {pushedSplits.map((trip) => (
+              <PushedSplit
+                key={trip.id}
+                trip={trip}
+                onSplit={(t, index) => runEdit(() => CarCrumbDetection.splitTrip(t.id, index), () => setPath([HISTORY]))}
+              />
             ))}
           </>
         ),
@@ -128,9 +189,40 @@ function Root() {
   );
 }
 
-function PushedTrip({ trip }: { trip: Parameters<typeof TripPage>[0]['trip'] }) {
+function PushedTrip({ trip, next, actions }: { trip: TripRecord; next: TripRecord | null; actions: TripEditActions }) {
   const route = useTripRoute(trip.id, loadRoute);
-  return <TripPage trip={trip} route={route} />;
+  return <TripPage trip={trip} route={route} edit={{ next, actions }} />;
+}
+
+function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: TripRecord, atIndex: number) => void }) {
+  const route = useTripRoute(trip.id, loadRoute);
+  const points = route.status === 'ready' ? route.points : [];
+  const [index, setIndex] = useState<number | null>(null);
+  // Start in the middle of the route once it is loaded.
+  const current = index ?? Math.max(1, Math.floor(points.length / 2));
+  return <SplitPage trip={trip} route={points} index={current} onIndexChange={setIndex} onSplit={onSplit} />;
+}
+
+function PushedFixPark({
+  current,
+  showUserLocation,
+  onSave,
+}: {
+  current: ParkingRecord | null;
+  showUserLocation: boolean;
+  onSave: (point: RouteCoordinate) => void;
+}) {
+  const [picked, setPicked] = useState<RouteCoordinate | null>(null);
+  return (
+    <FixParkPage
+      current={current}
+      picked={picked}
+      onPick={setPicked}
+      onSave={onSave}
+      showUserLocation={showUserLocation}
+      fallbackCenter={null}
+    />
+  );
 }
 
 /** Mounted only while the diagnostics page is pushed, so its 5 s polling stops on back. */

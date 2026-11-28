@@ -1,0 +1,19 @@
+import type { ManualEditErrorCode } from '../../../modules/carcrumb-detection';
+
+/** User-facing Turkish text for manual-edit rejections (native messages are English and generic). */
+export const editErrorCopy: Record<ManualEditErrorCode, string> = {
+  ERR_TRIP_NOT_FOUND: 'Bu yolculuk artık yok.',
+  ERR_TRIP_OPEN: 'Süren bir yolculuk düzeltilemez. Yolculuk bitince tekrar dene.',
+  ERR_INVALID_SPLIT_POINT: 'Bu noktadan bölünemez. Rotanın başı ve sonu dışında bir nokta seç.',
+  ERR_TRIPS_NOT_ADJACENT: 'Bu iki yolculuk ardışık değil; birleştirilemez.',
+  ERR_INVALID_COORDINATE: 'Seçilen nokta geçersiz.',
+  ERR_INVALID_ARGUMENT: 'Düzeltme uygulanamadı.',
+  ERR_STORE_UNAVAILABLE: 'Kayıtlar şu an okunamıyor. Telefonun kilidi açıkken tekrar dene.',
+  ERR_STORE: 'Düzeltme kaydedilemedi.',
+};
+
+/** Maps a rejection to Turkish text; unknown codes get a generic message (never the raw error). */
+export function editErrorMessage(e: unknown): string {
+  const code = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
+  return (editErrorCopy as Record<string, string>)[code] ?? 'Düzeltme uygulanamadı.';
+}

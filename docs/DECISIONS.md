@@ -72,7 +72,7 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 - **Zaman aşımları (24 Kasım 2026):** Olası parkta 10 dk boyunca araç hareketi yoksa park düşük güvenle yazılır (araç bağlantısı yoksa yolculuk "belirsiz" kapanır). Sürüşte 15 dk hareketsizlik + araç bağlantısının kopması sürüş sonu sayılır; park duruş noktasına düşük güvenle yazılır (telefonu araçta unutma). Olası parkta 10 dk dolduğunda araç bağlantısı hâlâ açıksa park yazılmaz, sürüşe dönülür. Mutlak sınır: sürüşte 60 dk hareketsizlikte bağlantı açık olsa bile yolculuk biter, park düşük güvenle yazılır. GPS hiçbir durumda süresiz açık kalmaz.
 - **Araç sinyali:** İlk 2–3 yolculuktan sonra ortak Bluetooth cihazı önerilir ("Bu senin araban mı?"). `.carAudio` veya kayıtlı araç portu güveni artırır; kopması güçlü bitiş sinyalidir.
 - **Hata dengesi:** Düşük güvenli park kaydı aynı park olayında yüksek güvenlinin üzerine yazılmaz; son 3 park noktası tutulur. "Arabam nerede" en yeni onaylı parkı gösterir, düşük güvenli olsa bile: belirsiz yolculuk park yazmadığı için daha yeni bir park, aracın yer değiştirdiğinin kanıtıdır. Eski yüksek güvenli kayıt alternatif olarak listede kalır (25 Kasım 2026). Araç bağlantısı olmayan yolculuk "belirsiz" kaydedilir, onaylanana kadar istatistiğe girmez ve park yazmaz.
-- **Geofence:** Park geofence'i yalnızca yeni bir park yazılınca değişir; bağlantısız ("belirsiz") bir yolculuk onu silmez.
+- **Geofence:** Park geofence'i yalnızca yeni bir park yazılınca değişir; bağlantısız ("belirsiz") bir yolculuk onu silmez. İstisna: manuel düzeltme güncel parkı değiştirir ya da silerse geofence yeni güncel parka taşınır ya da kalkar.
 - **Durum geri yükleme:** Olası parkta kalmış ve araç bağlantısı olan yolculuk, geri yüklemede süresi ne olursa olsun düşük güvenli park olarak kapanır.
 - **Kurtarma:** Uygulama uzun süre uyanamadıysa, açılışta 7 günlük hareket geçmişinden kaçırılan yolculuklar rotasız, "kurtarılan" etiketiyle çıkarılır.
 
@@ -84,9 +84,9 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 
 **Manuel düzeltmeler (28 Kasım 2026):** Kullanıcı en iyi bilen kişidir; elle yapılan düzeltme otomatik kararların önüne geçer.
 - **Belirsiz yolculuğu onaylama / geri alma:** "Bu benim aracımdı" belirsiz yolculuğu onaylı yapar (istatistiğe girer; geriye dönük park yazılmaz). "Araç değildim" onaylı yolculuğu belirsiz yapar; o yolculuğun parkı silinir.
-- **Park yerini düzeltme:** Haritada seçilen nokta "elle" kaynaklı, yüksek güvenli park olur ve güncel parkın yerini alır; otomatik düşük güvenli bir kayıt onu ezemez, yalnızca sonraki bir yolculuğun parkı geçer. Ekranda "Elle düzeltildi" yazar; geofence yeni noktaya taşınır.
+- **Park yerini düzeltme:** Haritada seçilen nokta "elle" kaynaklı, yüksek güvenli park olur ve güncel parkın yerini alır; otomatik düşük güvenli bir kayıt onu ezemez, yalnızca sonraki bir yolculuğun parkı geçer. Ekranda "Elle düzeltildi" yazar; geofence yeni noktaya taşınır. Elle park, en yeni yolculuk kapalı ve onaylıysa ona bağlanır ve o yolculuğun yanlış otomatik parkının yerine geçer; aksi halde yolculuğa bağlanmaz. Sürüş sırasında elle park yapılamaz.
 - **Tek yolculuğu silme:** Yolculuk, rotası ve parkı kalıcı silinir (onaylı); güncel park silinirse bir önceki park güncel olur, geofence ona taşınır ya da kalkar.
-- **Bölme:** Yolculuk rota üzerindeki bir noktadan ikiye bölünür; mesafeler parçalardan yeniden hesaplanır, park sonraki parçada kalır.
+- **Bölme:** Yolculuk rota üzerindeki bir noktadan ikiye bölünür; kayıtlı toplam mesafe parçaların rota uzunlukları oranında paylaştırılır (toplam korunur), park sonraki parçada kalır. Yeni parça listede asıl yolculuğun hemen ardından gelir (`trips.listOrder`).
 - **Birleştirme:** Ardışık iki yolculuk tek yolculuk olur (aradaki park silinir, sonrakinin parkı kalır); biri belirsizse sonuç belirsizdir.
 
 ## Teknik kararlar

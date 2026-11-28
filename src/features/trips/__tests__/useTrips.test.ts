@@ -108,7 +108,7 @@ describe('useTrips', () => {
 });
 
 describe('useTripRoute', () => {
-  const pt = (lat: number) => ({ latitude: lat, longitude: -40.0 });
+  const pt = (lat: number) => ({ latitude: lat, longitude: -40.0, timestamp: 1_800_000_000_000 + Math.round((lat - 41) * 1e7) });
 
   it('loading, then the route', async () => {
     const load = jest.fn().mockResolvedValue([pt(41.0), pt(41.01)]);
@@ -135,7 +135,7 @@ describe('useTripRoute', () => {
   });
 
   it('tripId change: back to loading, loads the new trip, the old answer is ignored', async () => {
-    const first = deferred<{ latitude: number; longitude: number }[]>();
+    const first = deferred<{ latitude: number; longitude: number; timestamp: number }[]>();
     const load = jest
       .fn()
       .mockReturnValueOnce(first.promise)
@@ -153,7 +153,7 @@ describe('useTripRoute', () => {
   });
 
   it('unmount: a late route or error sets no state', async () => {
-    const ok = deferred<{ latitude: number; longitude: number }[]>();
+    const ok = deferred<{ latitude: number; longitude: number; timestamp: number }[]>();
     harness.render(() => useTripRoute(1, () => ok.promise));
     harness.unmount();
     ok.resolve([pt(41.0)]);
@@ -161,7 +161,7 @@ describe('useTripRoute', () => {
     expect(harness.setCallsAfterUnmount).toBe(0);
 
     harness.reset();
-    const bad = deferred<{ latitude: number; longitude: number }[]>();
+    const bad = deferred<{ latitude: number; longitude: number; timestamp: number }[]>();
     harness.render(() => useTripRoute(1, () => bad.promise));
     harness.unmount();
     bad.reject(new Error('x'));
