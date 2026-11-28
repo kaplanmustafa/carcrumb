@@ -82,8 +82,47 @@ public protocol DetectionStore: AnyObject {
   /// Up to `ParkingPolicy.keepCount` parks, current first.
   func recentParkings() throws -> [StoredParking]
   /// Newest first by write order (row id), not by `startedAt`: the device clock can jump,
-  /// write order cannot (same reasoning as `ParkingPolicy`).
+  /// write order cannot (same reasoning as `ParkingPolicy`). The second part of a split is
+  /// listed right after its original (list key, `ManualEdits.listKeyAfter`), not at the top.
   func trips(limit: Int) throws -> [StoredTrip]
+
+  // MARK: Manual edits (ManualEdits.swift; docs/DECISIONS.md "Manuel düzeltmeler")
+  //
+  // Each one is a single write transaction (all or nothing), never buffered: before the first
+  // unlock they throw `StoreError.unavailable`. A refused edit throws `ManualEditError` and
+  // writes nothing. Edits apply only to closed trips (`ManualEditError.tripOpen` otherwise).
+  // When an edit removed coordinates (park, route points, trip), the WAL is checkpointed and
+  // truncated afterwards (`secure_delete` zeroes the freed content). The result carries the
+  // current park after the edit, so the engine can move the geofence.
+
+  /// "Bu benim aracımdı" (`true`): uncertain → confirmed; no park is written retroactively.
+  /// "Araç değildim" (`false`): confirmed → uncertain; the trip's park is deleted first (an
+  /// uncertain trip has no park, rule 1). Same status again: no-op.
+  @discardableResult
+  func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult
+  /// The user's park point: a high-confidence park with source `manual`, parked at `now`,
+  /// attached to the newest trip when that one is closed and not uncertain (it then replaces
+  /// that trip's automatic park), else to no trip (`ManualEdits.manualParkingTrip`).
+  /// `ParkingPolicy` applies (rule 5 + keep last 3). `tripOpen` when the newest trip is open.
+  @discardableResult
+  func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult
+  /// Deletes the trip, its route points and its park. `tripID` of the result: the deleted id.
+  @discardableResult
+  func deleteTrip(tripID: Int64) throws -> ManualEditResult
+  /// Splits the trip at route position `pointIndex` (as in `tripRoute`): the trip keeps its id
+  /// and becomes the first part [start, point time]; a new row (AUTOINCREMENT id, same status)
+  /// is the second part [point time, end] with the later points; the split point is in both.
+  /// The park moves to the second part. Distances: `ManualEdits.splitPlan`.
+  /// `tripID` of the result: the new second part.
+  @discardableResult
+  func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult
+  /// Merges two closed trips that are adjacent in list order (either argument order). The
+  /// LATER trip's row is kept (its id and park); it gets the earlier trip's start, the routes
+  /// joined in order, `ManualEdits.mergedDistance` and `mergedStatus`. The earlier trip's park
+  /// is deleted; an uncertain result deletes the later one's too. The earlier row is deleted.
+  /// `tripID` of the result: the merged (later) trip's id.
+  @discardableResult
+  func mergeTrips(_ firstID: Int64, _ secondID: Int64) throws -> ManualEditResult
 
   /// History deletion, store part (docs/DECISIONS.md, "Geçmişi silme kontrol listesi"):
   /// all rows (route points included), then `VACUUM`, then WAL checkpoint(TRUNCATE). Also drops writes buffered while
@@ -149,13 +188,15 @@ public struct StoredParking: Equatable, Codable, Sendable {
   public var parkedAt: Date
   /// Timestamp of the chosen fix (can be slightly before `parkedAt`).
   public var fixAt: Date
+  /// Detection or the user ("Elle düzeltildi"). Schema v3; older rows are `auto`.
+  public var source: ParkingSource
 
   // Column names (SQL) differ only for the trip reference.
   enum CodingKeys: String, CodingKey {
-    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt
+    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt, source
   }
 
-  public init(id: Int64, tripID: Int64?, point: ParkPoint) {
+  public init(id: Int64, tripID: Int64?, point: ParkPoint, source: ParkingSource = .auto) {
     self.id = id
     self.tripID = tripID
     self.latitude = point.location.latitude
@@ -164,6 +205,21 @@ public struct StoredParking: Equatable, Codable, Sendable {
     self.confidence = point.confidence
     self.parkedAt = point.parkedAt
     self.fixAt = point.location.timestamp
+    self.source = source
+  }
+
+  /// `source` is optional when decoding (a row read without the v3 column is `auto`).
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int64.self, forKey: .id)
+    tripID = try c.decodeIfPresent(Int64.self, forKey: .tripID)
+    latitude = try c.decode(Double.self, forKey: .latitude)
+    longitude = try c.decode(Double.self, forKey: .longitude)
+    accuracy = try c.decode(Double.self, forKey: .accuracy)
+    confidence = try c.decode(Confidence.self, forKey: .confidence)
+    parkedAt = try c.decode(Date.self, forKey: .parkedAt)
+    fixAt = try c.decode(Date.self, forKey: .fixAt)
+    source = try c.decodeIfPresent(ParkingSource.self, forKey: .source) ?? .auto
   }
 }
 
@@ -176,6 +232,9 @@ public enum ParkingWriteOutcome: String, Equatable, Sendable {
   /// Not written: it would have displaced a high-confidence park of the same trip, or (no
   /// trip) the latest high-confidence park it is not newer than. See `ParkingPolicy`.
   case keptHigherConfidence
+  /// Not written: the same trip already has a manual park (the user's correction wins over
+  /// any automatic park of that trip). `ParkingPolicy` rule 5.
+  case keptManual
   /// Written but removed by the "keep last 3" pruning in the same transaction, so it is not
   /// stored. Should not happen with write-order pruning (a new row is always the newest);
   /// checked after pruning so the outcome always matches the stored data (Karar D: the
@@ -239,13 +298,18 @@ public final class InMemoryDetectionStore: DetectionStore {
 
   @discardableResult
   public func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome {
+    writeParking(point, tripID: tripID, source: .auto)
+  }
+
+  private func writeParking(_ point: ParkPoint, tripID: Int64?, source: ParkingSource) -> ParkingWriteOutcome {
     // An unknown trip id is stored as "no trip" (same as the SQLite foreign key handling).
     let trip = tripID.flatMap { id in tripRows.first { $0.id == id } }
     let tripID = trip?.id
     let sameTrip = tripID.flatMap { id in parkingRows.first { $0.tripID == id } }
     let latestHigh = parkingRows.filter { $0.confidence == .high }.max { $0.id < $1.id }
     let outcome: ParkingWriteOutcome
-    switch ParkingPolicy.decide(point, tripID: tripID, tripStatus: trip?.status, sameTrip: sameTrip, latestHigh: latestHigh) {
+    switch ParkingPolicy.decision(
+      for: point, source: source, tripID: tripID, tripStatus: trip?.status, sameTrip: sameTrip, latestHigh: latestHigh) {
     case let .reject(rejection):
       return rejection
     case let .replace(existingID):
@@ -257,7 +321,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     }
     let newID = nextParkingID
     nextParkingID += 1
-    parkingRows.append(StoredParking(id: newID, tripID: tripID, point: point))
+    parkingRows.append(StoredParking(id: newID, tripID: tripID, point: point, source: source))
     prune()
     return parkingRows.contains { $0.id == newID } ? outcome : .notKept
   }
@@ -315,7 +379,7 @@ public final class InMemoryDetectionStore: DetectionStore {
   }
 
   public func trips(limit: Int) throws -> [StoredTrip] {
-    Array(tripRows.sorted { $0.id > $1.id }.prefix(max(0, limit)))
+    Array(tripsNewestFirst().prefix(max(0, limit)))
   }
 
   public func deleteAllHistory() throws {
@@ -323,7 +387,136 @@ public final class InMemoryDetectionStore: DetectionStore {
     parkingRows.removeAll()
     routeRows.removeAll()
     thinCounts.removeAll()
+    listKeys.removeAll()
     // Ids keep increasing (same as SQLite AUTOINCREMENT).
+  }
+
+  // MARK: Manual edits (same rules and order of checks as GRDBDetectionStore)
+  //
+  // Not transactional by nature: every check runs before the first mutation, so a refused
+  // edit leaves everything untouched (the SQLite store gets that from its transaction).
+
+  /// List key (SQL: `COALESCE(listOrder, id)`); only split parts have an explicit one.
+  private var listKeys: [Int64: Double] = [:]
+
+  private func listKey(_ id: Int64) -> Double { listKeys[id] ?? Double(id) }
+
+  /// SQL twin: `ORDER BY COALESCE(listOrder, id) DESC, id DESC`.
+  private func tripsNewestFirst() -> [StoredTrip] {
+    tripRows.sorted { a, b in
+      let ka = listKey(a.id), kb = listKey(b.id)
+      return ka != kb ? ka > kb : a.id > b.id
+    }
+  }
+
+  private func closedTripIndex(_ id: Int64) throws -> Int {
+    guard let i = tripRows.firstIndex(where: { $0.id == id }) else { throw ManualEditError.tripNotFound }
+    guard tripRows[i].status != nil, tripRows[i].endedAt != nil else { throw ManualEditError.tripOpen }
+    return i
+  }
+
+  private func removeParking(ofTrip id: Int64) {
+    parkingRows.removeAll { $0.tripID == id }
+  }
+
+  @discardableResult
+  public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
+    let i = try closedTripIndex(tripID)
+    let before = try lastParking()
+    if confirmed {
+      if tripRows[i].status == .uncertain { tripRows[i].status = .confirmed }
+    } else if tripRows[i].status != .uncertain {
+      removeParking(ofTrip: tripID)
+      tripRows[i].status = .uncertain
+    }
+    return .make(tripID: tripID, before: before, after: try lastParking())
+  }
+
+  @discardableResult
+  public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
+    try ManualEdits.validateCoordinate(latitude: latitude, longitude: longitude)
+    let tripID = try ManualEdits.manualParkingTrip(newest: tripsNewestFirst().first).get()
+    let before = try lastParking()
+    let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
+    _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
+    return .make(tripID: tripID, before: before, after: try lastParking())
+  }
+
+  @discardableResult
+  public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
+    let i = try closedTripIndex(tripID)
+    let before = try lastParking()
+    removeParking(ofTrip: tripID)
+    routeRows[tripID] = nil
+    thinCounts[tripID] = nil
+    listKeys[tripID] = nil
+    tripRows.remove(at: i)
+    return .make(tripID: tripID, before: before, after: try lastParking())
+  }
+
+  @discardableResult
+  public func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult {
+    let i = try closedTripIndex(tripID)
+    let original = tripRows[i]
+    let route = routeRows[tripID] ?? []
+    let plan = try ManualEdits.splitPlan(trip: original, route: route, index: pointIndex)
+    let before = try lastParking()
+
+    let key = listKey(tripID)
+    let next = tripRows.map { listKey($0.id) }.filter { $0 > key }.min()
+    let newID = nextTripID
+    nextTripID += 1
+    listKeys[newID] = ManualEdits.listKeyAfter(key, next: next)
+    tripRows[i].endedAt = plan.splitAt
+    tripRows[i].detectedAt = plan.firstDetectedAt
+    tripRows[i].distanceMeters = plan.firstDistance
+    tripRows.append(StoredTrip(
+      id: newID, startedAt: plan.splitAt, detectedAt: plan.splitAt, endedAt: original.endedAt,
+      status: original.status, distanceMeters: plan.secondDistance))
+    routeRows[tripID] = Array(route[0...plan.index])
+    routeRows[newID] = Array(route[plan.index...])
+    for p in parkingRows.indices where parkingRows[p].tripID == tripID {
+      parkingRows[p].tripID = newID
+    }
+    return .make(tripID: newID, before: before, after: try lastParking())
+  }
+
+  @discardableResult
+  public func mergeTrips(_ firstID: Int64, _ secondID: Int64) throws -> ManualEditResult {
+    guard firstID != secondID else { throw ManualEditError.tripsNotAdjacent }
+    let ia = try closedTripIndex(firstID)
+    let ib = try closedTripIndex(secondID)
+    // Earlier / later in list order, whatever the argument order.
+    let firstIsEarlier = (listKey(firstID), firstID) < (listKey(secondID), secondID)
+    let (earlierIndex, laterIndex) = firstIsEarlier ? (ia, ib) : (ib, ia)
+    let earlier = tripRows[earlierIndex]
+    let later = tripRows[laterIndex]
+    let ordered = Array(tripsNewestFirst().reversed())
+    guard let pos = ordered.firstIndex(where: { $0.id == earlier.id }), pos + 1 < ordered.count,
+          ordered[pos + 1].id == later.id
+    else { throw ManualEditError.tripsNotAdjacent }
+    let before = try lastParking()
+
+    let earlierRoute = routeRows[earlier.id] ?? []
+    let laterRoute = routeRows[later.id] ?? []
+    // Both closed (checked above), so both statuses are set.
+    let status = ManualEdits.mergedStatus(earlier.status ?? .uncertain, later.status ?? .uncertain)
+    removeParking(ofTrip: earlier.id)
+    if status == .uncertain { removeParking(ofTrip: later.id) }
+    tripRows[laterIndex].startedAt = earlier.startedAt
+    tripRows[laterIndex].detectedAt = earlier.detectedAt
+    tripRows[laterIndex].status = status
+    tripRows[laterIndex].distanceMeters = ManualEdits.mergedDistance(
+      first: earlier.distanceMeters, second: later.distanceMeters,
+      firstLast: earlierRoute.last, secondFirst: laterRoute.first)
+    let merged = ManualEdits.mergedRoute(earlierRoute, laterRoute)
+    routeRows[later.id] = merged.isEmpty ? nil : merged
+    routeRows[earlier.id] = nil
+    thinCounts[earlier.id] = nil
+    thinCounts[later.id] = nil
+    listKeys[earlier.id] = nil
+    tripRows.removeAll { $0.id == earlier.id }
+    return .make(tripID: later.id, before: before, after: try lastParking())
   }
 
   private func prune() {

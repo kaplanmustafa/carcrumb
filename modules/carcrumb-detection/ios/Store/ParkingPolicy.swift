@@ -26,6 +26,12 @@ import CarCrumbDetection
 ///    evidence by construction (write order). Compared at millisecond precision (what SQLite
 ///    keeps), so a value that round-trips through the database compares equal.
 /// 4. **Keep the last 3** park rows by write order. Older rows are deleted.
+/// 5. **Manual beats automatic for the same trip** (DECISIONS "Manuel düzeltmeler"). A
+///    manual park (`ParkingSource.manual`, always high) replaces the trip's park whatever its
+///    confidence; an automatic park, low OR high, never replaces a manual one of the same trip
+///    (`keptManual`). A park of a later trip is a newer write and becomes current (as always).
+///    Rule 3 also protects it: a manual park is high, so a trip-less low park not newer than
+///    it is rejected.
 ///
 /// ## Why a newer low park is "current" across trips
 /// A newer park, even a `low` one, comes from a newer *confirmed* trip (uncertain trips write
@@ -54,8 +60,23 @@ public enum ParkingPolicy {
     sameTrip: StoredParking?,
     latestHigh: StoredParking?
   ) -> Decision {
+    decision(for: point, source: .auto, tripID: tripID, tripStatus: tripStatus, sameTrip: sameTrip, latestHigh: latestHigh)
+  }
+
+  /// `decide` with the park's source (rule 5). A separate name, not an overload, so
+  /// `ParkingPolicy.decide` stays an unambiguous function reference.
+  public static func decision(
+    for point: ParkPoint,
+    source: ParkingSource,
+    tripID: Int64?,
+    tripStatus: StoredTripStatus?,
+    sameTrip: StoredParking?,
+    latestHigh: StoredParking?
+  ) -> Decision {
     if tripStatus == .uncertain { return .reject(.rejectedUncertainTrip) }
     if let sameTrip {
+      if source == .manual { return .replace(existingID: sameTrip.id) }
+      if sameTrip.source == .manual { return .reject(.keptManual) }
       if sameTrip.confidence == .high, point.confidence == .low {
         return .reject(.keptHigherConfidence)
       }

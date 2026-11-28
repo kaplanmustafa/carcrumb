@@ -257,7 +257,9 @@ public final class GRDBDetectionStore: DetectionStore {
   }
 
   /// `ParkingPolicy` inside one write transaction (decision, write and pruning are atomic).
-  static func saveParking(_ point: ParkPoint, tripID requestedTripID: Int64?, _ db: Database) throws -> ParkingWriteOutcome {
+  static func saveParking(
+    _ point: ParkPoint, tripID requestedTripID: Int64?, source: ParkingSource = .auto, _ db: Database
+  ) throws -> ParkingWriteOutcome {
     var tripID: Int64?
     var tripStatus: StoredTripStatus?
     if let id = requestedTripID,
@@ -273,7 +275,8 @@ public final class GRDBDetectionStore: DetectionStore {
       db, sql: "SELECT * FROM parkings WHERE confidence = 'high' ORDER BY \(newestFirst) LIMIT 1")
 
     let outcome: ParkingWriteOutcome
-    switch ParkingPolicy.decide(point, tripID: tripID, tripStatus: tripStatus, sameTrip: sameTrip, latestHigh: latestHigh) {
+    switch ParkingPolicy.decision(
+      for: point, source: source, tripID: tripID, tripStatus: tripStatus, sameTrip: sameTrip, latestHigh: latestHigh) {
     case let .reject(rejection):
       return rejection
     case let .replace(existingID):
@@ -285,12 +288,12 @@ public final class GRDBDetectionStore: DetectionStore {
     }
     try db.execute(
       sql: """
-        INSERT INTO parkings (tripId, latitude, longitude, accuracy, confidence, parkedAt, fixAt)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO parkings (tripId, latitude, longitude, accuracy, confidence, parkedAt, fixAt, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
         tripID, point.location.latitude, point.location.longitude, point.location.accuracy,
-        point.confidence.rawValue, point.parkedAt, point.location.timestamp,
+        point.confidence.rawValue, point.parkedAt, point.location.timestamp, source.rawValue,
       ])
     let newID = db.lastInsertedRowID
     // Keep the last 3 by write order (same order as ParkingPolicy.isNewer).
@@ -440,8 +443,186 @@ public final class GRDBDetectionStore: DetectionStore {
   public func trips(limit: Int) throws -> [StoredTrip] {
     try database().read { db in
       try StoredTrip.fetchAll(
-        db, sql: "SELECT * FROM trips ORDER BY id DESC LIMIT ?", // write order, see DetectionStore
+        db, sql: "SELECT * FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT ?", // write order, see DetectionStore
         arguments: [max(0, limit)])
+    }
+  }
+
+  // MARK: Manual edits (ManualEdits.swift; same rules and order of checks as the in-memory store)
+
+  /// List key of a trip: its id, or the explicit key of a split's second part (schema v3).
+  static let tripListKey = "CAST(COALESCE(listOrder, id) AS REAL)"
+  /// Trip list order, newest first (SQL twin of `InMemoryDetectionStore.tripsNewestFirst`).
+  static let tripsNewestFirst = "\(tripListKey) DESC, id DESC"
+
+  /// One write transaction (rolled back when `body` throws, e.g. a `ManualEditError`), then a
+  /// WAL checkpoint(TRUNCATE): an edit may have deleted coordinates (park, route points), and
+  /// they must not linger in the WAL. Not buffered: `.unavailable` before the first unlock.
+  private func manualEdit(_ body: (Database) throws -> ManualEditResult) throws -> ManualEditResult {
+    let queue = try database()
+    let result = try queue.write { db in try body(db) }
+    Self.truncateWAL(queue)
+    return result
+  }
+
+  private static func currentParking(_ db: Database) throws -> StoredParking? {
+    try StoredParking.fetchOne(db, sql: "SELECT * FROM parkings ORDER BY \(newestFirst) LIMIT 1")
+  }
+
+  private static func closedTrip(_ id: Int64, _ db: Database) throws -> StoredTrip {
+    guard let trip = try StoredTrip.fetchOne(db, sql: "SELECT * FROM trips WHERE id = ?", arguments: [id]) else {
+      throw ManualEditError.tripNotFound
+    }
+    guard trip.status != nil, trip.endedAt != nil else { throw ManualEditError.tripOpen }
+    return trip
+  }
+
+  private static func listKey(_ id: Int64, _ db: Database) throws -> Double {
+    try Double.fetchOne(db, sql: "SELECT \(tripListKey) FROM trips WHERE id = ?", arguments: [id]) ?? Double(id)
+  }
+
+  @discardableResult
+  public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
+    try manualEdit { db in
+      let trip = try Self.closedTrip(tripID, db)
+      let before = try Self.currentParking(db)
+      if confirmed {
+        // No retroactive park: an uncertain trip never had one (rule 1).
+        if trip.status == .uncertain {
+          try db.execute(sql: "UPDATE trips SET status = 'confirmed' WHERE id = ?", arguments: [tripID])
+        }
+      } else if trip.status != .uncertain {
+        // Park first: an uncertain trip has no park (the trigger only guards inserts and
+        // tripId updates, not a status change of the trip).
+        try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])
+        try db.execute(sql: "UPDATE trips SET status = 'uncertain' WHERE id = ?", arguments: [tripID])
+      }
+      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+    }
+  }
+
+  @discardableResult
+  public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
+    try ManualEdits.validateCoordinate(latitude: latitude, longitude: longitude)
+    return try manualEdit { db in
+      let newest = try StoredTrip.fetchOne(db, sql: "SELECT * FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
+      let tripID = try ManualEdits.manualParkingTrip(newest: newest).get()
+      let before = try Self.currentParking(db)
+      let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
+      _ = try Self.saveParking(point, tripID: tripID, source: .manual, db) // high + manual: always written
+      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+    }
+  }
+
+  @discardableResult
+  public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
+    try manualEdit { db in
+      _ = try Self.closedTrip(tripID, db)
+      let before = try Self.currentParking(db)
+      // Explicit (not relying on CASCADE / SET NULL): the park must go, not be detached.
+      try db.execute(sql: "DELETE FROM trip_points WHERE tripId = ?", arguments: [tripID])
+      try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])
+      try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [tripID])
+      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+    }
+  }
+
+  @discardableResult
+  public func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult {
+    try manualEdit { db in
+      let trip = try Self.closedTrip(tripID, db)
+      let rows = try Row.fetchAll(
+        db, sql: "SELECT seq, latitude, longitude, accuracy, timestamp FROM trip_points WHERE tripId = ? ORDER BY seq",
+        arguments: [tripID])
+      let route = try rows.map { try RoutePoint(row: $0) }
+      let plan = try ManualEdits.splitPlan(trip: trip, route: route, index: pointIndex)
+      let splitSeq: Int64 = rows[plan.index]["seq"]
+      let before = try Self.currentParking(db)
+
+      let key = try Self.listKey(tripID, db)
+      let next = try Double.fetchOne(
+        db, sql: "SELECT MIN(\(Self.tripListKey)) FROM trips WHERE \(Self.tripListKey) > ?", arguments: [key])
+      try db.execute(
+        sql: """
+          INSERT INTO trips (startedAt, detectedAt, endedAt, status, distanceMeters, listOrder)
+          VALUES (?, ?, ?, ?, ?, ?)
+          """,
+        arguments: [
+          plan.splitAt, plan.splitAt, trip.endedAt, trip.status?.rawValue, plan.secondDistance,
+          ManualEdits.listKeyAfter(key, next: next),
+        ])
+      let newID = db.lastInsertedRowID
+      try db.execute(
+        sql: "UPDATE trips SET endedAt = ?, detectedAt = ?, distanceMeters = ? WHERE id = ?",
+        arguments: [plan.splitAt, plan.firstDetectedAt, plan.firstDistance, tripID])
+      // Later points move with their seq (unique per trip; the new trip had none). The split
+      // point stays in the first part and is copied as the second part's first point.
+      try db.execute(
+        sql: "UPDATE trip_points SET tripId = ? WHERE tripId = ? AND seq > ?", arguments: [newID, tripID, splitSeq])
+      let p = route[plan.index]
+      try db.execute(
+        sql: "INSERT INTO trip_points (tripId, seq, timestamp, latitude, longitude, accuracy) VALUES (?, ?, ?, ?, ?, ?)",
+        arguments: [newID, splitSeq, p.timestamp, p.latitude, p.longitude, p.accuracy])
+      // The park belongs to the end of the trip, i.e. the second part (same status, so the
+      // uncertain-trip trigger cannot fire: an uncertain trip has no park to move).
+      try db.execute(sql: "UPDATE parkings SET tripId = ? WHERE tripId = ?", arguments: [newID, tripID])
+      return .make(tripID: newID, before: before, after: try Self.currentParking(db))
+    }
+  }
+
+  @discardableResult
+  public func mergeTrips(_ firstID: Int64, _ secondID: Int64) throws -> ManualEditResult {
+    guard firstID != secondID else { throw ManualEditError.tripsNotAdjacent }
+    return try manualEdit { db in
+      let a = try Self.closedTrip(firstID, db)
+      let b = try Self.closedTrip(secondID, db)
+      let ka = try Self.listKey(a.id, db), kb = try Self.listKey(b.id, db)
+      let (earlier, later, earlierKey) = (ka, a.id) < (kb, b.id) ? (a, b, ka) : (b, a, kb)
+      // The trip right after `earlier` in list order must be `later` (open trips count too).
+      let following = try Int64.fetchOne(
+        db,
+        sql: """
+          SELECT id FROM trips
+          WHERE \(Self.tripListKey) > ? OR (\(Self.tripListKey) = ? AND id > ?)
+          ORDER BY \(Self.tripListKey) ASC, id ASC LIMIT 1
+          """,
+        arguments: [earlierKey, earlierKey, earlier.id])
+      guard following == later.id else { throw ManualEditError.tripsNotAdjacent }
+      let before = try Self.currentParking(db)
+
+      let endpoint = "SELECT id, seq, latitude, longitude, accuracy, timestamp FROM trip_points WHERE tripId = ? ORDER BY seq"
+      let earlierLast = try Row.fetchOne(db, sql: endpoint + " DESC LIMIT 1", arguments: [earlier.id])
+      let laterFirst = try Row.fetchOne(db, sql: endpoint + " ASC LIMIT 1", arguments: [later.id])
+      let earlierLastPoint = try earlierLast.map { try RoutePoint(row: $0) }
+      let laterFirstPoint = try laterFirst.map { try RoutePoint(row: $0) }
+      let status = ManualEdits.mergedStatus(earlier.status ?? .uncertain, later.status ?? .uncertain)
+      let distance = ManualEdits.mergedDistance(
+        first: earlier.distanceMeters, second: later.distanceMeters,
+        firstLast: earlierLastPoint, secondFirst: laterFirstPoint)
+
+      // Parks: the stop in between is gone; an uncertain result has no park at all.
+      try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [earlier.id])
+      if status == .uncertain {
+        try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [later.id])
+      }
+      // Route: shift the later trip's seqs above both old ranges (no transient UNIQUE clash:
+      // every new seq is above the later trip's old maximum), then move the earlier points in.
+      let earlierMax = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM trip_points WHERE tripId = ?", arguments: [earlier.id])
+      let laterMax = try Int64.fetchOne(db, sql: "SELECT MAX(seq) FROM trip_points WHERE tripId = ?", arguments: [later.id])
+      if let earlierMax, let laterMax {
+        try db.execute(
+          sql: "UPDATE trip_points SET seq = seq + ? WHERE tripId = ?", arguments: [earlierMax + laterMax + 2, later.id])
+      }
+      // Copy left by an earlier split (`ManualEdits.mergedRoute`): drop the later's duplicate head.
+      if let earlierLastPoint, let laterFirstPoint, earlierLastPoint == laterFirstPoint, let laterFirst {
+        try db.execute(sql: "DELETE FROM trip_points WHERE id = ?", arguments: [laterFirst["id"] as Int64])
+      }
+      try db.execute(sql: "UPDATE trip_points SET tripId = ? WHERE tripId = ?", arguments: [later.id, earlier.id])
+      try db.execute(
+        sql: "UPDATE trips SET startedAt = ?, detectedAt = ?, status = ?, distanceMeters = ? WHERE id = ?",
+        arguments: [earlier.startedAt, earlier.detectedAt, status.rawValue, distance, later.id])
+      try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [earlier.id])
+      return .make(tripID: later.id, before: before, after: try Self.currentParking(db))
     }
   }
 

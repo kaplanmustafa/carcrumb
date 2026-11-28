@@ -65,7 +65,7 @@ const mockHome = {
 };
 jest.mock('../../home/useHomeData', () => ({ useHomeData: () => mockHome }));
 
-const mockHistory = { trips: [] as { id: number }[], loaded: true, refresh: jest.fn() };
+const mockHistory = { trips: [] as { id: number }[], listed: [] as { id: number }[], loaded: true, refresh: jest.fn() };
 jest.mock('../../trips/useTrips', () => ({ useTrips: () => mockHistory, useTripRoute: () => ({ status: 'loading' }) }));
 
 import App from '../../../../App';

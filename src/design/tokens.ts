@@ -106,6 +106,10 @@ export const icon = {
   settings: 'gearshape.fill',
   share: 'square.and.arrow.up',
   refresh: 'arrow.clockwise',
+  split: 'scissors',
+  merge: 'arrow.triangle.merge',
+  edit: 'mappin.and.ellipse',
+  confirm: 'checkmark.circle.fill',
 } as const satisfies Record<string, SFSymbol>;
 
 export type IconName = keyof typeof icon;

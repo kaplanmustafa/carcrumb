@@ -79,6 +79,20 @@ enum StoreSchema {
         """)
     }
 
+    migrator.registerMigration("v3_manual_edits") { db in
+      // Manual corrections (ManualEdits.swift, docs/DECISIONS.md "Manuel düzeltmeler").
+      // - parkings.source: who chose the point. Every existing row is 'auto' (the default).
+      //   ParkingPolicy rule 5: an automatic park never replaces a manual one of the same trip.
+      // - trips.listOrder: list key of a split's second part (NULL for every other trip; the
+      //   key is then the id). Lets the trip list stay in write order although the second
+      //   part gets a new, higher AUTOINCREMENT id (ManualEdits.listKeyAfter).
+      try db.execute(sql: """
+        ALTER TABLE parkings ADD COLUMN source TEXT NOT NULL DEFAULT 'auto'
+          CHECK (source IN ('auto', 'manual'));
+        ALTER TABLE trips ADD COLUMN listOrder DOUBLE;
+        """)
+    }
+
     return migrator
   }
 }

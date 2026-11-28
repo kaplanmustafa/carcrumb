@@ -20,6 +20,7 @@ import {
   Picker,
   RNHostView,
   Section as SwiftSection,
+  Slider,
   Text,
   VStack,
 } from '@expo/ui/swift-ui';
@@ -288,6 +289,21 @@ export function SecondaryButton({ label, iconName, onPress }: { label: string; i
       modifiers={[buttonStyle('bordered'), controlSize('large'), tint(color.accent)]}
     />
   );
+}
+
+/** Integer slider row (e.g. choosing the split point along a route). */
+export function RangeRow({
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  return <Slider value={value} min={min} max={max} step={1} onValueChange={(v) => onChange(Math.round(v))} />;
 }
 
 /** One-of-many setting shown as a menu row (e.g. route retention: 3 ay / 12 ay / Süresiz). */

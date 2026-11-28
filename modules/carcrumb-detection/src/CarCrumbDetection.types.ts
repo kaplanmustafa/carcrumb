@@ -97,7 +97,52 @@ export type ParkingRecord = {
   confidence: ParkingConfidence;
   /** Milliseconds since 1970 (`new Date(parkedAt)`). */
   parkedAt: number;
+  /**
+   * Who chose the point. 'manual' = set by the user with setManualParking ("Elle düzeltildi"):
+   * always 'high' confidence, `accuracy` 0, `parkedAt` = when it was set.
+   */
+  source: ParkingSource;
 };
+
+/** Mirrors `ParkingSource` in Swift (ios/Store/ManualEdits.swift). */
+export type ParkingSource = 'auto' | 'manual';
+
+/**
+ * Result of every manual edit. Mirrors `BridgeValues.editResult` (ios/CarCrumbDetectionModule.swift).
+ * `currentParking` is the current park after the edit (what getLastParking() would return now).
+ * Contains coordinates: never log it.
+ */
+export type ManualEditResult = {
+  /**
+   * setTripConfirmed / deleteTrip: the edited trip; splitTrip: the NEW second part;
+   * mergeTrips: the merged trip (the later trip's id); setManualParking: the trip the park was
+   * attached to (the newest trip if closed and not uncertain), or null.
+   */
+  tripId: number | null;
+  currentParking: ParkingRecord | null;
+};
+
+/**
+ * Rejection codes of the manual edit functions (`error.code`); nothing was changed:
+ * - ERR_TRIP_NOT_FOUND: no trip with that id (already deleted / merged away),
+ * - ERR_TRIP_OPEN: the trip is still in progress (or, setManualParking, a trip is in progress),
+ * - ERR_INVALID_SPLIT_POINT: splitTrip index is the first / last point, out of range, or the
+ *   trip has fewer than 3 route points (e.g. route deleted by the retention setting),
+ * - ERR_TRIPS_NOT_ADJACENT: mergeTrips got the same trip twice or another trip lies between,
+ * - ERR_INVALID_COORDINATE: setManualParking got a non-finite / out-of-range coordinate,
+ * - ERR_INVALID_ARGUMENT: a trip id that is not a non-negative integer,
+ * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
+ * - ERR_STORE: other database error.
+ */
+export type ManualEditErrorCode =
+  | 'ERR_TRIP_NOT_FOUND'
+  | 'ERR_TRIP_OPEN'
+  | 'ERR_INVALID_SPLIT_POINT'
+  | 'ERR_TRIPS_NOT_ADJACENT'
+  | 'ERR_INVALID_COORDINATE'
+  | 'ERR_INVALID_ARGUMENT'
+  | 'ERR_STORE_UNAVAILABLE'
+  | 'ERR_STORE';
 
 /**
  * Mirrors `StoredTripStatus` in Swift; 'open' = trip in progress (no status yet).

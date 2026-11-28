@@ -56,4 +56,4 @@ Betik koordinatları rastgele bir açıyla döndürüp sentetik noktaya (41.0 / 
 
 - Ham dosyayla işin bitince bilgisayarından da sil.
 - `fixtures/traces/` altına yalnızca `synthetic_*` dosyaları girebilir; CI hem adı hem koordinat kutusunu kontrol eder. Anonim kaydı fixture'a ben çevirip ekleyeceğim.
-- Test bitince uygulamada "Geçmişi sil" telefonun içindeki kayıtları da siler; debug kayıtları ayrıca 14 gün sonra kendiliğinden silinir.
+- Test bitince uygulamada "Geçmişi sil" telefonun içindeki kayıtları da siler; debug kayıtları ayrıca 14 gün sonra kendiliğinden silinir. Uygulamada tek tek silinen yolculuklar debug kayıtlarında 14 güne kadar kalır; tam temizlik için "Geçmişi sil" kullan.
