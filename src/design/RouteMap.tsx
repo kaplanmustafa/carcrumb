@@ -1,7 +1,9 @@
 /**
- * Trip route on Apple MapKit (expo-maps; DECISIONS "Harita"). The line is drawn on the
- * device; CarCrumb sends the route nowhere (map tiles come from Apple). Read-only: no
- * user-location dot, no POI selection — this is a record, not navigation.
+ * Maps on Apple MapKit (expo-maps; DECISIONS "Harita"). Lines and pins are drawn on the
+ * device; CarCrumb sends no coordinates anywhere (map tiles come from Apple).
+ * - RouteMap: a trip's route, read-only, optional highlighted point (split preview).
+ * - PickPointMap: tap to choose a point (manual park correction); may show the user's own
+ *   location dot so they can tap where they stand.
  */
 import { AppleMaps } from 'expo-maps';
 import { processColor, StyleSheet } from 'react-native';
@@ -15,10 +17,13 @@ const LINE_WIDTH = 5;
 export function RouteMap({
   points,
   camera,
+  highlight,
   height = 'map',
 }: {
   points: readonly RouteCoordinate[];
   camera: MapCamera;
+  /** Extra pin (e.g. the split point). */
+  highlight?: RouteCoordinate;
   height?: keyof typeof size;
 }) {
   const line = processColor(color.status.driving) ?? undefined;
@@ -31,11 +36,43 @@ export function RouteMap({
         cameraPosition={camera}
         polylines={points.length > 1 ? [{ coordinates: [...points], color: line, width: LINE_WIDTH }] : []}
         markers={[
-          ...(start ? [{ coordinates: start, title: 'Başlangıç', systemImage: icon.car }] : []),
-          ...(end && points.length > 1 ? [{ coordinates: end, title: 'Varış', systemImage: icon.parked }] : []),
+          ...(start ? [{ id: 'start', coordinates: start, title: 'Başlangıç', systemImage: icon.car }] : []),
+          ...(end && points.length > 1 ? [{ id: 'end', coordinates: end, title: 'Varış', systemImage: icon.parked }] : []),
+          ...(highlight ? [{ id: 'highlight', coordinates: highlight, title: 'Bölme noktası', systemImage: icon.split }] : []),
         ]}
         properties={{ isMyLocationEnabled: false, selectionEnabled: false }}
         uiSettings={{ myLocationButtonEnabled: false, compassEnabled: false, togglePitchEnabled: false }}
+      />
+    </EmbeddedView>
+  );
+}
+
+export function PickPointMap({
+  camera,
+  picked,
+  onPick,
+  showUserLocation,
+  height = 'map',
+}: {
+  camera: MapCamera;
+  picked: RouteCoordinate | null;
+  onPick: (point: RouteCoordinate) => void;
+  /** Only with location permission; the dot is drawn by MapKit on the device. */
+  showUserLocation: boolean;
+  height?: keyof typeof size;
+}) {
+  return (
+    <EmbeddedView height={height}>
+      <AppleMaps.View
+        style={styles.fill}
+        cameraPosition={camera}
+        markers={picked ? [{ id: 'picked', coordinates: picked, title: 'Park yeri', systemImage: icon.parked }] : []}
+        onMapClick={(e) => {
+          const { latitude, longitude } = e.coordinates;
+          if (typeof latitude === 'number' && typeof longitude === 'number') onPick({ latitude, longitude });
+        }}
+        properties={{ isMyLocationEnabled: showUserLocation, selectionEnabled: false }}
+        uiSettings={{ myLocationButtonEnabled: showUserLocation, compassEnabled: false, togglePitchEnabled: false }}
       />
     </EmbeddedView>
   );

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import CarCrumbDetection, { type TripRecord } from '../../../modules/carcrumb-detection';
+import CarCrumbDetection, { type RoutePoint, type TripRecord } from '../../../modules/carcrumb-detection';
 import { sortTripsForHistory } from './format';
 
 const HISTORY_LIMIT = 200;
@@ -31,12 +31,12 @@ export function useTrips(): { trips: TripRecord[]; loaded: boolean; refresh: () 
   return { ...state, refresh };
 }
 
-export type RouteState = { status: 'loading' } | { status: 'ready'; points: { latitude: number; longitude: number }[] } | { status: 'error' };
+export type RouteState = { status: 'loading' } | { status: 'ready'; points: RoutePoint[] } | { status: 'error' };
 
 /** Loads one trip's route when its page is pushed. Contains coordinates: never log. */
 export function useTripRoute(
   tripId: number,
-  loadRoute: (tripId: number) => Promise<{ latitude: number; longitude: number }[]>,
+  loadRoute: (tripId: number) => Promise<RoutePoint[]>,
 ): RouteState {
   const [state, setState] = useState<RouteState>({ status: 'loading' });
   useEffect(() => {

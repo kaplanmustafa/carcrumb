@@ -7,6 +7,7 @@ import { DetailRow, Destination, EmptyState, InfoRow, NavRow, Section, Txt } fro
 import { RouteMap } from '../../design/RouteMap';
 import { cameraForRoute } from './camera';
 import { formatDateTime, formatDistance, formatDuration, formatTime, statusCopy, tripSummary } from './format';
+import { TripEditSection, type TripEditActions } from './EditScreens';
 import type { RouteState } from './useTrips';
 
 export const HISTORY = 'history';
@@ -42,7 +43,16 @@ export function HistoryPage({ trips, loaded }: { trips: TripRecord[]; loaded: bo
   );
 }
 
-export function TripPage({ trip, route }: { trip: TripRecord; route: RouteState }) {
+export function TripPage({
+  trip,
+  route,
+  edit,
+}: {
+  trip: TripRecord;
+  route: RouteState;
+  /** Manual corrections; omitted in previews. */
+  edit?: { next: TripRecord | null; actions: TripEditActions };
+}) {
   const camera = route.status === 'ready' ? cameraForRoute(route.points) : null;
   const status = statusCopy[trip.status];
   return (
@@ -64,6 +74,14 @@ export function TripPage({ trip, route }: { trip: TripRecord; route: RouteState 
         {trip.distanceMeters !== null ? <InfoRow label="Mesafe" value={formatDistance(trip.distanceMeters)} /> : null}
         <InfoRow label="Durum" value={status.label} />
       </Section>
+      {edit ? (
+        <TripEditSection
+          trip={trip}
+          next={edit.next}
+          canSplit={route.status === 'ready' && route.points.length >= 3}
+          actions={edit.actions}
+        />
+      ) : null}
     </Destination>
   );
 }

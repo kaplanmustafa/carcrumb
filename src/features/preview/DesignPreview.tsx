@@ -131,7 +131,7 @@ const previewTrips: TripRecord[] = [
 /** A synthetic loop inside the synthetic box (41.0 / -40.0, open Atlantic). */
 const previewRoute = Array.from({ length: 40 }, (_, i) => {
   const a = (i / 39) * Math.PI * 1.5;
-  return { latitude: 41.0 + 0.02 * Math.sin(a), longitude: -40.0 + 0.03 * (1 - Math.cos(a)) };
+  return { latitude: 41.0 + 0.02 * Math.sin(a), longitude: -40.0 + 0.03 * (1 - Math.cos(a)), timestamp: minutesAgo(40 - (28 * i) / 39) };
 });
 
 function HistoryPreview({ withTrip }: { withTrip: boolean }) {
