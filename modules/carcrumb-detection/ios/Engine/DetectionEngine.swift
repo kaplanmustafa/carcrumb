@@ -542,6 +542,102 @@ public final class DetectionEngine: @unchecked Sendable {
     }
   }
 
+  // MARK: Manual edits (docs/DECISIONS.md "Manuel düzeltmeler")
+
+  /// A user correction of the history. Applied by `applyManualEdit`.
+  public enum ManualEdit: Sendable {
+    case setTripConfirmed(tripID: Int64, confirmed: Bool)
+    case setManualParking(latitude: Double, longitude: Double)
+    case deleteTrip(tripID: Int64)
+    case splitTrip(tripID: Int64, pointIndex: Int)
+    case mergeTrips(Int64, Int64)
+
+    /// For logs: the kind only, never ids' content or coordinates.
+    var logName: String {
+      switch self {
+      case .setTripConfirmed(_, let confirmed): return confirmed ? "confirmTrip" : "unconfirmTrip"
+      case .setManualParking: return "setManualParking"
+      case .deleteTrip: return "deleteTrip"
+      case .splitTrip: return "splitTrip"
+      case .mergeTrips: return "mergeTrips"
+      }
+    }
+  }
+
+  /// Applies a manual edit on the engine queue, i.e. ordered with sensor events and store
+  /// writes (one transaction in the store, see `DetectionStore`). Then:
+  /// - if the current park changed, the park geofence moves to the new current park, or is
+  ///   removed when no park is left (DECISIONS: "geofence ona taşınır ya da kalkar");
+  /// - a resting state follows the store: PARKED takes the new current park (or becomes IDLE
+  ///   when none is left), so `state.json` never keeps a deleted / corrected point; IDLE
+  ///   becomes PARKED after a manual park. The reducer does not read the PARKED point (IDLE
+  ///   and PARKED reduce alike), so detection is unaffected; this is the same kind of
+  ///   engine-level state reset as `deleteAllHistory`, not a reducer transition (not traced).
+  /// A manual park while a trip is open (DRIVING / MAYBE_PARKED, also one whose row could not
+  /// be written yet) is refused with `ManualEditError.tripOpen`: the car is moving, and the
+  /// trip's own park would follow anyway. Trip edits on the open trip are refused by the
+  /// store (no status yet). `completion` runs on the engine queue. Logs the kind only.
+  public func applyManualEdit(
+    _ edit: ManualEdit,
+    completion: @escaping @Sendable (Result<ManualEditResult, Error>) -> Void
+  ) {
+    queue.async {
+      let now = Date()
+      let result = Result<ManualEditResult, Error> {
+        switch edit {
+        case let .setTripConfirmed(tripID, confirmed):
+          return try self.store.setTripConfirmed(tripID: tripID, confirmed: confirmed)
+        case let .setManualParking(latitude, longitude):
+          if self.state.hasOpenTrip || self.pendingTripStart != nil { throw ManualEditError.tripOpen }
+          return try self.store.setManualParking(latitude: latitude, longitude: longitude, now: now)
+        case let .deleteTrip(tripID):
+          return try self.store.deleteTrip(tripID: tripID)
+        case let .splitTrip(tripID, pointIndex):
+          return try self.store.splitTrip(tripID: tripID, pointIndex: pointIndex)
+        case let .mergeTrips(a, b):
+          return try self.store.mergeTrips(a, b)
+        }
+      }
+      switch result {
+      case let .success(value):
+        self.afterManualEdit(value, edit: edit, now: now)
+        self.log.info("manual edit \(edit.logName, privacy: .public): ok (current park changed: \(value.currentParkingChanged, privacy: .public))")
+      case let .failure(error):
+        let reason = (error as? ManualEditError)?.rawValue ?? Self.storeErrorName(error)
+        self.log.info("manual edit \(edit.logName, privacy: .public) refused (\(reason, privacy: .public))")
+      }
+      completion(result)
+    }
+  }
+
+  private func afterManualEdit(_ result: ManualEditResult, edit: ManualEdit, now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    if result.currentParkingChanged {
+      if let park = result.currentParking {
+        let center = park.parkPoint.location
+        let radius = reducer.config.geofenceRadius
+        onMain { $0.setGeofence(center: center, radius: radius) }
+      } else {
+        onMain { $0.clearGeofence() }
+      }
+    }
+    let old = state
+    switch state {
+    case .parked:
+      state = result.currentParking.map { .parked($0.parkPoint) } ?? .idle
+    case .idle:
+      if case .setManualParking = edit, let park = result.currentParking {
+        state = .parked(park.parkPoint)
+      }
+    case .maybeDriving, .driving, .maybeParked:
+      break // the running detection owns these; its own park will follow
+    }
+    if state != old {
+      // Forced: PARKED → PARKED with another point must still be persisted (state.json).
+      didUpdateState(from: old, cause: "manualEdit", now: now, forceNotify: true)
+    }
+  }
+
   /// Which step of history deletion failed (no paths, no error text).
   /// `geofence`: the monitor is open but still lists the `lastPark` condition after removal.
   /// Not used when the monitor cannot be opened (no location permission): see

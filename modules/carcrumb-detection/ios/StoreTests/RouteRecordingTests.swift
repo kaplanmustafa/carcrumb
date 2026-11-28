@@ -276,7 +276,7 @@ final class GRDBRouteStoreTests: TemporaryDirectoryTestCase {
     let store = makeStore()
     XCTAssertEqual(try store.trips(limit: 1).count, 0)
     try store.read { db in
-      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points"])
+      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits"])
       XCTAssertEqual(Set(try db.columns(in: "trip_points").map(\.name)),
                      ["id", "tripId", "seq", "timestamp", "latitude", "longitude", "accuracy"])
       let index = try XCTUnwrap(try db.indexes(on: "trip_points").first { $0.name == "trip_points_on_tripId_seq" })
@@ -319,7 +319,7 @@ final class GRDBRouteStoreTests: TemporaryDirectoryTestCase {
     XCTAssertEqual(park.tripID, closed.id)
     XCTAssertEqual(park.latitude, 41.03)
     try store.read { db in
-      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points"])
+      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits"])
     }
     // The trip that was open in the old build records a route and gets a distance.
     let open = try XCTUnwrap(trips.first)

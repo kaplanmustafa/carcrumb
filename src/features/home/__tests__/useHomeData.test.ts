@@ -112,7 +112,7 @@ function mount() {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const diagnostics = { location: { authorization: 'whenInUse', servicesEnabled: true } } as unknown as Diagnostics;
-const park: ParkingRecord = { id: 3, tripId: 7, latitude: 41.0, longitude: -40.0, accuracy: 5, confidence: 'high', parkedAt: 1 };
+const park: ParkingRecord = { id: 3, tripId: 7, latitude: 41.0, longitude: -40.0, accuracy: 5, confidence: 'high', parkedAt: 1, source: 'auto' };
 const trip: TripRecord = { id: 7, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null };
 
 let stateListener: (() => void) | undefined;

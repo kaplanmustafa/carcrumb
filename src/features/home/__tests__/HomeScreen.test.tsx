@@ -79,6 +79,7 @@ const park = (id: number, confidence: ParkingRecord['confidence'], parkedAt = id
   accuracy: 8,
   confidence,
   parkedAt,
+  source: 'auto',
 });
 
 const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null };
