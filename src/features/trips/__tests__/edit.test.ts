@@ -25,20 +25,28 @@ describe('canEdit', () => {
   });
 });
 
-describe('nextTrip (merge target)', () => {
+describe('nextTrip (merge target, store list order)', () => {
   const a = trip(1, 0, 10);
   const b = trip(2, 15, 30);
   const c = trip(3, 40, 50);
 
-  it('is the next closed trip by start time, whatever the input order', () => {
-    expect(nextTrip([c, a, b], a)?.id).toBe(2);
-    expect(nextTrip([c, a, b], b)?.id).toBe(3);
+  it('is the trip listed right above, as the store lists them (newest first)', () => {
+    expect(nextTrip([c, b, a], a)?.id).toBe(2);
+    expect(nextTrip([c, b, a], b)?.id).toBe(3);
   });
 
-  it('none after the last trip', () => expect(nextTrip([a, b, c], c)).toBeNull());
+  it('follows list order, not start time (a split part keeps its list place)', () => {
+    // b listed above c although it starts earlier: the store merges c with b.
+    expect(nextTrip([b, c, a], c)?.id).toBe(2);
+  });
+
+  it('none for the newest trip or an unknown trip', () => {
+    expect(nextTrip([c, b, a], c)).toBeNull();
+    expect(nextTrip([c, b], a)).toBeNull();
+  });
 
   it('never merges into a running trip', () => {
-    expect(nextTrip([a, trip(2, 15, null)], a)).toBeNull();
+    expect(nextTrip([trip(2, 15, null), a], a)).toBeNull();
   });
 });
 
@@ -53,11 +61,26 @@ describe('splitRange / splitPreview', () => {
   });
 
   it('splits at the point time; parts share the point, distances add up to the whole', () => {
+    // Stored 1000 m < polyline (~4.4 km): the polyline is the total, as native closing does.
     const [first, second] = splitPreview(t, route, 1)!;
     expect(first).toMatchObject({ startedAt: t.startedAt, endedAt: 11 * MIN });
     expect(second).toMatchObject({ startedAt: 11 * MIN, endedAt: t.endedAt });
     expect(first.distanceMeters + second.distanceMeters).toBeCloseTo(pathLength(route), 6);
     expect(first.distanceMeters).toBeCloseTo(haversine(route[0], route[1]), 6);
+  });
+
+  it('a larger stored total is shared in proportion to the parts', () => {
+    const total = pathLength(route) * 2;
+    const [first, second] = splitPreview({ ...t, distanceMeters: total }, route, 1)!;
+    expect(first.distanceMeters + second.distanceMeters).toBeCloseTo(total, 6);
+    expect(first.distanceMeters).toBeCloseTo(2 * haversine(route[0], route[1]), 6);
+  });
+
+  it('the split time is clamped into the trip (clock jumps)', () => {
+    const early = route.map((p, i) => (i === 2 ? { ...p, timestamp: 0 } : p));
+    expect(splitPreview(t, early, 2)![0].endedAt).toBe(t.startedAt);
+    const late = route.map((p, i) => (i === 2 ? { ...p, timestamp: 99 * MIN } : p));
+    expect(splitPreview(t, late, 2)![1].startedAt).toBe(t.endedAt);
   });
 
   it('cannot split a running trip', () => expect(splitPreview(trip(7, 10, null), route, 2)).toBeNull());

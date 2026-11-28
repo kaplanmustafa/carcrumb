@@ -84,10 +84,10 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 
 **Manuel düzeltmeler (28 Kasım 2026):** Kullanıcı en iyi bilen kişidir; elle yapılan düzeltme otomatik kararların önüne geçer.
 - **Belirsiz yolculuğu onaylama / geri alma:** "Bu benim aracımdı" belirsiz yolculuğu onaylı yapar (istatistiğe girer; geriye dönük park yazılmaz). "Araç değildim" onaylı yolculuğu belirsiz yapar; o yolculuğun parkı silinir.
-- **Park yerini düzeltme:** Haritada seçilen nokta "elle" kaynaklı, yüksek güvenli park olur ve güncel parkın yerini alır; otomatik düşük güvenli bir kayıt onu ezemez, yalnızca sonraki bir yolculuğun parkı geçer. Ekranda "Elle düzeltildi" yazar; geofence yeni noktaya taşınır. Elle park, en yeni yolculuk kapalı ve onaylıysa ona bağlanır ve o yolculuğun yanlış otomatik parkının yerine geçer; aksi halde yolculuğa bağlanmaz. Sürüş sırasında elle park yapılamaz.
+- **Park yerini düzeltme:** Haritada seçilen nokta "elle" kaynaklı, yüksek güvenli park olur ve güncel parkın yerini alır; otomatik düşük güvenli bir kayıt onu ezemez, yalnızca sonraki bir yolculuğun parkı geçer. Ekranda "Elle düzeltildi" yazar; geofence yeni noktaya taşınır. Elle park, en yeni yolculuk kapalı ve onaylıysa ona bağlanır ve o yolculuğun yanlış otomatik parkının yerine geçer; aksi halde yolculuğa bağlanmaz. Sürüş sırasında elle park yapılamaz. Bağlandığı yolculuk belirsiz yapılır, silinir ya da bir birleştirmede önceki yolculuk olursa elle park da silinir.
 - **Tek yolculuğu silme:** Yolculuk, rotası ve parkı kalıcı silinir (onaylı); güncel park silinirse bir önceki park güncel olur, geofence ona taşınır ya da kalkar.
 - **Bölme:** Yolculuk rota üzerindeki bir noktadan ikiye bölünür; kayıtlı toplam mesafe parçaların rota uzunlukları oranında paylaştırılır (toplam korunur), park sonraki parçada kalır. Yeni parça listede asıl yolculuğun hemen ardından gelir (`trips.listOrder`).
-- **Birleştirme:** Ardışık iki yolculuk tek yolculuk olur (aradaki park silinir, sonrakinin parkı kalır); biri belirsizse sonuç belirsizdir.
+- **Birleştirme:** Ardışık iki yolculuk tek yolculuk olur (aradaki park silinir, sonrakinin parkı kalır); biri belirsizse sonuç belirsizdir (sonuç belirsizse park da silinir).
 
 ## Teknik kararlar
 

@@ -13,7 +13,14 @@ import { markAsked } from './src/features/permissions/asked';
 import { nextOnboardingStep } from './src/features/permissions/flow';
 import { OnboardingScreen } from './src/features/permissions/OnboardingScreen';
 import { DesignPreview, requestedPreview } from './src/features/preview/DesignPreview';
-import { FIX_PARK, FixParkPage, SplitPage, splitIdFromValue, type TripEditActions } from './src/features/trips/EditScreens';
+import {
+  FIX_PARK,
+  FixParkPage,
+  SplitPage,
+  splitIdFromValue,
+  splitValue,
+  type TripEditActions,
+} from './src/features/trips/EditScreens';
 import { nextTrip } from './src/features/trips/edit';
 import { editErrorMessage } from './src/features/trips/editErrors';
 import type { RouteCoordinate } from './src/features/trips/camera';
@@ -94,7 +101,10 @@ function Root() {
     return (
       <OnboardingScreen
         step="motion"
-        onContinue={request(() => CarCrumbDetection.requestMotionAuthorization(), () => markAsked('motion'))}
+        onContinue={request(
+          () => CarCrumbDetection.requestMotionAuthorization(),
+          () => markAsked('motion'),
+        )}
       />
     );
   }
@@ -102,7 +112,10 @@ function Root() {
     return (
       <OnboardingScreen
         step="always"
-        onContinue={request(() => CarCrumbDetection.requestAlwaysAuthorization(), () => markAsked('always'))}
+        onContinue={request(
+          () => CarCrumbDetection.requestAlwaysAuthorization(),
+          () => markAsked('always'),
+        )}
       />
     );
   }
@@ -126,7 +139,9 @@ function Root() {
     onMergeWithNext: (trip, next) =>
       runEdit(
         () => CarCrumbDetection.mergeTrips(trip.id, next.id),
-        (r) => setPath(r.tripId === null ? [HISTORY] : [HISTORY, tripValue(r.tripId)]),
+        // Only if the user is still on that trip (they may have navigated away meanwhile).
+        (r) =>
+          setPath((p) => (p.includes(tripValue(trip.id)) ? (r.tripId === null ? [HISTORY] : [HISTORY, tripValue(r.tripId)]) : p)),
       ),
   };
   const location = d?.location.authorization;
@@ -167,19 +182,24 @@ function Root() {
                 onSave={(point) =>
                   runEdit(
                     () => CarCrumbDetection.setManualParking(point.latitude, point.longitude),
-                    () => setPath([]),
+                    () => setPath((p) => (p.includes(FIX_PARK) ? [] : p)),
                   )
                 }
               />
             ) : null}
             {pushedTrips.map((trip) => (
-              <PushedTrip key={trip.id} trip={trip} next={nextTrip(history.trips, trip)} actions={tripActions} />
+              <PushedTrip key={trip.id} trip={trip} next={nextTrip(history.listed, trip)} actions={tripActions} />
             ))}
             {pushedSplits.map((trip) => (
               <PushedSplit
                 key={trip.id}
                 trip={trip}
-                onSplit={(t, index) => runEdit(() => CarCrumbDetection.splitTrip(t.id, index), () => setPath([HISTORY]))}
+                onSplit={(t, index) =>
+                  runEdit(
+                    () => CarCrumbDetection.splitTrip(t.id, index),
+                    () => setPath((p) => (p.includes(splitValue(t.id)) ? [HISTORY] : p)),
+                  )
+                }
               />
             ))}
           </>
@@ -200,7 +220,9 @@ function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: Trip
   const [index, setIndex] = useState<number | null>(null);
   // Start in the middle of the route once it is loaded.
   const current = index ?? Math.max(1, Math.floor(points.length / 2));
-  return <SplitPage trip={trip} route={points} index={current} onIndexChange={setIndex} onSplit={onSplit} />;
+  return (
+    <SplitPage trip={trip} route={points} status={route.status} index={current} onIndexChange={setIndex} onSplit={onSplit} />
+  );
 }
 
 function PushedFixPark({
@@ -213,16 +235,11 @@ function PushedFixPark({
   onSave: (point: RouteCoordinate) => void;
 }) {
   const [picked, setPicked] = useState<RouteCoordinate | null>(null);
-  return (
-    <FixParkPage
-      current={current}
-      picked={picked}
-      onPick={setPicked}
-      onSave={onSave}
-      showUserLocation={showUserLocation}
-      fallbackCenter={null}
-    />
+  // Camera is chosen once on open; re-centring on every tap (or park refresh) jumps the map.
+  const [center] = useState<RouteCoordinate | null>(() =>
+    current ? { latitude: current.latitude, longitude: current.longitude } : null,
   );
+  return <FixParkPage center={center} picked={picked} onPick={setPicked} onSave={onSave} showUserLocation={showUserLocation} />;
 }
 
 /** Mounted only while the diagnostics page is pushed, so its 5 s polling stops on back. */

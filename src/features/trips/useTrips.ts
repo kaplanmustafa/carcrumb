@@ -5,9 +5,21 @@ import { sortTripsForHistory } from './format';
 
 const HISTORY_LIMIT = 200;
 
-/** Trip history, newest start first. Refreshes on detection state changes (a trip ends). */
-export function useTrips(): { trips: TripRecord[]; loaded: boolean; refresh: () => Promise<void> } {
-  const [state, setState] = useState<{ trips: TripRecord[]; loaded: boolean }>({ trips: [], loaded: false });
+type TripsState = {
+  /** Newest start first (for display). */
+  trips: TripRecord[];
+  /** As the store lists them (its list order, newest first): merge adjacency uses this. */
+  listed: TripRecord[];
+  loaded: boolean;
+};
+
+/** Trip history. Refreshes on detection state changes (a trip ends). */
+export function useTrips(): TripsState & { refresh: () => Promise<void> } {
+  const [state, setState] = useState<TripsState>({
+    trips: [],
+    listed: [],
+    loaded: false,
+  });
   const latest = useRef(0);
   const mounted = useRef(true);
 
@@ -15,7 +27,11 @@ export function useTrips(): { trips: TripRecord[]; loaded: boolean; refresh: () 
     const run = ++latest.current;
     const trips = await CarCrumbDetection.listTrips(HISTORY_LIMIT).catch(() => [] as TripRecord[]);
     if (!mounted.current || run !== latest.current) return;
-    setState({ trips: sortTripsForHistory(trips), loaded: true });
+    setState({
+      trips: sortTripsForHistory(trips),
+      listed: trips,
+      loaded: true,
+    });
   }, []);
 
   useEffect(() => {
@@ -34,10 +50,7 @@ export function useTrips(): { trips: TripRecord[]; loaded: boolean; refresh: () 
 export type RouteState = { status: 'loading' } | { status: 'ready'; points: RoutePoint[] } | { status: 'error' };
 
 /** Loads one trip's route when its page is pushed. Contains coordinates: never log. */
-export function useTripRoute(
-  tripId: number,
-  loadRoute: (tripId: number) => Promise<RoutePoint[]>,
-): RouteState {
+export function useTripRoute(tripId: number, loadRoute: (tripId: number) => Promise<RoutePoint[]>): RouteState {
   const [state, setState] = useState<RouteState>({ status: 'loading' });
   useEffect(() => {
     let active = true;

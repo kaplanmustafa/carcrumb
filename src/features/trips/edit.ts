@@ -8,14 +8,14 @@ import type { RoutePoint, TripRecord } from '../../../modules/carcrumb-detection
 export const canEdit = (trip: TripRecord): boolean => trip.endedAt !== null && trip.status !== 'open';
 
 /**
- * The trip a "merge with next" would join: the next closed trip by start time, with no other
- * trip starting in between. `trips` may be in any order.
+ * The trip a "merge with next" would join: the one listed right above `trip` in the store's
+ * list order (`listed` is `listTrips` output, newest first, unsorted). The store checks
+ * adjacency by the same order, so the UI never offers a merge the store rejects. A running
+ * trip is never a merge target.
  */
-export function nextTrip(trips: readonly TripRecord[], trip: TripRecord): TripRecord | null {
-  const later = trips
-    .filter((t) => t.id !== trip.id && t.startedAt >= (trip.endedAt ?? trip.startedAt))
-    .sort((a, b) => a.startedAt - b.startedAt || a.id - b.id);
-  const candidate = later[0];
+export function nextTrip(listed: readonly TripRecord[], trip: TripRecord): TripRecord | null {
+  const i = listed.findIndex((t) => t.id === trip.id);
+  const candidate = i > 0 ? listed[i - 1] : undefined;
   return candidate && canEdit(candidate) ? candidate : null;
 }
 
@@ -36,22 +36,37 @@ export function pathLength(points: readonly { latitude: number; longitude: numbe
   return total;
 }
 
-export type SplitPart = { startedAt: number; endedAt: number; distanceMeters: number };
+export type SplitPart = {
+  startedAt: number;
+  endedAt: number;
+  distanceMeters: number;
+};
 
 /** Valid split positions are the inner route points (never the first or the last). */
 export const splitRange = (route: readonly RoutePoint[]): { min: number; max: number } | null =>
   route.length >= 3 ? { min: 1, max: route.length - 2 } : null;
 
 /**
- * What splitting `trip` at route index `index` would produce. The split moment is the point's
- * timestamp; each part's distance is its own polyline (the point belongs to both).
+ * What splitting `trip` at route index `index` would produce; mirrors native
+ * `ManualEdits.splitPlan`. The split moment is the point's time clamped into the trip's
+ * [start, end]. The stored total (at least the polyline length) is shared between the parts
+ * in proportion to their polylines, so the two always add up to the total.
  */
 export function splitPreview(trip: TripRecord, route: readonly RoutePoint[], index: number): [SplitPart, SplitPart] | null {
   const range = splitRange(route);
-  if (!range || trip.endedAt === null || index < range.min || index > range.max) return null;
-  const at = route[index].timestamp;
+  if (!range || !canEdit(trip) || trip.endedAt === null || index < range.min || index > range.max) return null;
+  const end = Math.max(trip.endedAt, trip.startedAt);
+  const at = Math.min(Math.max(route[index].timestamp, trip.startedAt), end);
+  const first = pathLength(route.slice(0, index + 1));
+  const second = pathLength(route.slice(index));
+  const total = Math.max(trip.distanceMeters ?? 0, first + second);
+  const firstDistance = first + second > 0 ? (total * first) / (first + second) : total / 2;
   return [
-    { startedAt: trip.startedAt, endedAt: at, distanceMeters: pathLength(route.slice(0, index + 1)) },
-    { startedAt: at, endedAt: trip.endedAt, distanceMeters: pathLength(route.slice(index)) },
+    { startedAt: trip.startedAt, endedAt: at, distanceMeters: firstDistance },
+    {
+      startedAt: at,
+      endedAt: trip.endedAt,
+      distanceMeters: Math.max(0, total - firstDistance),
+    },
   ];
 }

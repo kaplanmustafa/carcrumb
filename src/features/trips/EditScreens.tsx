@@ -2,7 +2,7 @@
  * Manual corrections (DECISIONS "Manuel düzeltmeler"): trip actions section, split page,
  * park correction page. Presentational; data and actions come in as props.
  */
-import type { ParkingRecord, RoutePoint, TripRecord } from '../../../modules/carcrumb-detection';
+import type { RoutePoint, TripRecord } from '../../../modules/carcrumb-detection';
 import {
   Destination,
   DestructiveButton,
@@ -88,17 +88,20 @@ export function TripEditSection({
 export function SplitPage({
   trip,
   route,
+  status = 'ready',
   index,
   onIndexChange,
   onSplit,
 }: {
   trip: TripRecord;
   route: RoutePoint[];
+  /** Route load state; `route` is only meaningful when 'ready'. */
+  status?: 'loading' | 'ready' | 'error';
   index: number;
   onIndexChange: (index: number) => void;
   onSplit: (trip: TripRecord, atIndex: number) => void;
 }) {
-  const range = splitRange(route);
+  const range = status === 'ready' ? splitRange(route) : null;
   const preview = range ? splitPreview(trip, route, index) : null;
   const camera = cameraForRoute(route);
   return (
@@ -123,7 +126,13 @@ export function SplitPage({
         </>
       ) : (
         <Section>
-          <Txt tone="secondary">Bu yolculuğun rotası bölmek için yeterli değil.</Txt>
+          <Txt tone="secondary">
+            {status === 'loading'
+              ? 'Rota yükleniyor…'
+              : status === 'error'
+                ? 'Rota şu an okunamadı.'
+                : 'Bu yolculuğun rotası bölmek için yeterli değil.'}
+          </Txt>
         </Section>
       )}
     </Destination>
@@ -132,22 +141,19 @@ export function SplitPage({
 
 /** Tap the map where the car is; save makes it a manual, high-confidence park. */
 export function FixParkPage({
-  current,
+  center,
   picked,
   onPick,
   onSave,
   showUserLocation,
-  fallbackCenter,
 }: {
-  current: ParkingRecord | null;
+  /** Fixed camera centre chosen when the page opens (current park); taps do not move it. */
+  center: RouteCoordinate | null;
   picked: RouteCoordinate | null;
   onPick: (point: RouteCoordinate) => void;
   onSave: (point: RouteCoordinate) => void;
   showUserLocation: boolean;
-  /** Camera centre when there is no park yet (e.g. last route point). */
-  fallbackCenter: RouteCoordinate | null;
 }) {
-  const centre = picked ?? (current ? { latitude: current.latitude, longitude: current.longitude } : fallbackCenter);
   return (
     <Destination value={FIX_PARK} title="Park yerini düzelt">
       <Section
@@ -155,11 +161,22 @@ export function FixParkPage({
           showUserLocation
             ? 'Haritada aracının olduğu yere dokun. Mavi nokta şu anki konumun.'
             : 'Haritada aracının olduğu yere dokun.'
-        }>
-        {centre ? (
-          <PickPointMap camera={{ coordinates: centre, zoom: 17 }} picked={picked} onPick={onPick} showUserLocation={showUserLocation} />
+        }
+      >
+        {center ? (
+          <PickPointMap
+            camera={{ coordinates: center, zoom: 17 }}
+            picked={picked}
+            onPick={onPick}
+            showUserLocation={showUserLocation}
+          />
         ) : (
-          <PickPointMap camera={{ coordinates: { latitude: 0, longitude: 0 }, zoom: 3 }} picked={picked} onPick={onPick} showUserLocation={showUserLocation} />
+          <PickPointMap
+            camera={{ coordinates: { latitude: 0, longitude: 0 }, zoom: 3 }}
+            picked={picked}
+            onPick={onPick}
+            showUserLocation={showUserLocation}
+          />
         )}
       </Section>
       {picked ? (
