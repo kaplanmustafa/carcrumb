@@ -64,6 +64,7 @@ function park(id: number, confidence: ParkingRecord['confidence'], parkedAt: num
     accuracy: confidence === 'high' ? 5 : 60,
     confidence,
     parkedAt,
+    source: 'auto',
   };
 }
 

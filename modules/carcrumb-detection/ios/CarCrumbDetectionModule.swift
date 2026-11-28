@@ -129,6 +129,58 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    // MARK: Manual edits (docs/DECISIONS.md "Manuel düzeltmeler")
+    //
+    // All resolve with `BridgeValues.editResult` ({ tripId, currentParking }) after the store
+    // transaction committed and the geofence move was queued. Rejections: fixed code + fixed
+    // English message (`BridgeValues.rejectEdit`), never ids, coordinates or paths.
+    // Trip ids are JS numbers: anything that is not a non-negative integer rejects with
+    // ERR_INVALID_ARGUMENT (nothing changed).
+
+    /// true: "Bu benim aracımdı" (uncertain → confirmed, no park written retroactively).
+    /// false: "Araç değildim" (→ uncertain, the trip's park is deleted).
+    AsyncFunction("setTripConfirmed") { (tripId: Double, confirmed: Bool, promise: Promise) in
+      guard let id = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }
+      DetectionEngine.shared.applyManualEdit(.setTripConfirmed(tripID: id, confirmed: confirmed)) {
+        BridgeValues.settle(promise, $0)
+      }
+    }
+
+    /// The user's park point ("Elle düzeltildi"): high confidence, source "manual".
+    AsyncFunction("setManualParking") { (latitude: Double, longitude: Double, promise: Promise) in
+      DetectionEngine.shared.applyManualEdit(.setManualParking(latitude: latitude, longitude: longitude)) {
+        BridgeValues.settle(promise, $0)
+      }
+    }
+
+    /// Deletes the trip, its route and its park, permanently.
+    AsyncFunction("deleteTrip") { (tripId: Double, promise: Promise) in
+      guard let id = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }
+      DetectionEngine.shared.applyManualEdit(.deleteTrip(tripID: id)) { BridgeValues.settle(promise, $0) }
+    }
+
+    /// Splits at `pointIndex`, the index of a point in `getTripRoute(tripId)` (not the first
+    /// or the last). Resolves with tripId = the new second part.
+    AsyncFunction("splitTrip") { (tripId: Double, pointIndex: Double, promise: Promise) in
+      guard let id = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }
+      guard pointIndex.isFinite, pointIndex >= 0, pointIndex.rounded() == pointIndex, pointIndex < 1_000_000_000 else {
+        promise.reject("ERR_INVALID_SPLIT_POINT", "This point cannot split the trip.")
+        return
+      }
+      DetectionEngine.shared.applyManualEdit(.splitTrip(tripID: id, pointIndex: Int(pointIndex))) {
+        BridgeValues.settle(promise, $0)
+      }
+    }
+
+    /// Merges two adjacent closed trips (either order). Resolves with tripId = the merged trip
+    /// (the later one's id; the earlier id no longer exists).
+    AsyncFunction("mergeTrips") { (firstId: Double, secondId: Double, promise: Promise) in
+      guard let a = BridgeValues.tripID(firstId), let b = BridgeValues.tripID(secondId) else {
+        return BridgeValues.rejectInvalidArgument(promise)
+      }
+      DetectionEngine.shared.applyManualEdit(.mergeTrips(a, b)) { BridgeValues.settle(promise, $0) }
+    }
+
     // MARK: Route retention (docs/DECISIONS.md "Rota saklama süresi")
 
     /// "threeMonths" | "twelveMonths" (default) | "forever".
@@ -175,7 +227,53 @@ enum BridgeValues {
       "accuracy": p.accuracy,
       "confidence": p.confidence.rawValue,
       "parkedAt": ms(p.parkedAt),
+      "source": p.source.rawValue,
     ]
+  }
+
+  /// Keep in sync with `ManualEditResult` (TS).
+  static func editResult(_ r: ManualEditResult) -> [String: Any] {
+    [
+      "tripId": r.tripID.map { Int($0) as Any } ?? NSNull(),
+      "currentParking": r.currentParking.map { parking($0) as Any } ?? NSNull(),
+    ]
+  }
+
+  /// A JS number that is a valid trip id (non-negative integer, exactly representable).
+  static func tripID(_ value: Double) -> Int64? {
+    guard value.isFinite, value >= 0, value.rounded() == value, value < 9_007_199_254_740_992 else { return nil }
+    return Int64(value)
+  }
+
+  static func rejectInvalidArgument(_ promise: Promise) {
+    promise.reject("ERR_INVALID_ARGUMENT", "Invalid trip id.")
+  }
+
+  static func settle(_ promise: Promise, _ result: Result<ManualEditResult, Error>) {
+    switch result {
+    case let .success(value): promise.resolve(editResult(value))
+    case let .failure(error): rejectEdit(promise, error)
+    }
+  }
+
+  /// Fixed code and message per refusal; never record content, ids, coordinates or paths.
+  /// Keep in sync with `ManualEditErrorCode` (TS).
+  static func rejectEdit(_ promise: Promise, _ error: Error) {
+    guard let edit = error as? ManualEditError else {
+      if (error as? StoreError) == .unavailable {
+        promise.reject("ERR_STORE_UNAVAILABLE", "History is not writable yet (device not unlocked since restart).")
+      } else {
+        promise.reject("ERR_STORE", "History could not be changed.")
+      }
+      return
+    }
+    switch edit {
+    case .tripNotFound: promise.reject("ERR_TRIP_NOT_FOUND", "The trip no longer exists.")
+    case .tripOpen: promise.reject("ERR_TRIP_OPEN", "A trip in progress cannot be edited.")
+    case .invalidSplitPoint: promise.reject("ERR_INVALID_SPLIT_POINT", "This point cannot split the trip.")
+    case .tripsNotAdjacent: promise.reject("ERR_TRIPS_NOT_ADJACENT", "Only two consecutive trips can be merged.")
+    case .invalidCoordinate: promise.reject("ERR_INVALID_COORDINATE", "The chosen point is not a valid location.")
+    }
   }
 
   static func trip(_ t: StoredTrip) -> [String: Any] {
