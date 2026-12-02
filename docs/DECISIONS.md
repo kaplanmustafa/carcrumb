@@ -93,7 +93,7 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 **Konumsuz mod araçları (29 Kasım 2026):** Konum izni olsa da olmasa da her zaman kullanılabilir; konum kapalıyken ana ekranda öne çıkar.
 - **Park yerini işaretle:** Kayıtlı park olmasa da haritada nokta seçilerek elle park yazılır (yukarıdaki elle park kuralları). Konum izni yoksa harita mavi nokta göstermez.
 - **Yolculuk ekle:** Başlangıç ve bitiş tarih/saati zorunlu, mesafe (km) isteğe bağlı; rota yoktur. Onaylı ve "Elle eklendi" etiketli kaydedilir (`trips.source = 'manual'`), istatistiğe girer. Bitiş başlangıçtan sonra ve şimdiden ileride olamaz; süre en çok 24 saat, mesafe en çok 2000 km. Başka bir yolculukla (sürmekte olan dahil) zaman olarak çakışamaz; sürüş sırasında eklenemez. Listede başlangıç zamanına göre yerine girer (`trips.listOrder`). Kaydedince, yolculuk en yeniyse park pini sayfası açılır (atlanabilir).
-- Elle eklenen yolculuk silinebilir; bölünemez (rotası yok), birleştirilemez ve "Araç değildim" yapılamaz (yanlışsa silinir). Saklama süresi ve "Geçmişi sil" onu da kapsar.
+- Elle eklenen yolculuk silinebilir; bölünemez (rotası yok), birleştirilemez ve "Araç değildim" yapılamaz (yanlışsa silinir). Tek silme ve "Geçmişi sil" onu da kapsar; saklama süresi yalnızca rotaları sildiği için ona dokunmaz.
 
 ## Teknik kararlar
 

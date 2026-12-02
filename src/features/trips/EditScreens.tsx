@@ -19,6 +19,7 @@ import {
 import { PickPointMap, RouteMap } from '../../design/RouteMap';
 import { cameraForRoute, type RouteCoordinate } from './camera';
 import { canEdit, splitPreview, splitRange } from './edit';
+import { EARLIEST_MANUAL_TRIP } from './manualTrip';
 import { formatDistance, formatTime } from './format';
 
 export const splitValue = (id: number) => `split:${id}`;
@@ -228,7 +229,7 @@ export function AddTripPage({
   return (
     <Destination value={ADD_TRIP} title="Yolculuk ekle">
       <Section footer="Rota kaydedilmez; yolculuk geçmişte “Elle eklendi” olarak görünür.">
-        <DateTimeRow label="Başlangıç" value={startedAt} max={now} onChange={onStartChange} />
+        <DateTimeRow label="Başlangıç" value={startedAt} min={EARLIEST_MANUAL_TRIP} max={now} onChange={onStartChange} />
         <DateTimeRow label="Bitiş" value={endedAt} max={now} onChange={onEndChange} />
         <NumberField label="Mesafe (km)" placeholder="İsteğe bağlı" onChange={onKmChange} />
       </Section>

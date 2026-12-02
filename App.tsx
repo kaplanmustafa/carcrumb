@@ -61,13 +61,16 @@ function Root() {
     [refresh],
   );
 
-  /** Runs a manual correction, refreshes everything, reports a rejection in Turkish. */
+  /**
+   * Runs a manual correction, refreshes everything, reports a rejection in Turkish. `onDone`
+   * runs after the refresh: a new trip must be in the list before the path points at it, or
+   * the render-time path pruning would drop its page.
+   */
   const runEdit = useCallback(
-    (fn: () => Promise<ManualEditResult>, onDone?: (result: ManualEditResult) => void) => {
+    (fn: () => Promise<ManualEditResult>, onDone?: (result: ManualEditResult) => void): Promise<void> =>
       fn().then(
-        (result) => {
-          void refresh();
-          void history.refresh();
+        async (result) => {
+          await Promise.allSettled([refresh(), history.refresh()]);
           onDone?.(result);
         },
         (e: unknown) => {
@@ -75,8 +78,7 @@ function Root() {
           void refresh();
           void history.refresh();
         },
-      );
-    },
+      ),
     [refresh, history],
   );
 
@@ -206,7 +208,7 @@ function Root() {
                 trips={history.listed}
                 onSave={(form) => {
                   const newest = willBeNewest(history.listed, form.startedAt);
-                  runEdit(
+                  return runEdit(
                     () => CarCrumbDetection.addManualTrip(form.startedAt, form.endedAt, form.distanceMeters),
                     // Newest: straight to the pin page (back = home). Otherwise show the trip.
                     (r) =>
@@ -264,12 +266,14 @@ function PushedAddTrip({
   onSave,
 }: {
   trips: TripRecord[];
-  onSave: (form: { startedAt: number; endedAt: number; distanceMeters: number | null }) => void;
+  onSave: (form: { startedAt: number; endedAt: number; distanceMeters: number | null }) => Promise<void>;
 }) {
   // "now" is fixed when the page opens so the pickers' upper bound does not move while editing.
   const [now] = useState(() => Date.now());
   const [form, setForm] = useState(() => ({ ...defaultManualTrip(now), km: '' }));
-  const problem = manualTripProblem(form, trips, Date.now());
+  // No second save while one is running (it would come back as an overlap with itself).
+  const [saving, setSaving] = useState(false);
+  const problem = saving ? 'Kaydediliyor…' : manualTripProblem(form, trips, Date.now());
   const km = parseKm(form.km);
   return (
     <AddTripPage
@@ -281,7 +285,9 @@ function PushedAddTrip({
       onEndChange={(endedAt) => setForm((f) => ({ ...f, endedAt }))}
       onKmChange={(text) => setForm((f) => ({ ...f, km: text }))}
       onSave={() => {
-        if (problem === null && km !== 'invalid') onSave({ startedAt: form.startedAt, endedAt: form.endedAt, distanceMeters: km });
+        if (problem !== null || km === 'invalid') return;
+        setSaving(true);
+        void onSave({ startedAt: form.startedAt, endedAt: form.endedAt, distanceMeters: km }).finally(() => setSaving(false));
       }}
     />
   );

@@ -36,6 +36,7 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Benzin istasyonu, inip binme | Tek yolculuk |
 | Telefonu araçta unutma | 15 dk sonra düşük güvenli park, GPS (mavi gösterge) söner |
 | Uygulamayı zorla kapatıp sürme | Geofence'ten çıkınca uyanma — **en önemli test** |
+| Konum izni kapalıyken park pini ve "Yolculuk ekle" | İzin penceresi çıkmaz, pin ve yolculuk kaydedilir |
 | Telefonu yeniden başlatıp kilidi açmadan sürme | Yolculuk rotasız kaydedilir, çökme yok |
 
 Her testten sonra Teşhis ekranında uyarı (turuncu ikon) var mı bak; varsa ekran görüntüsü al.

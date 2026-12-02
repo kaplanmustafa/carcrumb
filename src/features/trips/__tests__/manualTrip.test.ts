@@ -2,7 +2,7 @@ import type { TripRecord } from '../../../../modules/carcrumb-detection';
 import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from '../manualTrip';
 
 const MIN = 60_000;
-const NOW = 1_000 * 60 * MIN;
+const NOW = Date.UTC(2026, 10, 1, 12, 0);
 const trip = (id: number, startMin: number, endMin: number | null): TripRecord =>
   ({
     id,
@@ -56,10 +56,11 @@ describe('manualTripProblem', () => {
 
   it('not while a trip is running; never overlapping another trip; touching is fine', () => {
     expect(manualTripProblem(form(nowMin - 60, nowMin - 30), [trip(1, nowMin - 5, null)], NOW)).toMatch(/Süren/);
-    expect(manualTripProblem(form(100, 130), [trip(1, 120, 150)], NOW)).toMatch(/başka bir yolculuk/);
-    expect(manualTripProblem(form(100, 130), [trip(1, 90, 110)], NOW)).toMatch(/başka bir yolculuk/);
-    expect(manualTripProblem(form(100, 130), [trip(1, 105, 110)], NOW)).toMatch(/başka bir yolculuk/);
-    expect(manualTripProblem(form(100, 130), [trip(1, 130, 150), trip(2, 80, 100)], NOW)).toBeNull();
+    const b = nowMin - 1000; // well after 2000, well before now
+    expect(manualTripProblem(form(b + 100, b + 130), [trip(1, b + 120, b + 150)], NOW)).toMatch(/başka bir yolculuk/);
+    expect(manualTripProblem(form(b + 100, b + 130), [trip(1, b + 90, b + 110)], NOW)).toMatch(/başka bir yolculuk/);
+    expect(manualTripProblem(form(b + 100, b + 130), [trip(1, b + 105, b + 110)], NOW)).toMatch(/başka bir yolculuk/);
+    expect(manualTripProblem(form(b + 100, b + 130), [trip(1, b + 130, b + 150), trip(2, b + 80, b + 100)], NOW)).toBeNull();
   });
 });
 

@@ -7,6 +7,8 @@ import type { TripRecord } from '../../../modules/carcrumb-detection';
 const MIN = 60_000;
 export const MAX_MANUAL_TRIP_MS = 24 * 60 * MIN;
 export const MAX_MANUAL_TRIP_KM = 2000;
+/** Native rejects earlier starts (dates are stored as text with a 4-digit year). */
+export const EARLIEST_MANUAL_TRIP = Date.UTC(2000, 0, 1);
 /** The store accepts an end up to 60 s in the future (clock skew); the UI never offers one. */
 const FUTURE_SLACK_MS = 60_000;
 
@@ -32,6 +34,7 @@ export function manualTripProblem(
   now: number,
 ): string | null {
   const { startedAt, endedAt } = form;
+  if (startedAt < EARLIEST_MANUAL_TRIP) return 'Başlangıç 2000 yılından önce olamaz.';
   if (!(endedAt > startedAt)) return 'Bitiş, başlangıçtan sonra olmalı.';
   if (endedAt > now + FUTURE_SLACK_MS) return 'Bitiş ileri bir zamanda olamaz.';
   if (endedAt - startedAt > MAX_MANUAL_TRIP_MS) return 'Bir yolculuk en çok 24 saat sürebilir.';
