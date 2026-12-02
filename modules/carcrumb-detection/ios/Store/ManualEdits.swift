@@ -24,6 +24,18 @@ public enum ManualEditError: String, Error, Equatable, Sendable {
   case tripsNotAdjacent
   /// `setManualParking`: latitude / longitude not finite or out of range.
   case invalidCoordinate
+  /// `addManualTrip`: times not finite / before `ManualEdits.earliestManualTripStart`, end not
+  /// after start, end more than `ManualEdits.futureTolerance` in the future, longer than
+  /// `ManualEdits.maxManualTripDuration`, or the distance not nil / finite / 0...2000 km.
+  case invalidTime
+  /// `addManualTrip`: the interval overlaps another trip (touching endpoints are allowed).
+  case tripOverlap
+  /// `setManualParking` with an explicit trip: the trip is uncertain or not the newest in
+  /// list order (a manual park may only replace the park of the newest trip).
+  case notNewestTrip
+  /// `splitTrip` / `mergeTrips` / `setTripConfirmed(false)` on a manually added trip: it has
+  /// no route to split or join and no car link to deny (a wrong one is deleted instead).
+  case manualTrip
 }
 
 /// Result of a manual edit. `currentParking` is the current park AFTER the edit ("Arabam
@@ -45,6 +57,14 @@ public struct ManualEditResult: Equatable, Sendable {
   static func make(tripID: Int64?, before: StoredParking?, after: StoredParking?) -> ManualEditResult {
     ManualEditResult(tripID: tripID, currentParking: after, currentParkingChanged: before != after)
   }
+}
+
+/// Where a trip row came from. Stored in `trips.source` (schema v4).
+public enum TripSource: String, Codable, Sendable, CaseIterable {
+  /// Recorded by detection (the default, also for every row written before v4).
+  case auto
+  /// Added by the user ("Elle eklendi"): confirmed, no route, never split / merged / denied.
+  case manual
 }
 
 /// Where a park row came from. Stored in `parkings.source` (schema v3).
@@ -75,16 +95,88 @@ public enum ManualEdits {
       parkedAt: now)
   }
 
-  /// Trip a manual park is attached to: the newest trip in list order when it is closed and
-  /// not `uncertain`, else none. Attaching it to that trip makes it REPLACE the trip's
-  /// automatic park (one park per trip, rule 2), so the wrong automatic point is deleted
-  /// instead of lingering in the last 3; an uncertain trip cannot have a park (rule 1), and
-  /// an older confirmed trip is not chosen because its park is no longer the car's place
-  /// evidence after a newer trip. Returns `.failure(.tripOpen)` when the newest trip is open.
-  static func manualParkingTrip(newest: StoredTrip?) -> Result<Int64?, ManualEditError> {
+  /// How long after the newest trip ended a manual park is still attached to it
+  /// (docs/DECISIONS.md "Elle park bağı", 29 Nov 2026).
+  public static let manualParkingBindWindow: TimeInterval = 12 * 3600
+
+  /// Trip a manual park is attached to when the caller names none: the newest trip in list
+  /// order when it is closed, not `uncertain` and ended at most `manualParkingBindWindow`
+  /// before `now` (exactly 12 h still binds; an end after `now`, clock jump, binds too), else
+  /// none. Attaching it makes it REPLACE that trip's automatic park (one park per trip, rule
+  /// 2), so the wrong automatic point is deleted instead of lingering in the last 3. Not
+  /// attached: an uncertain trip cannot have a park (rule 1); after 12 h the car may have been
+  /// moved without detection, so the old trip's park is kept as it was; an older trip than the
+  /// newest is never chosen (its park is no longer the car's place evidence).
+  /// Returns `.failure(.tripOpen)` when the newest trip is open.
+  public static func manualParkingTrip(newest: StoredTrip?, now: Date) -> Result<Int64?, ManualEditError> {
     guard let newest else { return .success(nil) }
-    guard let status = newest.status else { return .failure(.tripOpen) }
-    return .success(status == .uncertain ? nil : newest.id)
+    guard newest.status != nil, let endedAt = newest.endedAt else { return .failure(.tripOpen) }
+    guard newest.status != .uncertain, endedAt >= now.addingTimeInterval(-manualParkingBindWindow) else {
+      return .success(nil)
+    }
+    return .success(newest.id)
+  }
+
+  /// Trip a manual park is attached to when the caller names one (the pin sheet right after
+  /// "Yolculuk ekle"): it must exist (`tripNotFound`), be closed (`tripOpen`), not be
+  /// uncertain and be the newest trip in list order (`notNewestTrip`). No time window.
+  /// - Parameters:
+  ///   - requested: the row of the named trip (nil: no such row).
+  ///   - newest: the newest trip in list order.
+  public static func manualParkingTrip(requested: StoredTrip?, newest: StoredTrip?) -> Result<Int64?, ManualEditError> {
+    guard let requested else { return .failure(.tripNotFound) }
+    guard requested.status != nil, requested.endedAt != nil else { return .failure(.tripOpen) }
+    guard requested.status != .uncertain, newest?.id == requested.id else { return .failure(.notNewestTrip) }
+    return .success(requested.id)
+  }
+
+  // MARK: Manual trip ("Yolculuk ekle", docs/DECISIONS.md "Konumsuz mod araçları")
+
+  /// The end may lie this far after `now` (clock skew between the picker and the engine).
+  public static let futureTolerance: TimeInterval = 60
+  public static let maxManualTripDuration: TimeInterval = 24 * 3600
+  public static let maxManualTripDistance: Double = 2_000_000
+  /// Earliest accepted start (1 Jan 2000 UTC). Not a product rule: a sanity bound that keeps
+  /// every stored date a 4-digit-year text, so text comparison in SQL stays chronological
+  /// (see StoreSchema) and `Date` arithmetic never sees absurd values.
+  public static let earliestManualTripStart = Date(timeIntervalSince1970: 946_684_800)
+
+  /// End after start, not more than `futureTolerance` after `now`, at most 24 h; distance
+  /// optional, finite, 0...2000 km. Throws `invalidTime` (the distance included).
+  public static func validateManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?, now: Date) throws {
+    let start = startedAt.timeIntervalSince1970, end = endedAt.timeIntervalSince1970
+    guard start.isFinite, end.isFinite, startedAt >= earliestManualTripStart,
+          endedAt > startedAt,
+          endedAt <= now.addingTimeInterval(futureTolerance),
+          end - start <= maxManualTripDuration
+    else { throw ManualEditError.invalidTime }
+    if let d = distanceMeters {
+      guard d.isFinite, d >= 0, d <= maxManualTripDistance else { throw ManualEditError.invalidTime }
+    }
+  }
+
+  /// Whether [start, end] overlaps an existing trip's [startedAt, endedAt ?? now]. Touching
+  /// endpoints (one ends exactly when the other starts) do not overlap.
+  public static func overlaps(start: Date, end: Date, with trip: StoredTrip, now: Date) -> Bool {
+    let otherEnd = trip.endedAt ?? max(now, trip.startedAt)
+    return start < otherEnd && trip.startedAt < end
+  }
+
+  /// List key of a manual trip, so that it sits by its start time (`trips.listOrder`).
+  /// nil = no explicit key (listOrder NULL): its new, highest id makes it the newest.
+  /// - Parameters:
+  ///   - previousKey: list key of `prev`, the trip with the greatest `startedAt` before the new
+  ///     start (ties: the greatest list key); nil when there is none.
+  ///   - previousIsNewest: `prev` is the newest trip in list order.
+  ///   - nextKeyAfterPrevious: the smallest list key above `previousKey`.
+  ///   - minimumKey: the smallest list key of all trips (nil: no trips).
+  /// No `prev`: one below the oldest (or NULL for the first trip ever).
+  public static func manualTripListKey(
+    previousKey: Double?, previousIsNewest: Bool, nextKeyAfterPrevious: Double?, minimumKey: Double?
+  ) -> Double? {
+    guard let previousKey else { return minimumKey.map { $0 - 1 } }
+    if previousIsNewest { return nil }
+    return listKeyAfter(previousKey, next: nextKeyAfterPrevious)
   }
 
   // MARK: Split

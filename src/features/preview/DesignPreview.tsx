@@ -102,7 +102,7 @@ function homeData(kind: HomePreview): HomeData {
       alwaysAsked: false,
     };
   }
-  const trip: TripRecord = { id: 3, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: null };
+  const trip: TripRecord = { id: 3, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: null, source: 'auto' };
   const current = park(3, kind === 'home-low' ? 'low' : 'high', minutesAgo(12));
   const recent =
     kind === 'home-low' ? [current, park(2, 'high', minutesAgo(26 * 60)), park(1, 'high', minutesAgo(50 * 60))] : [current];
@@ -123,10 +123,10 @@ function homeData(kind: HomePreview): HomeData {
 const previewActions = { onDirections: noop, onOpenSettings: noop };
 
 const previewTrips: TripRecord[] = [
-  { id: 5, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: 12_400 },
-  { id: 4, startedAt: minutesAgo(26 * 60), endedAt: minutesAgo(26 * 60 - 18), status: 'uncertain', distanceMeters: 6_800 },
-  { id: 3, startedAt: minutesAgo(50 * 60), endedAt: minutesAgo(50 * 60 - 65), status: 'confirmed', distanceMeters: 48_300 },
-  { id: 2, startedAt: minutesAgo(74 * 60), endedAt: minutesAgo(74 * 60 - 9), status: 'confirmed', distanceMeters: 2_100 },
+  { id: 5, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: 12_400, source: 'auto' },
+  { id: 4, startedAt: minutesAgo(26 * 60), endedAt: minutesAgo(26 * 60 - 18), status: 'uncertain', distanceMeters: 6_800, source: 'auto' },
+  { id: 3, startedAt: minutesAgo(50 * 60), endedAt: minutesAgo(50 * 60 - 65), status: 'confirmed', distanceMeters: 48_300, source: 'auto' },
+  { id: 2, startedAt: minutesAgo(74 * 60), endedAt: minutesAgo(74 * 60 - 9), status: 'confirmed', distanceMeters: 2_100, source: 'auto' },
 ];
 
 /** A synthetic loop inside the synthetic box (41.0 / -40.0, open Atlantic). */

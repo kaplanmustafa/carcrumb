@@ -6,7 +6,7 @@ import type { TripRecord } from '../../../modules/carcrumb-detection';
 import { DetailRow, Destination, EmptyState, InfoRow, NavRow, Section, Txt } from '../../design/components';
 import { RouteMap } from '../../design/RouteMap';
 import { cameraForRoute } from './camera';
-import { formatDateTime, formatDistance, formatDuration, formatTime, statusCopy, tripSummary } from './format';
+import { formatDateTime, formatDistance, formatDuration, formatTime, MANUAL_TRIP, statusCopy, tripSummary } from './format';
 import { TripEditSection, type TripEditActions } from './EditScreens';
 import type { RouteState } from './useTrips';
 
@@ -33,7 +33,7 @@ export function HistoryPage({ trips, loaded }: { trips: TripRecord[]; loaded: bo
               <DetailRow
                 title={formatDateTime(t.startedAt)}
                 detail={tripSummary(t)}
-                note={t.status === 'confirmed' ? undefined : statusCopy[t.status].label}
+                note={t.source === 'manual' ? MANUAL_TRIP.label : t.status === 'confirmed' ? undefined : statusCopy[t.status].label}
               />
             </NavRow>
           ))}
@@ -54,7 +54,8 @@ export function TripPage({
   edit?: { next: TripRecord | null; actions: TripEditActions };
 }) {
   const camera = route.status === 'ready' ? cameraForRoute(route.points) : null;
-  const status = statusCopy[trip.status];
+  const manual = trip.source === 'manual';
+  const status = manual ? MANUAL_TRIP : statusCopy[trip.status];
   return (
     <Destination value={tripValue(trip.id)} title={formatDateTime(trip.startedAt)}>
       <Section footer="Rota yalnızca bu cihazda saklanır ve çizilir.">
@@ -64,7 +65,7 @@ export function TripPage({
           <RouteMap points={route.points} camera={camera} />
         ) : null}
         {route.status === 'ready' && route.points.length < 2 ? (
-          <Txt tone="secondary">Bu yolculuk için rota kaydı yok.</Txt>
+          <Txt tone="secondary">{manual ? 'Elle eklenen yolculukların rotası olmaz.' : 'Bu yolculuk için rota kaydı yok.'}</Txt>
         ) : null}
       </Section>
       <Section footer={status.note}>

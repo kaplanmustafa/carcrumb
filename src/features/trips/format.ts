@@ -39,6 +39,9 @@ export const statusCopy: Record<TripStatusName, { label: string; note?: string }
   open: { label: 'Devam ediyor' },
 };
 
+/** Label of a trip the user added by hand (source 'manual'); shown instead of its status. */
+export const MANUAL_TRIP = { label: 'Elle eklendi', note: 'Bu yolculuğu sen ekledin; rotası yok.' } as const;
+
 /** "23 dk · 12,4 km", or just the duration while distance is unknown. Open trips: "Devam ediyor". */
 export function tripSummary(trip: TripRecord): string {
   if (trip.endedAt === null) return statusCopy.open.label;

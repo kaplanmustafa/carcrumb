@@ -93,6 +93,16 @@ enum StoreSchema {
         """)
     }
 
+    migrator.registerMigration("v4_manual_trips") { db in
+      // Manually added trips (docs/DECISIONS.md "Konumsuz mod araçları", `addManualTrip`).
+      // trips.source: who recorded the trip. Every existing row is 'auto' (the default). A
+      // 'manual' trip is confirmed, has no route points, and is never split / merged / denied.
+      try db.execute(sql: """
+        ALTER TABLE trips ADD COLUMN source TEXT NOT NULL DEFAULT 'auto'
+          CHECK (source IN ('auto', 'manual'));
+        """)
+    }
+
     return migrator
   }
 }

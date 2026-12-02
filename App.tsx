@@ -14,13 +14,19 @@ import { nextOnboardingStep } from './src/features/permissions/flow';
 import { OnboardingScreen } from './src/features/permissions/OnboardingScreen';
 import { DesignPreview, requestedPreview } from './src/features/preview/DesignPreview';
 import {
+  ADD_TRIP,
+  AddTripPage,
   FIX_PARK,
   FixParkPage,
+  fixParkTripFromValue,
+  fixParkValue,
+  isFixParkValue,
   SplitPage,
   splitIdFromValue,
   splitValue,
   type TripEditActions,
 } from './src/features/trips/EditScreens';
+import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from './src/features/trips/manualTrip';
 import { nextTrip } from './src/features/trips/edit';
 import { editErrorMessage } from './src/features/trips/editErrors';
 import type { RouteCoordinate } from './src/features/trips/camera';
@@ -55,13 +61,16 @@ function Root() {
     [refresh],
   );
 
-  /** Runs a manual correction, refreshes everything, reports a rejection in Turkish. */
+  /**
+   * Runs a manual correction, refreshes everything, reports a rejection in Turkish. `onDone`
+   * runs after the refresh: a new trip must be in the list before the path points at it, or
+   * the render-time path pruning would drop its page.
+   */
   const runEdit = useCallback(
-    (fn: () => Promise<ManualEditResult>, onDone?: (result: ManualEditResult) => void) => {
+    (fn: () => Promise<ManualEditResult>, onDone?: (result: ManualEditResult) => void): Promise<void> =>
       fn().then(
-        (result) => {
-          void refresh();
-          void history.refresh();
+        async (result) => {
+          await Promise.allSettled([refresh(), history.refresh()]);
           onDone?.(result);
         },
         (e: unknown) => {
@@ -69,8 +78,7 @@ function Root() {
           void refresh();
           void history.refresh();
         },
-      );
-    },
+      ),
     [refresh, history],
   );
 
@@ -121,7 +129,7 @@ function Root() {
   }
 
   const tripOf = (id: number | null) => (id === null ? undefined : history.trips.find((t) => t.id === id));
-  const idOf = (v: string) => tripIdFromValue(v) ?? splitIdFromValue(v);
+  const idOf = (v: string) => tripIdFromValue(v) ?? splitIdFromValue(v) ?? fixParkTripFromValue(v);
   const pushedTrips = path.map(tripIdFromValue).flatMap((id) => tripOf(id) ?? []);
   const pushedSplits = path.map(splitIdFromValue).flatMap((id) => tripOf(id) ?? []);
   // A trip on the stack that no longer exists (deleted, merged, beyond the list limit) would
@@ -162,6 +170,7 @@ function Root() {
         diagnosticsValue: DIAGNOSTICS,
         settingsValue: SETTINGS,
         fixParkValue: FIX_PARK,
+        addTripValue: ADD_TRIP,
         destinations: (
           <>
             <HistoryPage trips={history.trips} loaded={history.loaded} />
@@ -175,16 +184,43 @@ function Root() {
                 }}
               />
             ) : null}
-            {path.includes(FIX_PARK) ? (
-              <PushedFixPark
-                current={data.parking}
-                showUserLocation={showUserLocation}
-                onSave={(point) =>
-                  runEdit(
-                    () => CarCrumbDetection.setManualParking(point.latitude, point.longitude),
-                    () => setPath((p) => (p.includes(FIX_PARK) ? [] : p)),
-                  )
-                }
+            {path.filter(isFixParkValue).map((value) => {
+              const tripId = fixParkTripFromValue(value);
+              return (
+                <PushedFixPark
+                  key={value}
+                  value={value}
+                  // After adding a trip, or with no park yet, the page marks rather than corrects.
+                  title={tripId !== null || !data.parking ? 'Park yerini işaretle' : 'Park yerini düzelt'}
+                  current={data.parking}
+                  showUserLocation={showUserLocation}
+                  onSave={(point) =>
+                    runEdit(
+                      () => CarCrumbDetection.setManualParking(point.latitude, point.longitude, tripId),
+                      () => setPath((p) => (p.includes(value) ? [] : p)),
+                    )
+                  }
+                />
+              );
+            })}
+            {path.includes(ADD_TRIP) ? (
+              <PushedAddTrip
+                trips={history.listed}
+                onSave={(form) => {
+                  const newest = willBeNewest(history.listed, form.startedAt);
+                  return runEdit(
+                    () => CarCrumbDetection.addManualTrip(form.startedAt, form.endedAt, form.distanceMeters),
+                    // Newest: straight to the pin page (back = home). Otherwise show the trip.
+                    (r) =>
+                      setPath((p) =>
+                        !p.includes(ADD_TRIP) || r.tripId === null
+                          ? p
+                          : newest
+                            ? [fixParkValue(r.tripId)]
+                            : [HISTORY, tripValue(r.tripId)],
+                      ),
+                  );
+                }}
               />
             ) : null}
             {pushedTrips.map((trip) => (
@@ -225,11 +261,47 @@ function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: Trip
   );
 }
 
+function PushedAddTrip({
+  trips,
+  onSave,
+}: {
+  trips: TripRecord[];
+  onSave: (form: { startedAt: number; endedAt: number; distanceMeters: number | null }) => Promise<void>;
+}) {
+  // "now" is fixed when the page opens so the pickers' upper bound does not move while editing.
+  const [now] = useState(() => Date.now());
+  const [form, setForm] = useState(() => ({ ...defaultManualTrip(now), km: '' }));
+  // No second save while one is running (it would come back as an overlap with itself).
+  const [saving, setSaving] = useState(false);
+  const problem = saving ? 'Kaydediliyor…' : manualTripProblem(form, trips, Date.now());
+  const km = parseKm(form.km);
+  return (
+    <AddTripPage
+      startedAt={form.startedAt}
+      endedAt={form.endedAt}
+      now={now}
+      problem={problem}
+      onStartChange={(startedAt) => setForm((f) => ({ ...f, startedAt }))}
+      onEndChange={(endedAt) => setForm((f) => ({ ...f, endedAt }))}
+      onKmChange={(text) => setForm((f) => ({ ...f, km: text }))}
+      onSave={() => {
+        if (problem !== null || km === 'invalid') return;
+        setSaving(true);
+        void onSave({ startedAt: form.startedAt, endedAt: form.endedAt, distanceMeters: km }).finally(() => setSaving(false));
+      }}
+    />
+  );
+}
+
 function PushedFixPark({
+  value,
+  title,
   current,
   showUserLocation,
   onSave,
 }: {
+  value: string;
+  title: string;
   current: ParkingRecord | null;
   showUserLocation: boolean;
   onSave: (point: RouteCoordinate) => void;
@@ -239,7 +311,17 @@ function PushedFixPark({
   const [center] = useState<RouteCoordinate | null>(() =>
     current ? { latitude: current.latitude, longitude: current.longitude } : null,
   );
-  return <FixParkPage center={center} picked={picked} onPick={setPicked} onSave={onSave} showUserLocation={showUserLocation} />;
+  return (
+    <FixParkPage
+      value={value}
+      title={title}
+      center={center}
+      picked={picked}
+      onPick={setPicked}
+      onSave={onSave}
+      showUserLocation={showUserLocation}
+    />
+  );
 }
 
 /** Mounted only while the diagnostics page is pushed, so its 5 s polling stops on back. */

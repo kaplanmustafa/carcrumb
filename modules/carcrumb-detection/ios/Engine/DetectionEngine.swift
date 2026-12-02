@@ -547,7 +547,9 @@ public final class DetectionEngine: @unchecked Sendable {
   /// A user correction of the history. Applied by `applyManualEdit`.
   public enum ManualEdit: Sendable {
     case setTripConfirmed(tripID: Int64, confirmed: Bool)
-    case setManualParking(latitude: Double, longitude: Double)
+    /// `tripID` nil: the store picks the trip (12 h rule); given: that trip (must be the newest).
+    case setManualParking(latitude: Double, longitude: Double, tripID: Int64?)
+    case addManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?)
     case deleteTrip(tripID: Int64)
     case splitTrip(tripID: Int64, pointIndex: Int)
     case mergeTrips(Int64, Int64)
@@ -557,6 +559,7 @@ public final class DetectionEngine: @unchecked Sendable {
       switch self {
       case .setTripConfirmed(_, let confirmed): return confirmed ? "confirmTrip" : "unconfirmTrip"
       case .setManualParking: return "setManualParking"
+      case .addManualTrip: return "addManualTrip"
       case .deleteTrip: return "deleteTrip"
       case .splitTrip: return "splitTrip"
       case .mergeTrips: return "mergeTrips"
@@ -573,7 +576,7 @@ public final class DetectionEngine: @unchecked Sendable {
   ///   becomes PARKED after a manual park. The reducer does not read the PARKED point (IDLE
   ///   and PARKED reduce alike), so detection is unaffected; this is the same kind of
   ///   engine-level state reset as `deleteAllHistory`, not a reducer transition (not traced).
-  /// A manual park while a trip is open (DRIVING / MAYBE_PARKED, also one whose row could not
+  /// A manual park or an added trip while a trip is open (DRIVING / MAYBE_PARKED, also one whose row could not
   /// be written yet) is refused with `ManualEditError.tripOpen`: the car is moving, and the
   /// trip's own park would follow anyway. Trip edits on the open trip are refused by the
   /// store (no status yet). `completion` runs on the engine queue. Logs the kind only.
@@ -587,9 +590,14 @@ public final class DetectionEngine: @unchecked Sendable {
         switch edit {
         case let .setTripConfirmed(tripID, confirmed):
           return try self.store.setTripConfirmed(tripID: tripID, confirmed: confirmed)
-        case let .setManualParking(latitude, longitude):
+        case let .setManualParking(latitude, longitude, tripID):
           if self.state.hasOpenTrip || self.pendingTripStart != nil { throw ManualEditError.tripOpen }
-          return try self.store.setManualParking(latitude: latitude, longitude: longitude, now: now)
+          return try self.store.setManualParking(latitude: latitude, longitude: longitude, tripID: tripID, now: now)
+        case let .addManualTrip(startedAt, endedAt, distanceMeters):
+          // Same guard as the manual park: no trip may be added while one is being detected
+          // (also one whose row could not be written yet). The store checks open rows too.
+          if self.state.hasOpenTrip || self.pendingTripStart != nil { throw ManualEditError.tripOpen }
+          return try self.store.addManualTrip(startedAt: startedAt, endedAt: endedAt, distanceMeters: distanceMeters, now: now)
         case let .deleteTrip(tripID):
           return try self.store.deleteTrip(tripID: tripID)
         case let .splitTrip(tripID, pointIndex):

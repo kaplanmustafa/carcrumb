@@ -88,6 +88,12 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 - **Tek yolculuğu silme:** Yolculuk, rotası ve parkı kalıcı silinir (onaylı); güncel park silinirse bir önceki park güncel olur, geofence ona taşınır ya da kalkar.
 - **Bölme:** Yolculuk rota üzerindeki bir noktadan ikiye bölünür; kayıtlı toplam mesafe parçaların rota uzunlukları oranında paylaştırılır (toplam korunur), park sonraki parçada kalır. Yeni parça listede asıl yolculuğun hemen ardından gelir (`trips.listOrder`).
 - **Birleştirme:** Ardışık iki yolculuk tek yolculuk olur (aradaki park silinir, sonrakinin parkı kalır); biri belirsizse sonuç belirsizdir (sonuç belirsizse park da silinir).
+- **Elle park bağı (29 Kasım 2026):** Elle park yalnızca en yeni yolculuk kapalı, belirsiz değil ve son 12 saat içinde bittiyse ona bağlanır; daha eskiyse hiçbir yolculuğa bağlanmaz ve eski yolculuğun parkı korunur. Elle eklenen yolculuğun hemen ardından açılan pin sayfası, o yolculuk en yeniyse ona doğrudan bağlar (12 saat sınırı aranmaz).
+
+**Konumsuz mod araçları (29 Kasım 2026):** Konum izni olsa da olmasa da her zaman kullanılabilir; konum kapalıyken ana ekranda öne çıkar.
+- **Park yerini işaretle:** Kayıtlı park olmasa da haritada nokta seçilerek elle park yazılır (yukarıdaki elle park kuralları). Konum izni yoksa harita mavi nokta göstermez.
+- **Yolculuk ekle:** Başlangıç ve bitiş tarih/saati zorunlu, mesafe (km) isteğe bağlı; rota yoktur. Onaylı ve "Elle eklendi" etiketli kaydedilir (`trips.source = 'manual'`), istatistiğe girer. Bitiş başlangıçtan sonra ve şimdiden ileride olamaz; süre en çok 24 saat, mesafe en çok 2000 km. Başka bir yolculukla (sürmekte olan dahil) zaman olarak çakışamaz; sürüş sırasında eklenemez. Listede başlangıç zamanına göre yerine girer (`trips.listOrder`). Kaydedince, yolculuk en yeniyse park pini sayfası açılır (atlanabilir).
+- Elle eklenen yolculuk silinebilir; bölünemez (rotası yok), birleştirilemez ve "Araç değildim" yapılamaz (yanlışsa silinir). Tek silme ve "Geçmişi sil" onu da kapsar; saklama süresi yalnızca rotaları sildiği için ona dokunmaz.
 
 ## Teknik kararlar
 

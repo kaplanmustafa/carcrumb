@@ -9,6 +9,7 @@ import {
   Button,
   ConfirmationDialog,
   ContentUnavailableView,
+  DatePicker,
   Form,
   Host,
   Image,
@@ -22,6 +23,7 @@ import {
   Section as SwiftSection,
   Slider,
   Text,
+  TextField,
   VStack,
 } from '@expo/ui/swift-ui';
 import {
@@ -29,6 +31,7 @@ import {
   controlSize,
   font,
   foregroundStyle,
+  keyboardType,
   monospacedDigit,
   navigationTitle,
   pickerStyle,
@@ -304,6 +307,48 @@ export function RangeRow({
   onChange: (value: number) => void;
 }) {
   return <Slider value={value} min={min} max={max} step={1} onValueChange={(v) => onChange(Math.round(v))} />;
+}
+
+/** Date + time picker row (e.g. manual trip start). Values are ms since 1970. */
+export function DateTimeRow({
+  label,
+  value,
+  min,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max?: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <DatePicker
+      title={label}
+      selection={new Date(value)}
+      range={{ start: min === undefined ? undefined : new Date(min), end: max === undefined ? undefined : new Date(max) }}
+      displayedComponents={['date', 'hourAndMinute']}
+      onDateChange={(d) => onChange(d.getTime())}
+    />
+  );
+}
+
+/** Decimal number entry row (e.g. distance in km); the text is parsed by the caller. */
+export function NumberField({
+  label,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  placeholder?: string;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <LabeledContent label={label}>
+      <TextField placeholder={placeholder} onTextChange={onChange} modifiers={[keyboardType('decimal-pad')]} />
+    </LabeledContent>
+  );
 }
 
 /** One-of-many setting shown as a menu row (e.g. route retention: 3 ay / 12 ay / Süresiz). */

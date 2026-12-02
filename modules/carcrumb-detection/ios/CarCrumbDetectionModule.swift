@@ -147,10 +147,31 @@ public class CarCrumbDetectionModule: Module {
     }
 
     /// The user's park point ("Elle düzeltildi"): high confidence, source "manual".
-    AsyncFunction("setManualParking") { (latitude: Double, longitude: Double, promise: Promise) in
-      DetectionEngine.shared.applyManualEdit(.setManualParking(latitude: latitude, longitude: longitude)) {
+    /// `tripId` omitted / null: attached to the newest trip only if it is closed, not
+    /// uncertain and ended within the last 12 h. Given: attached to that trip, which must be
+    /// the newest (ERR_NOT_NEWEST_TRIP otherwise). docs/DECISIONS.md "Elle park bağı".
+    AsyncFunction("setManualParking") { (latitude: Double, longitude: Double, tripId: Double?, promise: Promise) in
+      var id: Int64?
+      if let tripId {
+        guard let valid = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }
+        id = valid
+      }
+      DetectionEngine.shared.applyManualEdit(.setManualParking(latitude: latitude, longitude: longitude, tripID: id)) {
         BridgeValues.settle(promise, $0)
       }
+    }
+
+    /// "Yolculuk ekle": a closed, confirmed trip with source "manual" and no route / park.
+    /// Times in ms since 1970; distance in metres or null. Resolves with tripId = the new trip
+    /// (currentParking unchanged). Rejects ERR_INVALID_TIME (times / distance), ERR_TRIP_OPEN
+    /// (a trip is in progress), ERR_TRIP_OVERLAP. docs/DECISIONS.md "Konumsuz mod araçları".
+    AsyncFunction("addManualTrip") { (startedAt: Double, endedAt: Double, distanceMeters: Double?, promise: Promise) in
+      // Non-finite values become non-finite dates and are refused by ManualEdits.validateManualTrip.
+      let edit = DetectionEngine.ManualEdit.addManualTrip(
+        startedAt: Date(timeIntervalSince1970: startedAt / 1000),
+        endedAt: Date(timeIntervalSince1970: endedAt / 1000),
+        distanceMeters: distanceMeters)
+      DetectionEngine.shared.applyManualEdit(edit) { BridgeValues.settle(promise, $0) }
     }
 
     /// Deletes the trip, its route and its park, permanently.
@@ -273,6 +294,10 @@ enum BridgeValues {
     case .invalidSplitPoint: promise.reject("ERR_INVALID_SPLIT_POINT", "This point cannot split the trip.")
     case .tripsNotAdjacent: promise.reject("ERR_TRIPS_NOT_ADJACENT", "Only two consecutive trips can be merged.")
     case .invalidCoordinate: promise.reject("ERR_INVALID_COORDINATE", "The chosen point is not a valid location.")
+    case .invalidTime: promise.reject("ERR_INVALID_TIME", "The trip times or distance are not valid.")
+    case .tripOverlap: promise.reject("ERR_TRIP_OVERLAP", "The trip overlaps another trip.")
+    case .notNewestTrip: promise.reject("ERR_NOT_NEWEST_TRIP", "A park can only be attached to the newest trip.")
+    case .manualTrip: promise.reject("ERR_MANUAL_TRIP", "A manually added trip cannot be changed this way.")
     }
   }
 
@@ -283,6 +308,7 @@ enum BridgeValues {
       "endedAt": t.endedAt.map { ms($0) as Any } ?? NSNull(),
       "status": t.status?.rawValue ?? "open",
       "distanceMeters": t.distanceMeters.map { $0 as Any } ?? NSNull(),
+      "source": t.source.rawValue,
     ]
   }
 

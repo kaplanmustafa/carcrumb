@@ -23,6 +23,7 @@ const trip = (id: number, startedAt: number): TripRecord => ({
   endedAt: startedAt + 600_000,
   status: 'confirmed',
   distanceMeters: 1000,
+  source: 'auto',
 });
 
 function deferred<T>() {

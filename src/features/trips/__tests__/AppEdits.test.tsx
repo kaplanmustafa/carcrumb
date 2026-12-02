@@ -19,6 +19,7 @@ const mockModule = {
   mergeTrips: jest.fn(),
   splitTrip: jest.fn(),
   setManualParking: jest.fn(),
+  addManualTrip: jest.fn(),
   getTripRoute: jest.fn(),
   getRouteRetention: jest.fn(),
 };
@@ -44,7 +45,7 @@ function mockStubs(names: string[]) {
 jest.mock('../../../design/components', () =>
   mockStubs([
     'Screen', 'Destination', 'Section', 'Txt', 'InfoRow', 'DetailRow', 'NavRow', 'NavLabel', 'EmptyState',
-    'PrimaryButton', 'DestructiveButton', 'RangeRow', 'ChoiceRow',
+    'PrimaryButton', 'DestructiveButton', 'RangeRow', 'ChoiceRow', 'DateTimeRow', 'NumberField',
   ]),
 );
 jest.mock('../../../design/RouteMap', () => mockStubs(['RouteMap', 'PickPointMap']));
@@ -87,6 +88,7 @@ const trip = (id: number, startMin: number, over: Partial<TripRecord> = {}): Tri
   endedAt: t0 + (startMin + 10) * 60_000,
   status: 'confirmed',
   distanceMeters: 1000,
+  source: 'auto',
   ...over,
 });
 const result = (tripId: number | null) => ({ tripId, currentParking: null, currentParkingChanged: false });
@@ -229,7 +231,7 @@ describe('fix park page', () => {
     mockModule.setManualParking.mockResolvedValue(result(7));
     const { nav } = root(['fixpark']);
     (fixEl(nav()).props.onSave as (p: { latitude: number; longitude: number }) => void)({ latitude: 41.02, longitude: -40.02 });
-    expect(mockModule.setManualParking).toHaveBeenCalledWith(41.02, -40.02);
+    expect(mockModule.setManualParking).toHaveBeenCalledWith(41.02, -40.02, null);
     await flush();
     expect(nav().path).toEqual([]);
   });
@@ -271,5 +273,155 @@ describe('fix park page', () => {
     expect(page().picked).toEqual({ latitude: 41.03, longitude: -40.03 });
     // The camera does not follow the tap.
     expect(page().center).toEqual(center);
+  });
+});
+
+describe('konumsuz mod: add trip, then pin', () => {
+  type AddProps = {
+    startedAt: number;
+    endedAt: number;
+    problem: string | null;
+    onStartChange: (ms: number) => void;
+    onEndChange: (ms: number) => void;
+    onKmChange: (t: string) => void;
+    onSave: () => void;
+  };
+  const addEl = (nav: Nav) => destination(nav, (p) => 'trips' in p && 'onSave' in p)!;
+  /** Renders PushedAddTrip on its own (fresh harness) and returns a props getter. */
+  const addPage = (nav: Nav) => {
+    const el = addEl(nav);
+    harness.reset();
+    return () => harness.render(() => (el.type as (p: unknown) => El)(el.props)).props as AddProps;
+  };
+
+  it('the form starts as a valid 30 min trip ending now; km text is parsed on save', () => {
+    // Stays pending: this test renders PushedAddTrip alone, Root's state is gone.
+    mockModule.addManualTrip.mockReturnValue(new Promise(() => undefined));
+    const { nav } = root(['addtrip']);
+    const page = addPage(nav());
+    expect(page().endedAt - page().startedAt).toBe(30 * 60_000);
+    expect(page().problem).toBeNull();
+    page().onKmChange('12,5');
+    page().onSave();
+    expect(mockModule.addManualTrip).toHaveBeenCalledWith(page().startedAt, page().endedAt, 12_500);
+  });
+
+  it('an invalid form shows the problem and does not save', () => {
+    const { nav } = root(['addtrip']);
+    const page = addPage(nav());
+    page().onEndChange(page().startedAt - 60_000);
+    expect(page().problem).toMatch(/sonra/);
+    page().onSave();
+    expect(mockModule.addManualTrip).not.toHaveBeenCalled();
+  });
+
+  it('newest trip: saved with km in metres, then straight to its pin page', async () => {
+    mockModule.addManualTrip.mockResolvedValue(result(42));
+    const { nav } = root(['addtrip']);
+    const save = addEl(nav()).props.onSave as (f: { startedAt: number; endedAt: number; distanceMeters: number | null }) => void;
+    save({ startedAt: t0 + 500 * 60_000, endedAt: t0 + 530 * 60_000, distanceMeters: 12_500 });
+    expect(mockModule.addManualTrip).toHaveBeenCalledWith(t0 + 500 * 60_000, t0 + 530 * 60_000, 12_500);
+    await flush();
+    expect(nav().path).toEqual(['fixpark:42']);
+  });
+
+  it('a trip placed between older ones opens its trip page instead', async () => {
+    mockModule.addManualTrip.mockResolvedValue(result(42));
+    mockHistory.trips = mockHistory.listed = [trip(7, 120), trip(6, 60), trip(5, 0), trip(42, 30)];
+    const { nav } = root(['addtrip']);
+    (addEl(nav()).props.onSave as (f: unknown) => void)({ startedAt: t0 + 30 * 60_000, endedAt: t0 + 40 * 60_000, distanceMeters: null });
+    await flush();
+    expect(nav().path).toEqual(['history', 'trip:42']);
+  });
+
+  it('the pin page after adding binds the pin to that trip and is titled "işaretle"', async () => {
+    mockHistory.trips = mockHistory.listed = [trip(42, 200), ...mockHistory.trips];
+    mockModule.setManualParking.mockResolvedValue(result(42));
+    const { nav } = root(['fixpark:42']);
+    const fix = destination(nav(), (p) => 'showUserLocation' in p)!;
+    expect(fix.props.title).toBe('Park yerini işaretle');
+    (fix.props.onSave as (p: { latitude: number; longitude: number }) => void)({ latitude: 41.02, longitude: -40.02 });
+    expect(mockModule.setManualParking).toHaveBeenCalledWith(41.02, -40.02, 42);
+    await flush();
+    expect(nav().path).toEqual([]);
+  });
+
+  it('a pin page of a trip that no longer exists is dropped', () => {
+    expect(root(['fixpark:99']).nav().path).toEqual([]);
+  });
+});
+
+// QA (PR #6): edge cases of the add-trip → pin navigation.
+describe('konumsuz mod: add trip navigation edge cases (QA)', () => {
+  const save = (nav: Nav) =>
+    destination(nav, (p) => 'trips' in p && 'onSave' in p)!.props.onSave as (f: {
+      startedAt: number;
+      endedAt: number;
+      distanceMeters: number | null;
+    }) => void;
+
+  // Regression (found in QA): onDone used to set the path before history.refresh() landed, so
+  // the render-time pruning dropped 'fixpark:42' / 'trip:42' (stale list without 42). Here
+  // history.refresh behaves like the real one: the new trip appears only after a tick.
+  const refreshAdds = (added: TripRecord) =>
+    mockHistory.refresh.mockImplementation(async () => {
+      await Promise.resolve();
+      mockHistory.trips = mockHistory.listed = [added, ...mockHistory.listed];
+    });
+  afterEach(() => mockHistory.refresh.mockReset());
+
+  it('newest trip: the pin page survives the render after the history refresh', async () => {
+    mockModule.addManualTrip.mockResolvedValue(result(42));
+    refreshAdds(trip(42, 500));
+    const { nav } = root(['addtrip']);
+    save(nav())({ startedAt: t0 + 500 * 60_000, endedAt: t0 + 530 * 60_000, distanceMeters: null });
+    await flush();
+    nav(); // render-time pruning
+    expect(nav().path).toEqual(['fixpark:42']);
+  });
+
+  it('not newest: the trip page survives the render after the history refresh', async () => {
+    mockModule.addManualTrip.mockResolvedValue(result(42));
+    refreshAdds(trip(42, 30));
+    const { nav } = root(['addtrip']);
+    save(nav())({ startedAt: t0 + 30 * 60_000, endedAt: t0 + 40 * 60_000, distanceMeters: null });
+    await flush();
+    nav();
+    expect(nav().path).toEqual(['history', 'trip:42']);
+  });
+
+  it('user went back before the save resolved: path left alone, no pin page', async () => {
+    let resolve: (v: unknown) => void = () => undefined;
+    mockModule.addManualTrip.mockReturnValue(new Promise((r) => (resolve = r)));
+    const { nav } = root(['addtrip']);
+    save(nav())({ startedAt: t0 + 500 * 60_000, endedAt: t0 + 530 * 60_000, distanceMeters: null });
+    nav().onPathChange(['history']);
+    resolve(result(42));
+    await flush();
+    expect(nav().path).toEqual(['history']);
+  });
+
+  it('overlap refused natively: Turkish alert, still on the add page', async () => {
+    mockModule.addManualTrip.mockRejectedValue(Object.assign(new Error('x'), { code: 'ERR_TRIP_OVERLAP' }));
+    const { nav } = root(['addtrip']);
+    save(nav())({ startedAt: t0 + 500 * 60_000, endedAt: t0 + 530 * 60_000, distanceMeters: null });
+    await flush();
+    expect(mockAlert.alert).toHaveBeenCalledWith('Düzeltme yapılamadı', 'Bu saatlerde kayıtlı başka bir yolculuk var.');
+    expect(nav().path).toEqual(['addtrip']);
+  });
+
+  // Regression (found in QA): without an in-flight guard the second call came back as
+  // ERR_TRIP_OVERLAP, an error alert right after a successful save.
+  it('a double tap on Kaydet saves once', () => {
+    mockModule.addManualTrip.mockReturnValue(new Promise(() => undefined));
+    const { nav } = root(['addtrip']);
+    const el = destination(nav(), (p) => 'trips' in p && 'onSave' in p)!;
+    harness.reset();
+    const page = () =>
+      harness.render(() => (el.type as (p: unknown) => El)(el.props)).props as { onSave: () => void; problem: string | null };
+    page().onSave();
+    expect(page().problem).not.toBeNull(); // no save button while saving
+    page().onSave();
+    expect(mockModule.addManualTrip).toHaveBeenCalledTimes(1);
   });
 });
