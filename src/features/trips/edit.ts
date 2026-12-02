@@ -16,7 +16,8 @@ export const canEdit = (trip: TripRecord): boolean => trip.endedAt !== null && t
 export function nextTrip(listed: readonly TripRecord[], trip: TripRecord): TripRecord | null {
   const i = listed.findIndex((t) => t.id === trip.id);
   const candidate = i > 0 ? listed[i - 1] : undefined;
-  return candidate && canEdit(candidate) ? candidate : null;
+  // Hand-added trips are never merged (DECISIONS "Konumsuz mod araçları").
+  return candidate && canEdit(candidate) && candidate.source !== 'manual' && trip.source !== 'manual' ? candidate : null;
 }
 
 const EARTH = 6_371_000;

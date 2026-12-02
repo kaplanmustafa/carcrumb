@@ -4,11 +4,23 @@
  */
 import type { ParkingRecord, RoutePoint, TripRecord } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts, type El } from '../../../__testutils__/elementTree';
-import { FixParkPage, SplitPage, TripEditSection, splitIdFromValue, splitValue, type TripEditActions } from '../EditScreens';
+import {
+  AddTripPage,
+  FixParkPage,
+  SplitPage,
+  TripEditSection,
+  fixParkTripFromValue,
+  fixParkValue,
+  isFixParkValue,
+  splitIdFromValue,
+  splitValue,
+  type TripEditActions,
+} from '../EditScreens';
 import { TripPage } from '../TripScreens';
 
 jest.mock('../../../design/components', () =>
   require('../../../__testutils__/elementTree').stubComponents([
+    'DateTimeRow',
     'DetailRow',
     'Destination',
     'DestructiveButton',
@@ -16,6 +28,7 @@ jest.mock('../../../design/components', () =>
     'InfoRow',
     'NavLabel',
     'NavRow',
+    'NumberField',
     'PrimaryButton',
     'RangeRow',
     'Section',
@@ -31,6 +44,7 @@ const trip = (over: Partial<TripRecord> = {}): TripRecord => ({
   endedAt: t0 + 10 * 60_000,
   status: 'confirmed',
   distanceMeters: 500,
+  source: 'auto',
   ...over,
 });
 /** `count` points ~111 m apart going north, 60 s apart. */
@@ -242,5 +256,50 @@ describe('SplitPage route state', () => {
     expect(text('loading', [])).toEqual(['Rota yükleniyor…']);
     expect(text('error', [])).toEqual(['Rota şu an okunamadı.']);
     expect(text('ready', [])).toEqual(['Bu yolculuğun rotası bölmek için yeterli değil.']);
+  });
+});
+
+describe('hand-added trips and the add page (DECISIONS "Konumsuz mod araçları")', () => {
+  it('a manual trip can only be deleted (no unconfirm, split or merge)', () => {
+    const els = flatten(TripEditSection({ trip: trip({ source: 'manual' }), next: trip({ id: 9 }), canSplit: true, actions: makeActions() }));
+    expect(labels(els)).toEqual(['Yolculuğu sil']);
+    expect(all(els, 'NavRow')).toHaveLength(0);
+  });
+
+  it('pin page values carry the trip id', () => {
+    expect(fixParkTripFromValue(fixParkValue(42))).toBe(42);
+    expect(fixParkTripFromValue('fixpark')).toBeNull();
+    expect(isFixParkValue('fixpark')).toBe(true);
+    expect(isFixParkValue('fixpark:42')).toBe(true);
+    expect(isFixParkValue('trip:42')).toBe(false);
+  });
+
+  const addPage = (problem: string | null) => {
+    const props = {
+      startedAt: t0,
+      endedAt: t0 + 30 * 60_000,
+      now: t0 + 31 * 60_000,
+      problem,
+      onStartChange: jest.fn(),
+      onEndChange: jest.fn(),
+      onKmChange: jest.fn(),
+      onSave: jest.fn(),
+    };
+    return { els: flatten(AddTripPage(props)), props };
+  };
+
+  it('pickers cannot go past "now"; save when the form is valid', () => {
+    const { els, props } = addPage(null);
+    const pickers = all(els, 'DateTimeRow');
+    expect(pickers.map((p) => p.props.label)).toEqual(['Başlangıç', 'Bitiş']);
+    expect(pickers.every((p) => p.props.max === props.now)).toBe(true);
+    press(all(els, 'PrimaryButton')[0])();
+    expect(props.onSave).toHaveBeenCalled();
+  });
+
+  it('a problem replaces the save button with its text', () => {
+    const { els } = addPage('Bitiş, başlangıçtan sonra olmalı.');
+    expect(all(els, 'PrimaryButton')).toHaveLength(0);
+    expect(all(els, 'Section').map((x) => x.props.footer)).toContain('Bitiş, başlangıçtan sonra olmalı.');
   });
 });

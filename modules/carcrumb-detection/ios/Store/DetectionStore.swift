@@ -83,7 +83,8 @@ public protocol DetectionStore: AnyObject {
   func recentParkings() throws -> [StoredParking]
   /// Newest first by write order (row id), not by `startedAt`: the device clock can jump,
   /// write order cannot (same reasoning as `ParkingPolicy`). The second part of a split is
-  /// listed right after its original (list key, `ManualEdits.listKeyAfter`), not at the top.
+  /// listed right after its original (list key, `ManualEdits.listKeyAfter`), not at the top;
+  /// a manually added trip is listed by its start time (`ManualEdits.manualTripListKey`).
   func trips(limit: Int) throws -> [StoredTrip]
 
   // MARK: Manual edits (ManualEdits.swift; docs/DECISIONS.md "Manuel düzeltmeler")
@@ -100,12 +101,26 @@ public protocol DetectionStore: AnyObject {
   /// uncertain trip has no park, rule 1). Same status again: no-op.
   @discardableResult
   func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult
-  /// The user's park point: a high-confidence park with source `manual`, parked at `now`,
-  /// attached to the newest trip when that one is closed and not uncertain (it then replaces
-  /// that trip's automatic park), else to no trip (`ManualEdits.manualParkingTrip`).
-  /// `ParkingPolicy` applies (rule 5 + keep last 3). `tripOpen` when the newest trip is open.
+  /// The user's park point: a high-confidence park with source `manual`, parked at `now`.
+  /// Attached trip (it then replaces that trip's automatic park), docs/DECISIONS.md "Elle park
+  /// bağı":
+  /// - `tripID` nil: the newest trip when it is closed, not uncertain and ended within the
+  ///   last 12 h, else no trip (`ManualEdits.manualParkingTrip(newest:now:)`); `tripOpen`
+  ///   when the newest trip is open.
+  /// - `tripID` given: that trip, which must exist (`tripNotFound`), be closed (`tripOpen`),
+  ///   not uncertain and the newest in list order (`notNewestTrip`); no time window
+  ///   (`ManualEdits.manualParkingTrip(requested:newest:)`).
+  /// `ParkingPolicy` applies (rule 5 + keep last 3). Coordinates are validated first.
   @discardableResult
-  func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult
+  func setManualParking(latitude: Double, longitude: Double, tripID: Int64?, now: Date) throws -> ManualEditResult
+  /// "Yolculuk ekle" (docs/DECISIONS.md "Konumsuz mod araçları"): writes a closed, confirmed
+  /// trip with source `manual`, `detectedAt = startedAt`, the given distance, no route points
+  /// and no park. Checks in order: `ManualEdits.validateManualTrip` (`invalidTime`), no open
+  /// trip (`tripOpen`), no overlap with any trip's [startedAt, endedAt ?? now] (`tripOverlap`,
+  /// touching endpoints allowed). Listed by its start time (`ManualEdits.manualTripListKey`).
+  /// `tripID` of the result: the new trip; the current park is unchanged.
+  @discardableResult
+  func addManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?, now: Date) throws -> ManualEditResult
   /// Deletes the trip, its route points and its park. `tripID` of the result: the deleted id.
   @discardableResult
   func deleteTrip(tripID: Int64) throws -> ManualEditResult
@@ -128,6 +143,14 @@ public protocol DetectionStore: AnyObject {
   /// all rows (route points included), then `VACUUM`, then WAL checkpoint(TRUNCATE). Also drops writes buffered while
   /// the database was unavailable.
   func deleteAllHistory() throws
+}
+
+extension DetectionStore {
+  /// Manual park without a named trip (12 h rule, see the protocol requirement).
+  @discardableResult
+  public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
+    try setManualParking(latitude: latitude, longitude: longitude, tripID: nil, now: now)
+  }
 }
 
 public enum StoredTripStatus: String, Codable, Sendable, CaseIterable {
@@ -161,10 +184,16 @@ public struct StoredTrip: Equatable, Codable, Sendable {
   /// segment (fewer than 2 points: database locked at the start, no usable GPS,
   /// `saveClosedTrip`).
   public var distanceMeters: Double?
+  /// Detection or the user ("Elle eklendi", `addManualTrip`). Schema v4; older rows are `auto`.
+  public var source: TripSource
+
+  enum CodingKeys: String, CodingKey {
+    case id, startedAt, detectedAt, endedAt, status, distanceMeters, source
+  }
 
   public init(
     id: Int64, startedAt: Date, detectedAt: Date, endedAt: Date? = nil,
-    status: StoredTripStatus? = nil, distanceMeters: Double? = nil
+    status: StoredTripStatus? = nil, distanceMeters: Double? = nil, source: TripSource = .auto
   ) {
     self.id = id
     self.startedAt = startedAt
@@ -172,6 +201,19 @@ public struct StoredTrip: Equatable, Codable, Sendable {
     self.endedAt = endedAt
     self.status = status
     self.distanceMeters = distanceMeters
+    self.source = source
+  }
+
+  /// `source` is optional when decoding (a row read without the v4 column is `auto`).
+  public init(from decoder: Decoder) throws {
+    let c = try decoder.container(keyedBy: CodingKeys.self)
+    id = try c.decode(Int64.self, forKey: .id)
+    startedAt = try c.decode(Date.self, forKey: .startedAt)
+    detectedAt = try c.decode(Date.self, forKey: .detectedAt)
+    endedAt = try c.decodeIfPresent(Date.self, forKey: .endedAt)
+    status = try c.decodeIfPresent(StoredTripStatus.self, forKey: .status)
+    distanceMeters = try c.decodeIfPresent(Double.self, forKey: .distanceMeters)
+    source = try c.decodeIfPresent(TripSource.self, forKey: .source) ?? .auto
   }
 }
 
@@ -396,7 +438,7 @@ public final class InMemoryDetectionStore: DetectionStore {
   // Not transactional by nature: every check runs before the first mutation, so a refused
   // edit leaves everything untouched (the SQLite store gets that from its transaction).
 
-  /// List key (SQL: `COALESCE(listOrder, id)`); only split parts have an explicit one.
+  /// List key (SQL: `COALESCE(listOrder, id)`); only split parts and manual trips have an explicit one.
   private var listKeys: [Int64: Double] = [:]
 
   private func listKey(_ id: Int64) -> Double { listKeys[id] ?? Double(id) }
@@ -422,6 +464,7 @@ public final class InMemoryDetectionStore: DetectionStore {
   @discardableResult
   public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
+    if !confirmed && tripRows[i].source == .manual { throw ManualEditError.manualTrip }
     let before = try lastParking()
     if confirmed {
       if tripRows[i].status == .uncertain { tripRows[i].status = .confirmed }
@@ -433,13 +476,47 @@ public final class InMemoryDetectionStore: DetectionStore {
   }
 
   @discardableResult
-  public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
+  public func setManualParking(latitude: Double, longitude: Double, tripID requested: Int64?, now: Date) throws -> ManualEditResult {
     try ManualEdits.validateCoordinate(latitude: latitude, longitude: longitude)
-    let tripID = try ManualEdits.manualParkingTrip(newest: tripsNewestFirst().first).get()
+    let newest = tripsNewestFirst().first
+    let tripID: Int64?
+    if let requested {
+      tripID = try ManualEdits.manualParkingTrip(requested: tripRows.first { $0.id == requested }, newest: newest).get()
+    } else {
+      tripID = try ManualEdits.manualParkingTrip(newest: newest, now: now).get()
+    }
     let before = try lastParking()
     let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
     _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
     return .make(tripID: tripID, before: before, after: try lastParking())
+  }
+
+  @discardableResult
+  public func addManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?, now: Date) throws -> ManualEditResult {
+    try ManualEdits.validateManualTrip(startedAt: startedAt, endedAt: endedAt, distanceMeters: distanceMeters, now: now)
+    guard !tripRows.contains(where: { $0.status == nil }) else { throw ManualEditError.tripOpen }
+    guard !tripRows.contains(where: { ManualEdits.overlaps(start: startedAt, end: endedAt, with: $0, now: now) }) else {
+      throw ManualEditError.tripOverlap
+    }
+    let before = try lastParking()
+    // SQL twin: WHERE startedAt < ? ORDER BY startedAt DESC, key DESC, id DESC LIMIT 1.
+    let previous = tripRows.filter { $0.startedAt < startedAt }.max { a, b in
+      (a.startedAt, listKey(a.id), a.id) < (b.startedAt, listKey(b.id), b.id)
+    }
+    let keys = tripRows.map { listKey($0.id) }
+    let previousKey = previous.map { listKey($0.id) }
+    let key = ManualEdits.manualTripListKey(
+      previousKey: previousKey,
+      previousIsNewest: previous != nil && tripsNewestFirst().first?.id == previous?.id,
+      nextKeyAfterPrevious: previousKey.flatMap { k in keys.filter { $0 > k }.min() },
+      minimumKey: keys.min())
+    let id = nextTripID
+    nextTripID += 1
+    if let key { listKeys[id] = key }
+    tripRows.append(StoredTrip(
+      id: id, startedAt: startedAt, detectedAt: startedAt, endedAt: endedAt, status: .confirmed,
+      distanceMeters: distanceMeters, source: .manual))
+    return .make(tripID: id, before: before, after: try lastParking())
   }
 
   @discardableResult
@@ -458,6 +535,7 @@ public final class InMemoryDetectionStore: DetectionStore {
   public func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
     let original = tripRows[i]
+    guard original.source == .auto else { throw ManualEditError.manualTrip }
     let route = routeRows[tripID] ?? []
     let plan = try ManualEdits.splitPlan(trip: original, route: route, index: pointIndex)
     let before = try lastParking()
@@ -486,6 +564,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     guard firstID != secondID else { throw ManualEditError.tripsNotAdjacent }
     let ia = try closedTripIndex(firstID)
     let ib = try closedTripIndex(secondID)
+    guard tripRows[ia].source == .auto, tripRows[ib].source == .auto else { throw ManualEditError.manualTrip }
     // Earlier / later in list order, whatever the argument order.
     let firstIsEarlier = (listKey(firstID), firstID) < (listKey(secondID), secondID)
     let (earlierIndex, laterIndex) = firstIsEarlier ? (ia, ib) : (ib, ia)

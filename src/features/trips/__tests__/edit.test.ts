@@ -8,6 +8,7 @@ const trip = (id: number, startMin: number, endMin: number | null, over: Partial
   endedAt: endMin === null ? null : endMin * MIN,
   status: endMin === null ? 'open' : 'confirmed',
   distanceMeters: 1000,
+  source: 'auto',
   ...over,
 });
 
@@ -47,6 +48,12 @@ describe('nextTrip (merge target, store list order)', () => {
 
   it('never merges into a running trip', () => {
     expect(nextTrip([trip(2, 15, null), a], a)).toBeNull();
+  });
+
+  it('never merges a hand-added trip, in either direction', () => {
+    const m = trip(4, 60, 70, { source: 'manual' });
+    expect(nextTrip([m, c], c)).toBeNull();
+    expect(nextTrip([c, m], m)).toBeNull();
   });
 });
 

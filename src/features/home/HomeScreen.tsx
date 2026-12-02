@@ -40,8 +40,10 @@ export type HomeNavigation = {
   diagnosticsValue?: string;
   /** Settings page; omitted in previews. */
   settingsValue?: string;
-  /** Manual park correction page; omitted in previews. */
+  /** Manual park correction / marking page; omitted in previews. */
   fixParkValue?: string;
+  /** Add a trip by hand (konumsuz mod); omitted in previews. */
+  addTripValue?: string;
 };
 
 export function HomeScreen({
@@ -59,6 +61,17 @@ export function HomeScreen({
   const park = data.parking;
   const alternatives = park && park.confidence === 'low' ? data.recentParkings.filter((p) => p.id !== park.id) : [];
   const state = statePresentation[data.state];
+  // DECISIONS "Konumsuz mod araçları": always available; up front while location is off.
+  const parkRow = navigation?.fixParkValue ? (
+    <NavRow value={navigation.fixParkValue}>
+      <NavLabel title={park ? 'Park yerini düzelt' : 'Park yerini işaretle'} iconName="edit" />
+    </NavRow>
+  ) : null;
+  const addTripRow = navigation?.addTripValue ? (
+    <NavRow value={navigation.addTripValue}>
+      <NavLabel title="Yolculuk ekle" iconName="addTrip" />
+    </NavRow>
+  ) : null;
 
   return (
     <Screen
@@ -73,6 +86,13 @@ export function HomeScreen({
             Yolculuklarını ve park yerini otomatik kaydetmek için Ayarlar'dan CarCrumb'a konum izni ver.
           </Txt>
           <PrimaryButton label="Ayarları aç" iconName="settings" onPress={actions.onOpenSettings} />
+        </Section>
+      ) : null}
+
+      {locationOff && (parkRow || addTripRow) ? (
+        <Section title="Elle kaydet" footer="Konum kapalıyken park yerini haritada işaretleyebilir, yolculuğu elle ekleyebilirsin.">
+          {parkRow}
+          {addTripRow}
         </Section>
       ) : null}
 
@@ -92,16 +112,17 @@ export function HomeScreen({
               value={park.source === 'manual' ? 'Elle düzeltildi' : confidenceCopy[park.confidence].label}
             />
             <PrimaryButton label="Yürüyüş rotası" iconName="directions" onPress={() => actions.onDirections(park)} />
-            {navigation?.fixParkValue ? (
-              <NavRow value={navigation.fixParkValue}>
-                <NavLabel title="Park yerini düzelt" iconName="edit" />
-              </NavRow>
-            ) : null}
+            {locationOff ? null : parkRow}
           </>
         ) : (
           <>
             <Txt>{data.storeUnavailable ? 'Kayıtlar telefonun kilidi açılınca görünür.' : 'Henüz park kaydı yok.'}</Txt>
-            <Txt tone="secondary">Araçtan inip uzaklaştığında park yerin kendiliğinden kaydedilir.</Txt>
+            <Txt tone="secondary">
+              {locationOff
+                ? 'Konum kapalıyken park yeri kendiliğinden kaydedilmez; haritada işaretleyebilirsin.'
+                : 'Araçtan inip uzaklaştığında park yerin kendiliğinden kaydedilir.'}
+            </Txt>
+            {locationOff ? null : parkRow}
           </>
         )}
       </Section>
@@ -129,6 +150,7 @@ export function HomeScreen({
           <NavRow value={navigation.historyValue}>
             <NavLabel title="Yolculuklar" iconName="history" />
           </NavRow>
+          {locationOff ? null : addTripRow}
           {navigation.diagnosticsValue ? (
             <NavRow value={navigation.diagnosticsValue}>
               <NavLabel title="Teşhis" iconName="diagnostics" />

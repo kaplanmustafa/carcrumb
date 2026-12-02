@@ -543,7 +543,7 @@ final class GRDBManualEditTests: TemporaryDirectoryTestCase {
     XCTAssertEqual(trips.map(\.id), [2, 1], "old rows keep write order")
     XCTAssertEqual(try store.recentParkings().map(\.source), [.auto, .auto])
     try store.read { db in
-      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits"])
+      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips"])
       XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM trips WHERE listOrder IS NOT NULL"), 0)
     }
     // Edits on migrated rows.
@@ -606,10 +606,10 @@ final class ManualEditRuleTests: XCTestCase {
     var open = closed
     open.status = nil
     open.endedAt = nil
-    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: closed).get(), 4)
-    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: uncertain).get(), nil)
-    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: nil).get(), nil)
-    XCTAssertEqual(ManualEdits.manualParkingTrip(newest: open), .failure(.tripOpen))
+    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: closed, now: StoreFixtures.date(600)).get(), 4)
+    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: uncertain, now: StoreFixtures.date(600)).get(), nil)
+    XCTAssertEqual(try ManualEdits.manualParkingTrip(newest: nil, now: StoreFixtures.date(600)).get(), nil)
+    XCTAssertEqual(ManualEdits.manualParkingTrip(newest: open, now: StoreFixtures.date(600)), .failure(.tripOpen))
   }
 
   func testSplitPlanDistributesTheStoredTotal() throws {
