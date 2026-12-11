@@ -450,7 +450,8 @@ public final class GRDBDetectionStore: DetectionStore {
 
   // MARK: Manual edits (ManualEdits.swift; same rules and order of checks as the in-memory store)
 
-  /// List key of a trip: its id, or the explicit key of a split's second part (schema v3).
+  /// List key of a trip: its id, or the explicit key (schema v3) of a split's second part or of a
+  /// manually added trip that is not the newest (`ManualEdits.manualTripListKey`).
   static let tripListKey = "CAST(COALESCE(listOrder, id) AS REAL)"
   /// Trip list order, newest first (SQL twin of `InMemoryDetectionStore.tripsNewestFirst`).
   static let tripsNewestFirst = "\(tripListKey) DESC, id DESC"
@@ -485,6 +486,7 @@ public final class GRDBDetectionStore: DetectionStore {
   public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
     try manualEdit { db in
       let trip = try Self.closedTrip(tripID, db)
+      if !confirmed && trip.source == .manual { throw ManualEditError.manualTrip }
       let before = try Self.currentParking(db)
       if confirmed {
         // No retroactive park: an uncertain trip never had one (rule 1).
@@ -502,15 +504,69 @@ public final class GRDBDetectionStore: DetectionStore {
   }
 
   @discardableResult
-  public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
+  public func setManualParking(latitude: Double, longitude: Double, tripID requested: Int64?, now: Date) throws -> ManualEditResult {
     try ManualEdits.validateCoordinate(latitude: latitude, longitude: longitude)
     return try manualEdit { db in
       let newest = try StoredTrip.fetchOne(db, sql: "SELECT * FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
-      let tripID = try ManualEdits.manualParkingTrip(newest: newest).get()
+      let tripID: Int64?
+      if let requested {
+        let row = try StoredTrip.fetchOne(db, sql: "SELECT * FROM trips WHERE id = ?", arguments: [requested])
+        tripID = try ManualEdits.manualParkingTrip(requested: row, newest: newest).get()
+      } else {
+        tripID = try ManualEdits.manualParkingTrip(newest: newest, now: now).get()
+      }
       let before = try Self.currentParking(db)
       let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
       _ = try Self.saveParking(point, tripID: tripID, source: .manual, db) // high + manual: always written
       return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+    }
+  }
+
+  @discardableResult
+  public func addManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?, now: Date) throws -> ManualEditResult {
+    // Validation first: no database needed to refuse it (same as the coordinate check).
+    try ManualEdits.validateManualTrip(startedAt: startedAt, endedAt: endedAt, distanceMeters: distanceMeters, now: now)
+    return try manualEdit { db in
+      guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM trips WHERE status IS NULL)") != true else {
+        throw ManualEditError.tripOpen
+      }
+      // SQL narrows to the candidates (index on startedAt; dates compare as text), the pure
+      // rule decides, so both stores share `ManualEdits.overlaps` exactly.
+      let candidates = try StoredTrip.fetchAll(
+        db, sql: "SELECT * FROM trips WHERE startedAt < ? AND (endedAt IS NULL OR endedAt > ?)",
+        arguments: [endedAt, startedAt])
+      guard !candidates.contains(where: { ManualEdits.overlaps(start: startedAt, end: endedAt, with: $0, now: now) }) else {
+        throw ManualEditError.tripOverlap
+      }
+      let before = try Self.currentParking(db)
+
+      let previous = try Row.fetchOne(
+        db,
+        sql: """
+          SELECT id, \(Self.tripListKey) AS listKey FROM trips WHERE startedAt < ?
+          ORDER BY startedAt DESC, \(Self.tripListKey) DESC, id DESC LIMIT 1
+          """,
+        arguments: [startedAt])
+      let previousID = previous.map { row -> Int64 in row["id"] }
+      let previousKey = previous.map { row -> Double in row["listKey"] } // never NULL (COALESCE)
+      let newestID = try Int64.fetchOne(db, sql: "SELECT id FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
+      let next = try previousKey.flatMap {
+        try Double.fetchOne(
+          db, sql: "SELECT MIN(\(Self.tripListKey)) FROM trips WHERE \(Self.tripListKey) > ?", arguments: [$0])
+      }
+      let minimum = try Double.fetchOne(db, sql: "SELECT MIN(\(Self.tripListKey)) FROM trips")
+      let key = ManualEdits.manualTripListKey(
+        previousKey: previousKey,
+        previousIsNewest: previousID != nil && previousID == newestID,
+        nextKeyAfterPrevious: next,
+        minimumKey: minimum)
+      try db.execute(
+        sql: """
+          INSERT INTO trips (startedAt, detectedAt, endedAt, status, distanceMeters, listOrder, source)
+          VALUES (?, ?, ?, 'confirmed', ?, ?, 'manual')
+          """,
+        arguments: [startedAt, startedAt, endedAt, distanceMeters, key])
+      return .make(tripID: db.lastInsertedRowID, before: before, after: try Self.currentParking(db))
     }
   }
 
@@ -531,6 +587,7 @@ public final class GRDBDetectionStore: DetectionStore {
   public func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult {
     try manualEdit { db in
       let trip = try Self.closedTrip(tripID, db)
+      guard trip.source == .auto else { throw ManualEditError.manualTrip }
       let rows = try Row.fetchAll(
         db, sql: "SELECT seq, latitude, longitude, accuracy, timestamp FROM trip_points WHERE tripId = ? ORDER BY seq",
         arguments: [tripID])
@@ -576,6 +633,7 @@ public final class GRDBDetectionStore: DetectionStore {
     return try manualEdit { db in
       let a = try Self.closedTrip(firstID, db)
       let b = try Self.closedTrip(secondID, db)
+      guard a.source == .auto, b.source == .auto else { throw ManualEditError.manualTrip }
       let ka = try Self.listKey(a.id, db), kb = try Self.listKey(b.id, db)
       let (earlier, later, earlierKey) = (ka, a.id) < (kb, b.id) ? (a, b, ka) : (b, a, kb)
       // The trip right after `earlier` in list order must be `later` (open trips count too).

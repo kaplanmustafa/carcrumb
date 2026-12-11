@@ -60,7 +60,7 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   /**
    * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
    * written retroactively). false: "Araç değildim" (→ uncertain; the trip's park is deleted).
-   * Same status again: resolves without change.
+   * Same status again: resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
    */
   setTripConfirmed(tripId: number, confirmed: boolean): Promise<ManualEditResult>;
   /**
@@ -68,8 +68,25 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * that becomes the current park; an automatic park of the same trip can no longer replace it,
    * only a later trip's park does. Keeps the last 3 parks. Rejects with ERR_TRIP_OPEN while
    * driving, ERR_INVALID_COORDINATE for an invalid point. The coordinates are never logged.
+   * Trip binding (docs/DECISIONS.md "Elle park bağı"; `result.tripId`):
+   * - `tripId` omitted / null: the newest trip, only if it is closed, not uncertain and ended
+   *   within the last 12 h (it then replaces that trip's park); otherwise no trip (an older
+   *   trip's park is kept).
+   * - `tripId` given (pin sheet right after addManualTrip): that trip, no 12 h limit. It must
+   *   exist (ERR_TRIP_NOT_FOUND), be closed (ERR_TRIP_OPEN), not be uncertain and be the newest
+   *   trip in list order (ERR_NOT_NEWEST_TRIP); ERR_INVALID_ARGUMENT for a non-integer id.
    */
-  setManualParking(latitude: number, longitude: number): Promise<ManualEditResult>;
+  setManualParking(latitude: number, longitude: number, tripId?: number | null): Promise<ManualEditResult>;
+  /**
+   * "Yolculuk ekle": writes a closed, confirmed trip with source 'manual' (no route, no park);
+   * it counts in statistics. `startedAt` / `endedAt` in ms since 1970, `distanceMeters` in
+   * metres or null. Listed by its start time among the other trips. Resolves with
+   * `tripId` = the new trip; `currentParking` is unchanged. Rejects with ERR_INVALID_TIME
+   * (end not after start, end > now + 60 s, longer than 24 h, start before 2000, non-finite,
+   * distance not 0...2_000_000 m), ERR_TRIP_OPEN (a trip is in progress), ERR_TRIP_OVERLAP
+   * (overlaps another trip's [start, end]; touching endpoints are allowed).
+   */
+  addManualTrip(startedAt: number, endedAt: number, distanceMeters: number | null): Promise<ManualEditResult>;
   /** Deletes the trip, its route and its park permanently (confirm in the UI first). */
   deleteTrip(tripId: number): Promise<ManualEditResult>;
   /**
@@ -77,14 +94,14 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * be the first or last point. The trip keeps its id as the first part (start → point time);
    * the second part (point time → end) is a new trip, `result.tripId`, listed right after it.
    * The point is in both routes; distances are split in proportion; the park and the status
-   * stay with the second part / both parts.
+   * stay with the second part / both parts. A manual trip: ERR_MANUAL_TRIP.
    */
   splitTrip(tripId: number, pointIndex: number): Promise<ManualEditResult>;
   /**
    * Merges two consecutive closed trips (as listed by listTrips, either order). The merged trip
    * keeps the LATER trip's id (`result.tripId`) and park; the park in between is deleted. If
    * either is 'uncertain', the result is 'uncertain' and has no park. Distance = both distances
-   * + the gap between them.
+   * + the gap between them. Either one manual: ERR_MANUAL_TRIP.
    */
   mergeTrips(firstId: number, secondId: number): Promise<ManualEditResult>;
   /** Route retention setting; 'twelveMonths' until the user changes it. */

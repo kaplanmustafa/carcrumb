@@ -116,7 +116,7 @@ export type ManualEditResult = {
   /**
    * setTripConfirmed / deleteTrip: the edited trip; splitTrip: the NEW second part;
    * mergeTrips: the merged trip (the later trip's id); setManualParking: the trip the park was
-   * attached to (the newest trip if closed and not uncertain), or null.
+   * attached to (see setManualParking), or null; addManualTrip: the new trip.
    */
   tripId: number | null;
   currentParking: ParkingRecord | null;
@@ -125,11 +125,18 @@ export type ManualEditResult = {
 /**
  * Rejection codes of the manual edit functions (`error.code`); nothing was changed:
  * - ERR_TRIP_NOT_FOUND: no trip with that id (already deleted / merged away),
- * - ERR_TRIP_OPEN: the trip is still in progress (or, setManualParking, a trip is in progress),
+ * - ERR_TRIP_OPEN: the trip is still in progress (or, setManualParking / addManualTrip, a trip
+ *   is in progress),
  * - ERR_INVALID_SPLIT_POINT: splitTrip index is the first / last point, out of range, or the
  *   trip has fewer than 3 route points (e.g. route deleted by the retention setting),
  * - ERR_TRIPS_NOT_ADJACENT: mergeTrips got the same trip twice or another trip lies between,
  * - ERR_INVALID_COORDINATE: setManualParking got a non-finite / out-of-range coordinate,
+ * - ERR_INVALID_TIME: addManualTrip got non-finite times, an end not after the start, an end more
+ *   than 60 s in the future, a duration over 24 h, a start before 2000, or a distance that is not
+ *   null / finite / 0...2_000_000 m,
+ * - ERR_TRIP_OVERLAP: addManualTrip's interval overlaps another trip (touching endpoints are fine),
+ * - ERR_NOT_NEWEST_TRIP: setManualParking got a tripId that is uncertain or not the newest trip,
+ * - ERR_MANUAL_TRIP: splitTrip / mergeTrips / setTripConfirmed(false) on a manually added trip,
  * - ERR_INVALID_ARGUMENT: a trip id that is not a non-negative integer,
  * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
  * - ERR_STORE: other database error.
@@ -140,6 +147,10 @@ export type ManualEditErrorCode =
   | 'ERR_INVALID_SPLIT_POINT'
   | 'ERR_TRIPS_NOT_ADJACENT'
   | 'ERR_INVALID_COORDINATE'
+  | 'ERR_INVALID_TIME'
+  | 'ERR_TRIP_OVERLAP'
+  | 'ERR_NOT_NEWEST_TRIP'
+  | 'ERR_MANUAL_TRIP'
   | 'ERR_INVALID_ARGUMENT'
   | 'ERR_STORE_UNAVAILABLE'
   | 'ERR_STORE';
@@ -150,6 +161,9 @@ export type ManualEditErrorCode =
  * 'recovered' = reconstructed from motion history without a route (not produced yet).
  */
 export type TripStatusName = 'confirmed' | 'uncertain' | 'recovered' | 'open';
+
+/** Mirrors `TripSource` in Swift (ios/Store/ManualEdits.swift). */
+export type TripSource = 'auto' | 'manual';
 
 /** Mirrors `BridgeValues.trip` (ios/CarCrumbDetectionModule.swift). */
 export type TripRecord = {
@@ -163,9 +177,11 @@ export type TripRecord = {
    * Driven distance in metres (haversine sum of the recorded route points, accumulated while
    * driving, so it is current for an open trip too and survives route thinning / retention).
    * null for trips without a route (e.g. begun before the first unlock after a restart, or no
-   * usable GPS yet).
+   * usable GPS yet). Manual trips: the entered distance, or null when none was entered.
    */
   distanceMeters: number | null;
+  /** Who recorded the trip. 'manual' = added with addManualTrip ("Elle eklendi"): confirmed, no route. */
+  source: TripSource;
 };
 
 /**

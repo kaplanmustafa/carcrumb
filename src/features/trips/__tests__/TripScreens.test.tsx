@@ -26,6 +26,7 @@ const trip = (over: Partial<TripRecord> = {}): TripRecord => ({
   endedAt: t0 + 23 * 60_000,
   status: 'confirmed',
   distanceMeters: 12_400,
+  source: 'auto',
   ...over,
 });
 const pt = (lat: number) => ({ latitude: lat, longitude: -40.0, timestamp: 1_800_000_000_000 + Math.round((lat - 41) * 1e7) });
@@ -101,6 +102,15 @@ describe('TripPage', () => {
     expect(facts['Süre']).toBe('23 dk');
     expect(facts['Mesafe']).toBe('12,4 km');
     expect(all(els, 'Section')[1].props.footer).toBeUndefined();
+  });
+
+  it('hand-added trip: "Elle eklendi" status, note and no-route text (also in the list)', () => {
+    const m = trip({ source: 'manual' });
+    const els = page(m, { status: 'ready', points: [] });
+    expect(info(els)['Durum']).toBe('Elle eklendi');
+    expect(all(els, 'Section')[1].props.footer).toEqual(expect.stringContaining('sen ekledin'));
+    expect(all(els, 'Txt').map((e) => e.props.children)).toContain('Elle eklenen yolculukların rotası olmaz.');
+    expect(all(flatten(HistoryPage({ trips: [m], loaded: true })), 'DetailRow')[0].props.note).toBe('Elle eklendi');
   });
 
   it('uncertain trip: "Belirsiz" with the no-park note', () => {

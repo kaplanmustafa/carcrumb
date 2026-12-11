@@ -13,6 +13,8 @@ jest.mock('../../../design/components', () => {
   const stub = (name: string) => Object.assign(() => null, { displayName: name });
   return {
     InfoRow: stub('InfoRow'),
+    NavLabel: stub('NavLabel'),
+    NavRow: stub('NavRow'),
     PrimaryButton: stub('PrimaryButton'),
     Screen: stub('Screen'),
     SecondaryButton: stub('SecondaryButton'),
@@ -82,7 +84,7 @@ const park = (id: number, confidence: ParkingRecord['confidence'], parkedAt = id
   source: 'auto',
 });
 
-const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null };
+const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, source: 'auto' };
 
 const base = (over: Partial<HomeData> = {}): HomeData => ({
   loaded: true,
@@ -204,5 +206,46 @@ describe('HomeScreen sections', () => {
       const current = park(3, 'low');
       expect(render(base({ parking: current, recentParkings: [current] })).section('Önceki parklar')).toBeUndefined();
     });
+  });
+});
+
+describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
+  const navigation = {
+    path: [],
+    onPathChange: jest.fn(),
+    destinations: null,
+    historyValue: 'history',
+    fixParkValue: 'fixpark',
+    addTripValue: 'addtrip',
+  };
+  const navRows = (data: HomeData) => {
+    const all = flatten(HomeScreen({ data, actions: makeActions(), navigation }));
+    const sections = all.filter((e) => nameOf(e) === 'Section');
+    return sections.map((sct) => ({
+      title: sct.props.title as string | undefined,
+      rows: flatten(sct.props.children)
+        .filter((e) => nameOf(e) === 'NavLabel')
+        .map((e) => e.props.title as string),
+    }));
+  };
+  const rowsOf = (data: HomeData, title: string) => navRows(data).find((x) => x.title === title)?.rows ?? [];
+
+  it('with location: "işaretle" under the car when there is no park, "Yolculuk ekle" under history', () => {
+    expect(rowsOf(base(), 'Aracın')).toEqual(['Park yerini işaretle']);
+    expect(rowsOf(base(), 'Geçmiş')).toEqual(['Yolculuklar', 'Yolculuk ekle']);
+    expect(navRows(base()).map((x) => x.title)).not.toContain('Elle kaydet');
+  });
+
+  it('with a park the row corrects it', () => {
+    expect(rowsOf(base({ parking: park(1, 'high') }), 'Aracın')).toEqual(['Park yerini düzelt']);
+  });
+
+  it('location off: both tools up front in "Elle kaydet", not repeated below', () => {
+    const data = base({ diagnostics: diag('denied') });
+    const titles = navRows(data).map((x) => x.title);
+    expect(titles.indexOf('Elle kaydet')).toBeLessThan(titles.indexOf('Aracın'));
+    expect(rowsOf(data, 'Elle kaydet')).toEqual(['Park yerini işaretle', 'Yolculuk ekle']);
+    expect(rowsOf(data, 'Aracın')).toEqual([]);
+    expect(rowsOf(data, 'Geçmiş')).toEqual(['Yolculuklar']);
   });
 });

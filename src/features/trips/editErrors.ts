@@ -10,6 +10,10 @@ export const editErrorCopy: Record<ManualEditErrorCode, string> = {
   ERR_INVALID_ARGUMENT: 'Düzeltme uygulanamadı.',
   ERR_STORE_UNAVAILABLE: 'Kayıtlar şu an okunamıyor. Telefonun kilidi açıkken tekrar dene.',
   ERR_STORE: 'Düzeltme kaydedilemedi.',
+  ERR_INVALID_TIME: 'Saatleri ya da mesafeyi kontrol et: bitiş başlangıçtan sonra, şimdiden önce olmalı; en çok 24 saat ve 2000 km.',
+  ERR_TRIP_OVERLAP: 'Bu saatlerde kayıtlı başka bir yolculuk var.',
+  ERR_NOT_NEWEST_TRIP: 'Bu yolculuktan sonra yeni bir yolculuk kaydedildi; park yeri artık ona bağlanamaz.',
+  ERR_MANUAL_TRIP: 'Elle eklenen yolculuk bölünemez, birleştirilemez; yanlışsa silebilirsin.',
 };
 
 /** Maps a rejection to Turkish text; unknown codes get a generic message (never the raw error). */

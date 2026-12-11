@@ -110,6 +110,7 @@ export const icon = {
   merge: 'arrow.triangle.merge',
   edit: 'mappin.and.ellipse',
   confirm: 'checkmark.circle.fill',
+  addTrip: 'plus.circle.fill',
 } as const satisfies Record<string, SFSymbol>;
 
 export type IconName = keyof typeof icon;

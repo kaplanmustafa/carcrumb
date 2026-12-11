@@ -4,11 +4,13 @@
  */
 import type { RoutePoint, TripRecord } from '../../../modules/carcrumb-detection';
 import {
+  DateTimeRow,
   Destination,
   DestructiveButton,
   InfoRow,
   NavLabel,
   NavRow,
+  NumberField,
   PrimaryButton,
   RangeRow,
   Section,
@@ -17,6 +19,7 @@ import {
 import { PickPointMap, RouteMap } from '../../design/RouteMap';
 import { cameraForRoute, type RouteCoordinate } from './camera';
 import { canEdit, splitPreview, splitRange } from './edit';
+import { EARLIEST_MANUAL_TRIP } from './manualTrip';
 import { formatDistance, formatTime } from './format';
 
 export const splitValue = (id: number) => `split:${id}`;
@@ -25,6 +28,14 @@ export const splitIdFromValue = (value: string): number | null => {
   return m ? Number(m[1]) : null;
 };
 export const FIX_PARK = 'fixpark';
+/** Pin page opened right after adding a trip: the pin is bound to that trip. */
+export const fixParkValue = (tripId: number) => `fixpark:${tripId}`;
+export const fixParkTripFromValue = (value: string): number | null => {
+  const m = /^fixpark:(\d+)$/.exec(value);
+  return m ? Number(m[1]) : null;
+};
+export const isFixParkValue = (value: string) => value === FIX_PARK || fixParkTripFromValue(value) !== null;
+export const ADD_TRIP = 'addtrip';
 
 export type TripEditActions = {
   onSetConfirmed: (trip: TripRecord, confirmed: boolean) => void;
@@ -46,9 +57,11 @@ export function TripEditSection({
   actions: TripEditActions;
 }) {
   if (!canEdit(trip)) return null;
+  // DECISIONS "Konumsuz mod araçları": a hand-added trip can only be deleted.
+  const manual = trip.source === 'manual';
   return (
     <Section title="Düzelt" footer="Düzeltmeler bu cihazdaki kayıtları kalıcı olarak değiştirir.">
-      {trip.status === 'uncertain' ? (
+      {manual ? null : trip.status === 'uncertain' ? (
         <PrimaryButton label="Bu benim aracımdı" iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
       ) : (
         <DestructiveButton
@@ -59,12 +72,12 @@ export function TripEditSection({
           onConfirm={() => actions.onSetConfirmed(trip, false)}
         />
       )}
-      {canSplit ? (
+      {canSplit && !manual ? (
         <NavRow value={splitValue(trip.id)}>
           <NavLabel title="Yolculuğu böl" iconName="split" />
         </NavRow>
       ) : null}
-      {next ? (
+      {next && !manual ? (
         <DestructiveButton
           label="Sonraki yolculukla birleştir"
           confirmTitle="İki yolculuk birleştirilsin mi?"
@@ -141,12 +154,17 @@ export function SplitPage({
 
 /** Tap the map where the car is; save makes it a manual, high-confidence park. */
 export function FixParkPage({
+  value = FIX_PARK,
+  title = 'Park yerini düzelt',
   center,
   picked,
   onPick,
   onSave,
   showUserLocation,
 }: {
+  /** Navigation value of this page (FIX_PARK or fixParkValue(tripId)). */
+  value?: string;
+  title?: string;
   /** Fixed camera centre chosen when the page opens (current park); taps do not move it. */
   center: RouteCoordinate | null;
   picked: RouteCoordinate | null;
@@ -155,7 +173,7 @@ export function FixParkPage({
   showUserLocation: boolean;
 }) {
   return (
-    <Destination value={FIX_PARK} title="Park yerini düzelt">
+    <Destination value={value} title={title}>
       <Section
         footer={
           showUserLocation
@@ -184,6 +202,40 @@ export function FixParkPage({
           <PrimaryButton label="Park yerini kaydet" iconName="edit" onPress={() => onSave(picked)} />
         </Section>
       ) : null}
+    </Destination>
+  );
+}
+
+/** Add a trip by hand (konumsuz mod): start/end, optional km. `problem` blocks saving. */
+export function AddTripPage({
+  startedAt,
+  endedAt,
+  now,
+  problem,
+  onStartChange,
+  onEndChange,
+  onKmChange,
+  onSave,
+}: {
+  startedAt: number;
+  endedAt: number;
+  now: number;
+  problem: string | null;
+  onStartChange: (ms: number) => void;
+  onEndChange: (ms: number) => void;
+  onKmChange: (text: string) => void;
+  onSave: () => void;
+}) {
+  return (
+    <Destination value={ADD_TRIP} title="Yolculuk ekle">
+      <Section footer="Rota kaydedilmez; yolculuk geçmişte “Elle eklendi” olarak görünür.">
+        <DateTimeRow label="Başlangıç" value={startedAt} min={EARLIEST_MANUAL_TRIP} max={now} onChange={onStartChange} />
+        <DateTimeRow label="Bitiş" value={endedAt} max={now} onChange={onEndChange} />
+        <NumberField label="Mesafe (km)" placeholder="İsteğe bağlı" onChange={onKmChange} />
+      </Section>
+      <Section footer={problem ?? 'Kaydedince park yerini haritada işaretleyebilirsin.'}>
+        {problem ? null : <PrimaryButton label="Kaydet" iconName="confirm" onPress={onSave} />}
+      </Section>
     </Destination>
   );
 }
