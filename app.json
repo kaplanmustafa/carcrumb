@@ -60,6 +60,12 @@
         }
       ],
       "expo-maps"
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "75d5dcb0-a5c5-415e-91df-9413ae814227"
+      }
+    },
+    "owner": "carcrumb"
   }
 }
