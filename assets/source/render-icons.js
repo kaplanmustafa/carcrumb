@@ -21,7 +21,7 @@ try {
 
 const OUT = path.join(__dirname, '..');
 
-/** Drawn around (488, 567); artwork() centres and scales the group. */
+// Artwork is drawn around (488, 567); artwork() centres and scales the group.
 
 /** Breadcrumb dots, oldest (faintest) first. */
 const TRAIL = [
@@ -85,11 +85,10 @@ const variants = {
   'icon.png': artwork({ bg: 'gradient', pin: '#FFFFFF', carBody: INDIGO, carCutout: '#FFFFFF', trail: '#FFFFFF', shadow: true }),
   // iOS 18 dark icon: transparent, the system draws the dark backdrop.
   'icon-dark.png': artwork({ bg: null, pin: INDIGO_DARK, carBody: '#FFFFFF', carCutout: INDIGO_DARK, trail: INDIGO_DARK, shadow: false }),
-  // iOS 18 tinted icon: grayscale, the system applies the user's tint.
-  'icon-tinted.png': artwork({ bg: null, pin: '#FFFFFF', carBody: '#000000', carCutout: '#FFFFFF', trail: '#FFFFFF', shadow: false }),
-  // Launch screen, light and dark backgrounds come from app.json.
+  // iOS 18 tinted icon: grayscale on opaque black (Expo flattens transparency to white here).
+  'icon-tinted.png': artwork({ bg: '#000000', pin: '#FFFFFF', carBody: '#000000', carCutout: '#FFFFFF', trail: '#FFFFFF', shadow: false }),
+  // Launch screen; the dark launch screen reuses icon-dark.png. Backgrounds come from app.json.
   'splash-icon.png': artwork({ bg: null, pin: INDIGO, carBody: '#FFFFFF', carCutout: INDIGO, trail: INDIGO, shadow: false }),
-  'splash-icon-dark.png': artwork({ bg: null, pin: INDIGO_DARK, carBody: '#FFFFFF', carCutout: INDIGO_DARK, trail: INDIGO_DARK, shadow: false }),
 };
 
 for (const [file, svg] of Object.entries(variants)) {
