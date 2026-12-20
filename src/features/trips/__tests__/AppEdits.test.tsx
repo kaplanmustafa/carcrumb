@@ -64,6 +64,7 @@ const mockHome = {
     parking: null,
     recentParkings: [],
     trips: [],
+    carSuggestion: null,
     storeUnavailable: false,
     motionAsked: true,
     alwaysAsked: true,

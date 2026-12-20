@@ -65,6 +65,7 @@ function park(id: number, confidence: ParkingRecord['confidence'], parkedAt: num
     confidence,
     parkedAt,
     source: 'auto',
+    unlinked: false,
   };
 }
 
@@ -79,6 +80,7 @@ function diagnostics(authorization: LocationAuthorization): Diagnostics {
       carLinkConnected: false,
       traceRecording: false,
     },
+    carLink: { route: 'speaker', knownCarConnected: false },
     location: { authorization, servicesEnabled: true },
     serviceSession: null,
     liveUpdates: null,
@@ -97,7 +99,8 @@ function homeData(kind: HomePreview): HomeData {
       parking: null,
       recentParkings: [],
       trips: [],
-      storeUnavailable: false,
+      carSuggestion: null,
+    storeUnavailable: false,
       motionAsked: true,
       alwaysAsked: false,
     };
@@ -114,6 +117,7 @@ function homeData(kind: HomePreview): HomeData {
     parking: current,
     recentParkings: recent,
     trips: [trip],
+    carSuggestion: null,
     storeUnavailable: false,
     motionAsked: true,
     alwaysAsked: true,

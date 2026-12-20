@@ -1,10 +1,10 @@
 /**
- * Settings (Ayarlar): route retention (DECISIONS "Rota saklama süresi") and deleting all
+ * Settings (Ayarlar): accepted car devices (DECISIONS "Araç Bluetooth'u"), route retention (DECISIONS "Rota saklama süresi") and deleting all
  * history (DECISIONS "Geçmişi silme kontrol listesi"; native `deleteAllHistory`).
  * Presentational: values and actions come in as props.
  */
-import type { RouteRetention } from '../../../modules/carcrumb-detection';
-import { ChoiceRow, Destination, DestructiveButton, Section, Txt } from '../../design/components';
+import type { CarDeviceRecord, RouteRetention } from '../../../modules/carcrumb-detection';
+import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, Txt } from '../../design/components';
 
 export const SETTINGS = 'settings';
 
@@ -29,7 +29,12 @@ export function SettingsPage({
   onRetentionChange,
   deleteStatus,
   onDeleteHistory,
+  carDevices,
+  onRemoveCarDevice,
 }: {
+  /** Accepted car Bluetooth devices; null while they are being read, 'failed' if unreadable. */
+  carDevices: CarDeviceRecord[] | null | 'failed';
+  onRemoveCarDevice: (uid: string) => void;
   /** null while it is being read. */
   retention: RouteRetention | null;
   onRetentionChange: (value: RouteRetention) => void;
@@ -38,6 +43,22 @@ export function SettingsPage({
 }) {
   return (
     <Destination value={SETTINGS} title="Ayarlar">
+      <Section
+        title="Araç cihazları"
+        footer="Bu cihazlara bağlıyken yapılan yolculuklar aracın sayılır. Kaldırırsan yeterli yolculuktan sonra yeniden sorulabilir.">
+        {carDevices === null ? (
+          <Txt tone="secondary">Yükleniyor…</Txt>
+        ) : carDevices === 'failed' ? (
+          <Txt tone="secondary">Araç cihazları okunamadı. Telefonun kilidi açıkken tekrar dene.</Txt>
+        ) : carDevices.length === 0 ? (
+          <Txt tone="secondary">Henüz yok. Telefonun aynı Bluetooth cihazına birkaç sürüşte bağlanırsa sorarız.</Txt>
+        ) : (
+          carDevices.map((d) => (
+            <CarDeviceRow key={d.uid} device={d} onRemove={() => onRemoveCarDevice(d.uid)} />
+          ))
+        )}
+      </Section>
+
       <Section
         title="Gizlilik"
         footer="Süresi dolan yolculukların rotası silinir; tarih, süre ve mesafe kalır. Tüm veriler yalnızca bu cihazda tutulur.">
@@ -60,12 +81,27 @@ export function SettingsPage({
         <DestructiveButton
           label="Geçmişi sil"
           confirmTitle="Tüm geçmiş silinsin mi?"
-          confirmMessage="Yolculuklar, rotalar ve kayıtlı park yerlerin bu cihazdan kalıcı olarak silinir. Bu işlem geri alınamaz."
+          confirmMessage="Yolculuklar, rotalar ve kayıtlı park yerlerin bu cihazdan kalıcı olarak silinir. Araç cihazların kalır. Bu işlem geri alınamaz."
           confirmLabel="Geçmişi sil"
           onConfirm={onDeleteHistory}
         />
         )}
       </Section>
     </Destination>
+  );
+}
+
+function CarDeviceRow({ device, onRemove }: { device: CarDeviceRecord; onRemove: () => void }) {
+  return (
+    <>
+      <InfoRow label={device.name} value="Aracım" />
+      <DestructiveButton
+        label="Kaldır"
+        confirmTitle={`“${device.name}” kaldırılsın mı?`}
+        confirmMessage="Bu cihaza bağlıyken yapılan yolculuklar artık kendiliğinden aracın sayılmaz."
+        confirmLabel="Kaldır"
+        onConfirm={onRemove}
+      />
+    </>
   );
 }

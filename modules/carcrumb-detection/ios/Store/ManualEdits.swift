@@ -39,23 +39,46 @@ public enum ManualEditError: String, Error, Equatable, Sendable {
 }
 
 /// Result of a manual edit. `currentParking` is the current park AFTER the edit ("Arabam
-/// nerede"); `currentParkingChanged` tells the engine to move (or remove) the park geofence.
+/// nerede"); `geofenceParking` is the park the geofence belongs to after the edit
+/// (`ParkingPolicy.geofenceParking`: the newest park that is not unlinked), and
+/// `geofenceParkingChanged` tells the engine to move (or remove) the park geofence. The two
+/// differ only while the newest park is unlinked ("Bağlantısız park").
 public struct ManualEditResult: Equatable, Sendable {
   /// Trip the edit produced: the second part of a split, the merged trip, the trip the manual
   /// park was attached to (nil: none), the edited trip for confirm / delete.
   public var tripID: Int64?
   public var currentParking: StoredParking?
   public var currentParkingChanged: Bool
+  public var geofenceParking: StoredParking?
+  public var geofenceParkingChanged: Bool
 
-  public init(tripID: Int64?, currentParking: StoredParking?, currentParkingChanged: Bool) {
+  public init(
+    tripID: Int64?, currentParking: StoredParking?, currentParkingChanged: Bool,
+    geofenceParking: StoredParking? = nil, geofenceParkingChanged: Bool = false
+  ) {
     self.tripID = tripID
     self.currentParking = currentParking
     self.currentParkingChanged = currentParkingChanged
+    self.geofenceParking = geofenceParking
+    self.geofenceParkingChanged = geofenceParkingChanged
   }
 
-  /// Same row id and same content: unchanged. A replaced park always has a new id.
-  static func make(tripID: Int64?, before: StoredParking?, after: StoredParking?) -> ManualEditResult {
-    ManualEditResult(tripID: tripID, currentParking: after, currentParkingChanged: before != after)
+  /// Current and geofence park at one moment (read inside the edit's transaction).
+  struct Parks: Equatable {
+    var current: StoredParking?
+    var geofence: StoredParking?
+  }
+
+  /// Same row id and same content (incl. `unlinked`): unchanged. A replaced park always has a
+  /// new id. Confirming a trip with an unlinked current park changes both: it is no longer
+  /// unlinked, and it is now the geofence park.
+  static func make(tripID: Int64?, before: Parks, after: Parks) -> ManualEditResult {
+    ManualEditResult(
+      tripID: tripID,
+      currentParking: after.current, currentParkingChanged: before.current != after.current,
+      geofenceParking: after.geofence,
+      // By row id and point: `unlinked` is false for every geofence park by definition.
+      geofenceParkingChanged: before.geofence != after.geofence)
   }
 }
 
@@ -104,7 +127,7 @@ public enum ManualEdits {
   /// before `now` (exactly 12 h still binds; an end after `now`, clock jump, binds too), else
   /// none. Attaching it makes it REPLACE that trip's automatic park (one park per trip, rule
   /// 2), so the wrong automatic point is deleted instead of lingering in the last 3. Not
-  /// attached: an uncertain trip cannot have a park (rule 1); after 12 h the car may have been
+  /// attached: an uncertain trip cannot have a manual park (rule 1); after 12 h the car may have been
   /// moved without detection, so the old trip's park is kept as it was; an older trip than the
   /// newest is never chosen (its park is no longer the car's place evidence).
   /// Returns `.failure(.tripOpen)` when the newest trip is open.

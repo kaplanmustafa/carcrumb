@@ -19,13 +19,15 @@ import {
   Txt,
 } from '../../design/components';
 import { statePresentation } from '../detection/presentation';
-import { confidenceCopy } from '../parking/presentation';
+import { confidenceCopy, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import type { HomeData } from './useHomeData';
 
 export type HomeActions = {
   onDirections: (park: ParkingRecord) => void;
   onOpenSettings: () => void;
+  /** Answer to "Bu senin araban mı?"; omitted in previews (the card is then hidden). */
+  onAnswerCar?: (uid: string, isCar: boolean) => void;
 };
 
 const DIRECTIONS_NOTE = 'Yürüyüş rotası için park konumu yalnızca dokunduğunda Apple Haritalar’a aktarılır.';
@@ -61,6 +63,16 @@ export function HomeScreen({
   const park = data.parking;
   const alternatives = park && park.confidence === 'low' ? data.recentParkings.filter((p) => p.id !== park.id) : [];
   const state = statePresentation[data.state];
+  const suggestion = actions.onAnswerCar ? data.carSuggestion : null;
+  const parkTitle = !park ? '' : park.unlinked ? unlinkedParkCopy.title : park.confidence === 'high' ? 'Park yeri kayıtlı' : 'Park yeri (tahmini)';
+  const parkLabel = !park
+    ? ''
+    : park.source === 'manual'
+      ? 'Elle düzeltildi'
+      : park.unlinked
+        ? unlinkedParkCopy.label
+        : confidenceCopy[park.confidence].label;
+  const parkHint = !park ? undefined : park.unlinked ? unlinkedParkCopy.hint : confidenceCopy[park.confidence].hint;
   // DECISIONS "Konumsuz mod araçları": always available; up front while location is off.
   const parkRow = navigation?.fixParkValue ? (
     <NavRow value={navigation.fixParkValue}>
@@ -89,6 +101,18 @@ export function HomeScreen({
         </Section>
       ) : null}
 
+      {suggestion ? (
+        <Section
+          title="Bu senin araban mı?"
+          footer="Evet dersen bu cihaza bağlıyken yapılan yolculuklar aracın sayılır ve park yeri kesin kaydedilir. Ayarlar’dan kaldırabilirsin.">
+          <Txt>
+            {`Telefonun ${suggestion.trips} yolculukta “${suggestion.name}” cihazına bağlıydı. Bu cihaz aracına mı ait?`}
+          </Txt>
+          <PrimaryButton label="Evet, aracım" iconName="car" onPress={() => actions.onAnswerCar?.(suggestion.uid, true)} />
+          <SecondaryButton label="Hayır" onPress={() => actions.onAnswerCar?.(suggestion.uid, false)} />
+        </Section>
+      ) : null}
+
       {locationOff && (parkRow || addTripRow) ? (
         <Section title="Elle kaydet" footer="Konum kapalıyken park yerini haritada işaretleyebilir, yolculuğu elle ekleyebilirsin.">
           {parkRow}
@@ -98,19 +122,16 @@ export function HomeScreen({
 
       <Section
         title="Aracın"
-        footer={park ? [confidenceCopy[park.confidence].hint, DIRECTIONS_NOTE].filter(Boolean).join(' ') : undefined}>
+        footer={park ? [parkHint, DIRECTIONS_NOTE].filter(Boolean).join(' ') : undefined}>
         {park ? (
           <>
             <StatusLabel
-              title={park.confidence === 'high' ? 'Park yeri kayıtlı' : 'Park yeri (tahmini)'}
+              title={parkTitle}
               iconName="parked"
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
             <TimeRow label="Park edildi" date={new Date(park.parkedAt)} />
-            <InfoRow
-              label="Güven"
-              value={park.source === 'manual' ? 'Elle düzeltildi' : confidenceCopy[park.confidence].label}
-            />
+            <InfoRow label="Güven" value={parkLabel} />
             <PrimaryButton label="Yürüyüş rotası" iconName="directions" onPress={() => actions.onDirections(park)} />
             {locationOff ? null : parkRow}
           </>
@@ -175,7 +196,10 @@ export function HomeScreen({
 function ParkAlternative({ park, onDirections }: { park: ParkingRecord; onDirections: (p: ParkingRecord) => void }) {
   return (
     <>
-      <TimeRow label={`${confidenceCopy[park.confidence].label} güven`} date={new Date(park.parkedAt)} />
+      <TimeRow
+        label={park.unlinked ? unlinkedParkCopy.title : `${confidenceCopy[park.confidence].label} güven`}
+        date={new Date(park.parkedAt)}
+      />
       <SecondaryButton label="Bu parka rota" iconName="directions" onPress={() => onDirections(park)} />
     </>
   );

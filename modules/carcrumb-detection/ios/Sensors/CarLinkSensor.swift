@@ -1,23 +1,33 @@
 import AVFoundation
 import Foundation
 
-/// Car link from the audio route: CarPlay / car head unit shows up as `.carAudio`.
+/// Car link from the audio route (`CarLinkRule`, docs/DECISIONS.md "Araç sinyali" and "Araç
+/// Bluetooth'u"): connected = an output of type `.carAudio` (CarPlay / car head unit) OR any
+/// route port (outputs and inputs) whose device id is an accepted car device (the user
+/// answered "Evet" to "Bu senin araban mı?").
 ///
 /// Threading: `routeChangeNotification` is posted on an AVAudioSession-internal thread; we
 /// observe it with `queue: nil` (delivered on that posting thread) and only read
 /// `currentRoute` and enqueue to the engine. `start()` is called on main at launch.
+/// `setAcceptedDevices` is called on the engine queue. All state is behind `lock`.
 ///
 /// We never activate or configure the audio session (no `setActive`, no category change):
 /// reading `currentRoute` and receiving route-change notifications does not need it, and
 /// touching the session would interrupt the user's music.
+///
+/// Privacy: port uids and names are personal identifiers; nothing here logs them.
 final class CarLinkSensor: @unchecked Sendable {
   /// Sent only when the connected value changes (and once at start). The engine additionally
   /// re-reads the level with `refresh()` after a wake / GPS start (edge-only is not enough).
   var onEvent: (@Sendable (DetectionEvent) -> Void)?
+  /// Every route-change notification with the new snapshot (also when the level did not
+  /// change), for the per-trip Bluetooth record and the debug trace. Only enqueues.
+  var onRouteChange: (@Sendable (AudioRouteSnapshot) -> Void)?
 
   private var observer: NSObjectProtocol?
   private let lock = NSLock()
   private var lastConnected: Bool?
+  private var acceptedDeviceIDs: Set<String> = []
   private(set) var lastSnapshot: AudioRouteSnapshot?
 
   func start() {
@@ -27,11 +37,11 @@ final class CarLinkSensor: @unchecked Sendable {
       observer = NotificationCenter.default.addObserver(
         forName: AVAudioSession.routeChangeNotification, object: nil, queue: nil
       ) { [weak self] _ in
-        self?.evaluate()
+        self?.evaluate(notify: true)
       }
     }
     lock.unlock()
-    if !alreadyStarted { evaluate() }
+    if !alreadyStarted { evaluate(notify: true) }
   }
 
   func stop() {
@@ -45,52 +55,90 @@ final class CarLinkSensor: @unchecked Sendable {
     return lastConnected ?? false
   }
 
-  /// Route-change path. The route is read and the event emitted inside the lock, so two
-  /// notifications racing on different threads cannot store / emit an older route last.
-  /// `onEvent` only enqueues onto the engine queue and never calls back into this sensor.
-  private func evaluate() {
+  /// Latest snapshot (nil before the first read).
+  var snapshot: AudioRouteSnapshot? {
     lock.lock(); defer { lock.unlock() }
-    let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute)
-    lastSnapshot = snapshot
-    let changed = lastConnected != snapshot.carAudio
-    lastConnected = snapshot.carAudio
-    if changed { onEvent?(.carLink(connected: snapshot.carAudio)) }
+    return lastSnapshot
   }
 
-  /// Re-reads the route and returns the current level without emitting an event; the caller
-  /// (engine, on its queue) feeds the level itself. Updating `lastConnected` here keeps the
-  /// next route-change notification from re-sending the same value.
-  func refresh() -> Bool {
+  /// Accepted car device ids (normalized, `CarLinkRule.deviceID`). Re-evaluates the current
+  /// route: accepting a device that is connected right now emits `.carLink(true)` (a running
+  /// trip counts it from then on); removing it emits `.carLink(false)`.
+  func setAcceptedDevices(_ ids: Set<String>) {
+    lock.lock()
+    let changed = acceptedDeviceIDs != ids
+    acceptedDeviceIDs = ids
+    lock.unlock()
+    if changed { evaluate(notify: false) }
+  }
+
+  /// Route-change path. The route is read and the events emitted inside the lock, so two
+  /// notifications racing on different threads cannot store / emit an older route last.
+  /// The callbacks only enqueue onto the engine queue and never call back into this sensor.
+  private func evaluate(notify: Bool) {
     lock.lock(); defer { lock.unlock() }
-    let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute)
+    let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute, accepted: acceptedDeviceIDs)
     lastSnapshot = snapshot
-    lastConnected = snapshot.carAudio
-    return snapshot.carAudio
+    let changed = lastConnected != snapshot.connected
+    lastConnected = snapshot.connected
+    if notify { onRouteChange?(snapshot) }
+    if changed { onEvent?(.carLink(connected: snapshot.connected)) }
+  }
+
+  /// Re-reads the route and returns it without emitting an event; the caller (engine, on its
+  /// queue) feeds the level itself. Updating `lastConnected` here keeps the next route-change
+  /// notification from re-sending the same value.
+  func refresh() -> AudioRouteSnapshot {
+    lock.lock(); defer { lock.unlock() }
+    let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute, accepted: acceptedDeviceIDs)
+    lastSnapshot = snapshot
+    lastConnected = snapshot.connected
+    return snapshot
   }
 }
 
-/// What the route tells us. Only `carAudio` feeds the reducer today.
-///
-/// `bluetoothPorts` is collected for the later "Bu senin araban mı?" suggestion
-/// (docs/DECISIONS.md, "Araç sinyali"): after 2–3 trips the common Bluetooth port UID can be
-/// proposed and, once confirmed, counted as a car link. Not persisted, logged or sent to JS yet.
-/// When it starts feeding the reducer it must also go into the trace format.
-struct AudioRouteSnapshot: Equatable {
-  struct BluetoothPort: Equatable {
-    var uid: String
-    var name: String
-    var type: String
+/// What the route tells us, evaluated with `CarLinkRule` against the accepted devices at the
+/// time of the read. Contains device ids / names: never log it.
+struct AudioRouteSnapshot: Equatable, Sendable {
+  /// Outputs first, then inputs, in route order.
+  var ports: [AudioPort]
+  var acceptedDeviceIDs: Set<String>
+
+  /// The car link level the reducer gets.
+  var connected: Bool { CarLinkRule.isConnected(ports, acceptedDeviceIDs: acceptedDeviceIDs) }
+  var knownCarConnected: Bool { CarLinkRule.knownCarConnected(ports, acceptedDeviceIDs: acceptedDeviceIDs) }
+  var routeKind: AudioRouteKind { CarLinkRule.routeKind(ports) }
+  /// Bluetooth audio devices (A2DP / HFP / LE) in the route, normalized ids.
+  var bluetoothDevices: [BluetoothAudioDevice] { CarLinkRule.bluetoothDevices(ports) }
+
+  func trace(_ reason: AudioRouteTrace.Reason) -> AudioRouteTrace {
+    AudioRouteTrace(reason: reason, ports: ports, acceptedDeviceIDs: acceptedDeviceIDs)
   }
 
-  var carAudio: Bool
-  var bluetoothPorts: [BluetoothPort]
+  init(ports: [AudioPort], acceptedDeviceIDs: Set<String>) {
+    self.ports = ports
+    self.acceptedDeviceIDs = acceptedDeviceIDs
+  }
 
-  init(route: AVAudioSessionRouteDescription) {
-    let outputs = route.outputs
-    carAudio = outputs.contains { $0.portType == .carAudio }
-    let btTypes: Set<AVAudioSession.Port> = [.bluetoothA2DP, .bluetoothHFP, .bluetoothLE]
-    bluetoothPorts = (outputs + route.inputs)
-      .filter { btTypes.contains($0.portType) }
-      .map { BluetoothPort(uid: $0.uid, name: $0.portName, type: $0.portType.rawValue) }
+  init(route: AVAudioSessionRouteDescription, accepted: Set<String>) {
+    let outputs = route.outputs.map { Self.port($0, isOutput: true) }
+    let inputs = (route.inputs).map { Self.port($0, isOutput: false) }
+    self.init(ports: outputs + inputs, acceptedDeviceIDs: accepted)
+  }
+
+  /// Known types are mapped to `CarLinkRule`'s constants explicitly (enum cases, not raw
+  /// strings), so the pure rule matches whatever the SDK's raw values are.
+  private static func port(_ p: AVAudioSessionPortDescription, isOutput: Bool) -> AudioPort {
+    let type: String
+    switch p.portType {
+    case .carAudio: type = CarLinkRule.carAudioType
+    case .bluetoothA2DP: type = CarLinkRule.bluetoothA2DPType
+    case .bluetoothHFP: type = CarLinkRule.bluetoothHFPType
+    case .bluetoothLE: type = CarLinkRule.bluetoothLEType
+    case .builtInSpeaker: type = CarLinkRule.speakerType
+    case .builtInReceiver: type = CarLinkRule.receiverType
+    default: type = p.portType.rawValue
+    }
+    return AudioPort(type: type, uid: p.uid, name: p.portName, isOutput: isOutput)
   }
 }

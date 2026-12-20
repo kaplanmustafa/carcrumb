@@ -58,6 +58,7 @@ const mockModule = {
   getLastParking: jest.fn(),
   listRecentParkings: jest.fn(),
   listTrips: jest.fn(),
+  getCarDeviceSuggestion: jest.fn(),
   addListener: jest.fn(),
 };
 // Getters: the factory runs when the hook module is imported, before these consts are set.
@@ -112,7 +113,7 @@ function mount() {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 const diagnostics = { location: { authorization: 'whenInUse', servicesEnabled: true } } as unknown as Diagnostics;
-const park: ParkingRecord = { id: 3, tripId: 7, latitude: 41.0, longitude: -40.0, accuracy: 5, confidence: 'high', parkedAt: 1, source: 'auto' };
+const park: ParkingRecord = { id: 3, tripId: 7, latitude: 41.0, longitude: -40.0, accuracy: 5, confidence: 'high', parkedAt: 1, source: 'auto', unlinked: false };
 const trip: TripRecord = { id: 7, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, source: 'auto' };
 
 let stateListener: (() => void) | undefined;
@@ -129,6 +130,7 @@ beforeEach(() => {
   mockModule.getLastParking.mockResolvedValue(park);
   mockModule.listRecentParkings.mockResolvedValue([park]);
   mockModule.listTrips.mockResolvedValue([trip]);
+  mockModule.getCarDeviceSuggestion.mockResolvedValue(null);
   mockModule.addListener.mockImplementation((_name: string, fn: () => void) => {
     stateListener = fn;
     return stateSub;
@@ -153,6 +155,7 @@ describe('useHomeData', () => {
       parking: park,
       recentParkings: [park],
       trips: [trip],
+      carSuggestion: null,
       storeUnavailable: false,
       motionAsked: false,
       alwaysAsked: false,
@@ -279,6 +282,51 @@ describe('useHomeData', () => {
     resolveParking(park);
     await flush();
     expect(mockHooks.setCalls).toBe(setsBefore);
+  });
+
+  describe('car device suggestion (DECISIONS "Araç Bluetooth\'u")', () => {
+    const suggestion = { uid: 'uid-1', name: 'Adaptör', trips: 3 };
+
+    it('reads the suggestion with the other history reads', async () => {
+      mockModule.getCarDeviceSuggestion.mockResolvedValue(suggestion);
+      const h = mount();
+      expect(h.data.carSuggestion).toBeNull();
+      await flush();
+      expect(h.data).toMatchObject({ loaded: true, carSuggestion: suggestion, parking: park, trips: [trip] });
+    });
+
+    it('a rejected suggestion read does not break loading (falls back to null)', async () => {
+      mockModule.getCarDeviceSuggestion.mockRejectedValue({ code: 'ERR_STORE' });
+      const h = mount();
+      await flush();
+      expect(h.data).toMatchObject({
+        loaded: true,
+        carSuggestion: null,
+        storeUnavailable: false,
+        parking: park,
+        recentParkings: [park],
+        trips: [trip],
+        diagnostics,
+      });
+    });
+
+    it('a locked store while reading the suggestion flags storeUnavailable like the other reads', async () => {
+      mockModule.getCarDeviceSuggestion.mockRejectedValue({ code: 'ERR_STORE_UNAVAILABLE' });
+      const h = mount();
+      await flush();
+      expect(h.data).toMatchObject({ loaded: true, carSuggestion: null, storeUnavailable: true, parking: park });
+    });
+
+    it('an answered suggestion disappears on the next refresh', async () => {
+      mockModule.getCarDeviceSuggestion.mockResolvedValue(suggestion);
+      const h = mount();
+      await flush();
+      expect(h.data.carSuggestion).toEqual(suggestion);
+      mockModule.getCarDeviceSuggestion.mockResolvedValue(null);
+      stateListener!(); // native emits onStateChange after answerCarDevice
+      await flush();
+      expect(h.data.carSuggestion).toBeNull();
+    });
   });
 
   it('manual refresh() reloads', async () => {

@@ -396,7 +396,7 @@ final class GRDBManualTripTests: TemporaryDirectoryTestCase {
     try store.read { db in
       XCTAssertEqual(
         try StoreSchema.migrator.appliedIdentifiers(db),
-        ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips"])
+        ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices"])
       XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM trips WHERE source = 'auto'"), 3)
     }
     // A manual trip between the split part (ends 600) and trip 2.

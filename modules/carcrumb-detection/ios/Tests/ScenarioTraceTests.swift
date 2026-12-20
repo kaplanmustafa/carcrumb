@@ -108,31 +108,34 @@ final class ScenarioTraceTests: XCTestCase {
     ], "fuel stop must not stop GPS, end the trip or save a park at the pump")
   }
 
-  // MARK: Bus / taxi (no car link) → trip kept as uncertain, no parking
+  // MARK: Bus / taxi (no car link) → trip kept as uncertain, low unlinked park, no geofence
+  // ("Bağlantısız park", 20 Dec 2026; until then no park at all).
 
-  func testBusWithoutCarLinkIsUncertainWithoutParking() throws {
+  func testBusWithoutCarLinkIsUncertainWithLowUnlinkedPark() throws {
     let result = try replay("synthetic_bus_no_carlink.jsonl")
 
-    XCTAssertEqual(result.transitions.map(\.to), ["MAYBE_DRIVING", "DRIVING", "MAYBE_PARKED", "IDLE"],
+    XCTAssertEqual(result.transitions.map(\.to), ["MAYBE_DRIVING", "DRIVING", "MAYBE_PARKED", "PARKED"],
                    "bus stops (stationary) must not leave DRIVING")
-    XCTAssertEqual(result.finalState, .idle)
+    let stop = LocationSample(latitude: 41.0, longitude: -40.0, accuracy: 12, speed: 0, timestamp: at(900))
+    let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(900))
+    XCTAssertEqual(result.finalState, .parked(point))
     XCTAssertEqual(result.effects, [
       .startGPS,
       .beginTrip(startedAt: t0),
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(960)),
+      .saveParking(point),
     ])
-    XCTAssertTrue(parkings(result.effects).isEmpty)
-    XCTAssertEqual(geofences(result.effects), 0)
+    XCTAssertEqual(geofences(result.effects), 0, "the previous park keeps the geofence (maybe a bus)")
   }
 
-  func testTaxiIsTripWithoutParking() throws {
+  func testTaxiIsUncertainTripWithLowUnlinkedPark() throws {
     let result = try replay("synthetic_taxi_no_carlink.jsonl")
 
-    XCTAssertEqual(result.finalState, .idle)
+    XCTAssertEqual(result.finalState.name, "PARKED")
     XCTAssertEqual(tripStarts(result.effects), [t0])
     XCTAssertEqual(tripEnds(result.effects), [.uncertain])
-    XCTAssertTrue(parkings(result.effects).isEmpty)
+    XCTAssertEqual(parkings(result.effects).map(\.confidence), [.low])
     XCTAssertEqual(geofences(result.effects), 0)
   }
 

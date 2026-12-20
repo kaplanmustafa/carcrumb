@@ -1,6 +1,6 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { anonymizeLines, SYNTHETIC } = require('../anonymize-trace.js') as {
-  anonymizeLines: (lines: string[], random?: () => number) => { lines: string[]; extent: number };
+  anonymizeLines: (lines: string[], random?: () => number, salt?: Buffer) => { lines: string[]; extent: number };
   SYNTHETIC: { latitude: number; longitude: number };
 };
 
@@ -92,5 +92,48 @@ describe('anonymize-trace', () => {
     } catch (e) {
       expect(String(e)).not.toContain('52.52');
     }
+  });
+});
+
+describe('anonymize-trace: audio route records (Bluetooth device names / ids)', () => {
+  const route = (ports: object[], t: number) =>
+    JSON.stringify({ route: { carLink: false, knownCarConnected: false, ports, reason: 'change' }, t });
+  const adapter = (uid: string) => ({
+    knownCar: false, name: "Ahmet's CarPlay Box", output: true, type: 'BluetoothA2DPOutput', uid,
+  });
+  const lines = [
+    route([adapter('AA:BB:CC:DD:EE:FF-tacl'), { output: true, type: 'Speaker' }], T0),
+    route([{ ...adapter('aa:bb:cc:dd:ee:ff-tsco'), type: 'BluetoothHFP' }], T0 + 60),
+    route([adapter('11:22:33:44:55:66-tacl')], T0 + 120),
+    route([{ output: true, type: 'CarAudio' }], T0 + 180),
+  ];
+  const run = (salt: Buffer) => anonymizeLines(lines, () => 0.5, salt).lines.map((l) => JSON.parse(l));
+  const out = run(Buffer.from('salt-one'));
+  const text = JSON.stringify(out);
+
+  it('deletes device names and replaces ids with a per-file hash', () => {
+    expect(text).not.toContain('Ahmet');
+    expect(text).not.toContain('AA:BB');
+    expect(text.toLowerCase()).not.toContain('aa:bb');
+    expect(text).not.toContain('11:22');
+    out.forEach((r) => r.route.ports.forEach((p: { name?: string }) => expect(p.name).toBeUndefined()));
+  });
+
+  it('keeps the same device the same (also across profiles), keeps the profile suffix and port types', () => {
+    const a2dp = out[0].route.ports[0].uid as string;
+    const hfp = out[1].route.ports[0].uid as string;
+    expect(a2dp).toMatch(/^dev-[0-9a-f]{12}-tacl$/);
+    expect(hfp).toMatch(/^dev-[0-9a-f]{12}-tsco$/);
+    expect(a2dp.slice(0, 16)).toBe(hfp.slice(0, 16));
+    expect(out[2].route.ports[0].uid.slice(0, 16)).not.toBe(a2dp.slice(0, 16));
+    expect(out.map((r) => r.route.ports.map((p: { type: string }) => p.type))).toEqual([
+      ['BluetoothA2DPOutput', 'Speaker'], ['BluetoothHFP'], ['BluetoothA2DPOutput'], ['CarAudio'],
+    ]);
+    expect(out[0].route.ports[1]).toEqual({ output: true, type: 'Speaker' });
+  });
+
+  it('uses a different pseudonym in another file (salt)', () => {
+    const other = run(Buffer.from('salt-two'));
+    expect(other[0].route.ports[0].uid).not.toBe(out[0].route.ports[0].uid);
   });
 });

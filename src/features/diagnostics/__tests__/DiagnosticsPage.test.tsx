@@ -25,6 +25,7 @@ const diagnostics: Diagnostics = {
   serviceSession: null,
   liveUpdates: null,
   motion: { available: true, authorization: 'authorized' },
+  carLink: { route: 'carPlay', knownCarConnected: false },
 };
 
 const TRACES_TITLE = 'Sensör kayıtları (debug)';

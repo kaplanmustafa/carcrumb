@@ -21,8 +21,13 @@ import Foundation
 ///   DRIVING if the car link is still connected); DRIVING ends after
 ///   `drivingStationaryTimeout` without movement once the car link is gone, and after
 ///   `drivingHardStationaryTimeout` without movement even with the link connected.
-/// - A trip without a car link ends as `uncertain` and writes no parking.
-/// - The geofence only changes with a new park (Karar D); the reducer never clears it.
+/// - A trip without a car link ends as `uncertain`. If it reaches park confirmation (walking +
+///   30–50 m away) it writes a LOW-confidence park ("Olası park (araç bağlantısı yok)") but
+///   emits no `setGeofence`: it may have been a bus or a taxi, so the next trip's wake-up stays
+///   at the previous park (docs/DECISIONS.md "Bağlantısız park", 20 Dec 2026). Its timeout
+///   paths (Karar A/B, hard cap, stale restore) still write no park.
+/// - The geofence only changes with a new park of a car-linked trip (Karar D); the reducer
+///   never clears it.
 public struct DetectionReducer: Sendable {
   public var config: DetectionConfig
 
@@ -223,7 +228,8 @@ public struct DetectionReducer: Sendable {
 
   /// Karar A: no confirmation within `maybeParkedTimeout` of the walking start (car link not
   /// connected; the reducer handles the connected case before calling this).
-  /// With car link: confirmed + low park at the candidate. Without: uncertain, no park.
+  /// With car link: confirmed + low park at the candidate. Without: uncertain, no park (a
+  /// timeout is not a park confirmation; "Bağlantısız park" needs walking + distance).
   func maybeParkedTimedOut(_ trip: Trip, candidate: LocationSample, walkingSince: Date) -> (DetectionState, [Effect]) {
     guard trip.hadCarLink else {
       return (.idle, [.stopGPS, .endTrip(status: .uncertain, endedAt: walkingSince)])
@@ -239,8 +245,12 @@ public struct DetectionReducer: Sendable {
 
   private func finishTrip(_ trip: Trip, candidate: LocationSample, now: Date) -> (DetectionState, [Effect]) {
     guard trip.hadCarLink else {
-      // Bus / taxi / someone else's car: keep the trip as "uncertain", write no parking.
-      return (.idle, [.stopGPS, .endTrip(status: .uncertain, endedAt: now)])
+      // No car link (bus / taxi / someone else's car, or a car whose Bluetooth is not known
+      // yet): the trip stays "uncertain", the park is written LOW whatever the fix quality
+      // ("Olası park"), and the geofence is NOT moved (Bağlantısız park, 20 Dec 2026). The
+      // user's "Bu benim aracımdı" later moves it (engine, manual edit).
+      let point = ParkPoint(location: candidate, confidence: .low, parkedAt: candidate.timestamp)
+      return (.parked(point), [.stopGPS, .endTrip(status: .uncertain, endedAt: now), .saveParking(point)])
     }
     let point = ParkPoint(location: candidate, confidence: confidence(of: candidate), parkedAt: candidate.timestamp)
     return (.parked(point), [

@@ -14,9 +14,13 @@ import CarCrumbDetection
 /// A replaced park (rule 2) is re-inserted, so it also becomes the newest row.
 ///
 /// ## Rules
-/// 1. **Uncertain trip → no parking.** The reducer never emits a park for an `uncertain`
-///    trip; the store rejects one anyway (defence in depth, e.g. a buffered write replayed
-///    after the trip was closed as uncertain). A trigger enforces it in SQLite too.
+/// 1. **Uncertain trip → at most a low, automatic park** ("Bağlantısız park", 20 Dec 2026).
+///    The reducer writes a low park for an `uncertain` trip only on a park confirmation; a
+///    high or manual park for such a trip is rejected (`rejectedUncertainTrip`), e.g. a
+///    buffered high park replayed after the trip was closed as uncertain. A trigger enforces
+///    it in SQLite too (schema v5). Such a park is "unlinked" (`StoredParking.unlinked`): it is
+///    shown as "Olası park (araç bağlantısı yok)" and never carries the geofence
+///    (`geofenceParking`) until the user confirms the trip.
 /// 2. **Same trip: low never replaces high.** One park row per trip. A second park for the
 ///    same trip replaces the row, unless the stored one is `high` and the new one is `low`
 ///    (then the high row is kept untouched).
@@ -25,7 +29,11 @@ import CarCrumbDetection
 ///    rule 2 covers the same parking event, and a park from another confirmed trip is newer
 ///    evidence by construction (write order). Compared at millisecond precision (what SQLite
 ///    keeps), so a value that round-trips through the database compares equal.
-/// 4. **Keep the last 3** park rows by write order. Older rows are deleted.
+/// 4. **Keep the last 3** park rows by write order. Older rows are deleted, with one
+///    exception that keeps the count at 3: the newest linked park (the geofence park, the
+///    previous real park of the car) is never pruned while unlinked parks are newer. After 3
+///    bus rides it stays as the third row ("önceki park alternatif olarak kalır"), and the
+///    geofence always points to a stored park. See `keptIDs`.
 /// 5. **Manual beats automatic for the same trip** (DECISIONS "Manuel düzeltmeler"). A
 ///    manual park (`ParkingSource.manual`, always high) replaces the trip's park whatever its
 ///    confidence; an automatic park, low OR high, never replaces a manual one of the same trip
@@ -34,10 +42,15 @@ import CarCrumbDetection
 ///    it is rejected.
 ///
 /// ## Why a newer low park is "current" across trips
-/// A newer park, even a `low` one, comes from a newer *confirmed* trip (uncertain trips write
-/// nothing), which proves the car moved: the older high-confidence point is then stale. The UI
-/// shows the confidence of the current park, and the previous parks (incl. an older high one)
-/// stay available through `recentParkings()` as alternatives.
+/// A newer park, even a `low` one, comes from a newer trip, which suggests the car moved: the
+/// older high-confidence point may be stale. The UI shows the confidence of the current park
+/// (and "araç bağlantısı yok" for an unlinked one), and the previous parks (incl. an older
+/// high one) stay available through `recentParkings()` as alternatives.
+///
+/// ## Geofence park
+/// The park geofence (next trip's wake-up) follows `geofenceParking`: the newest park that is
+/// not unlinked. An unlinked park becomes "current" but does not move it (it may have been a
+/// bus); confirming its trip makes it linked, and the geofence moves to it if it is the newest.
 public enum ParkingPolicy {
   public static let keepCount = 3
 
@@ -73,7 +86,9 @@ public enum ParkingPolicy {
     sameTrip: StoredParking?,
     latestHigh: StoredParking?
   ) -> Decision {
-    if tripStatus == .uncertain { return .reject(.rejectedUncertainTrip) }
+    if tripStatus == .uncertain, source != .auto || point.confidence != .low {
+      return .reject(.rejectedUncertainTrip)
+    }
     if let sameTrip {
       if source == .manual { return .replace(existingID: sameTrip.id) }
       if sameTrip.source == .manual { return .reject(.keptManual) }
@@ -87,6 +102,23 @@ public enum ParkingPolicy {
       return .reject(.keptHigherConfidence)
     }
     return .insert
+  }
+
+  /// Rule 4: ids of the parks to keep, from all stored parks NEWEST FIRST (write order, with
+  /// `unlinked` set). The newest `keepCount` rows, except that the newest linked park replaces
+  /// the oldest of them when it is not among them.
+  public static func keptIDs(newestFirst parks: [StoredParking]) -> [Int64] {
+    let newest = Array(parks.prefix(keepCount))
+    guard let anchor = parks.first(where: { !$0.unlinked }),
+          !newest.contains(where: { $0.id == anchor.id }), keepCount > 0
+    else { return newest.map(\.id) }
+    return newest.prefix(keepCount - 1).map(\.id) + [anchor.id]
+  }
+
+  /// The park the geofence belongs to: the newest park (parks NEWEST FIRST) that is not
+  /// unlinked. nil: no geofence.
+  public static func geofenceParking(newestFirst parks: [StoredParking]) -> StoredParking? {
+    parks.first { !$0.unlinked }
   }
 
   /// Write order: higher id = written later. SQL twin: `GRDBDetectionStore.newestFirst`.

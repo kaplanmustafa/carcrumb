@@ -223,6 +223,59 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    // MARK: Car devices (docs/DECISIONS.md "Araç Bluetooth'u")
+    //
+    // Device ids and names are personal identifiers: they go to JS for display only and are
+    // never logged on either side. Ids are validated (non-empty, no surrounding whitespace,
+    // ≤ 256 characters) → ERR_INVALID_ARGUMENT. After an answer / removal the engine emits
+    // onStateChange (same state name) so the UI refreshes.
+
+    /// "Bu senin araban mı?" candidate ({ uid, name, trips }) or null.
+    AsyncFunction("getCarDeviceSuggestion") { (promise: Promise) in
+      DetectionEngine.shared.readStore({ try $0.carDeviceSuggestion() }) { result in
+        switch result {
+        case let .success(suggestion):
+          if let s = suggestion {
+            promise.resolve(["uid": s.uid, "name": s.name, "trips": s.trips] as [String: Any])
+          } else {
+            promise.resolve(NSNull())
+          }
+        case let .failure(error): BridgeValues.reject(promise, error)
+        }
+      }
+    }
+
+    /// true: "Evet" (counts as car link like CarPlay from now on); false: "Hayır" (never asked
+    /// again). Rejects ERR_INVALID_ARGUMENT, ERR_UNKNOWN_DEVICE (never seen: no name),
+    /// ERR_STORE_UNAVAILABLE, ERR_STORE.
+    AsyncFunction("answerCarDevice") { (uid: String, isCar: Bool, promise: Promise) in
+      guard CarDevices.isValidUID(uid) else { return BridgeValues.rejectInvalidDevice(promise) }
+      DetectionEngine.shared.answerCarDevice(uid: uid, isCar: isCar) { result in
+        BridgeValues.settleCarDevice(promise, result)
+      }
+    }
+
+    /// Accepted car devices, most recently accepted first.
+    AsyncFunction("listCarDevices") { (promise: Promise) in
+      DetectionEngine.shared.readStore({ try $0.carDevices(state: .accepted) }) { result in
+        switch result {
+        case let .success(devices):
+          promise.resolve(devices.map {
+            ["uid": $0.uid, "name": $0.name, "decidedAt": BridgeValues.ms($0.decidedAt)] as [String: Any]
+          })
+        case let .failure(error): BridgeValues.reject(promise, error)
+        }
+      }
+    }
+
+    /// Forgets the answer (neither accepted nor rejected). Unknown id: resolves (no-op).
+    AsyncFunction("removeCarDevice") { (uid: String, promise: Promise) in
+      guard CarDevices.isValidUID(uid) else { return BridgeValues.rejectInvalidDevice(promise) }
+      DetectionEngine.shared.removeCarDevice(uid: uid) { result in
+        BridgeValues.settleCarDevice(promise, result)
+      }
+    }
+
     // Debug sensor traces. Release builds: empty list / null.
     Function("listTraces") { () -> [String] in
       TraceRecorder.listTraces()
@@ -249,7 +302,31 @@ enum BridgeValues {
       "confidence": p.confidence.rawValue,
       "parkedAt": ms(p.parkedAt),
       "source": p.source.rawValue,
+      "unlinked": p.unlinked,
     ]
+  }
+
+  static func rejectInvalidDevice(_ promise: Promise) {
+    promise.reject("ERR_INVALID_ARGUMENT", "Invalid device id.")
+  }
+
+  /// Fixed codes and messages; never the id, the name or paths.
+  static func settleCarDevice(_ promise: Promise, _ result: Result<Void, Error>) {
+    switch result {
+    case .success:
+      promise.resolve(NSNull())
+    case let .failure(error):
+      switch error as? CarDeviceError {
+      case .invalidDevice?: rejectInvalidDevice(promise)
+      case .unknownDevice?: promise.reject("ERR_UNKNOWN_DEVICE", "This device was never seen during a trip.")
+      case nil:
+        if (error as? StoreError) == .unavailable {
+          promise.reject("ERR_STORE_UNAVAILABLE", "History is not writable yet (device not unlocked since restart).")
+        } else {
+          promise.reject("ERR_STORE", "The car device could not be saved.")
+        }
+      }
+    }
   }
 
   /// Keep in sync with `ManualEditResult` (TS).

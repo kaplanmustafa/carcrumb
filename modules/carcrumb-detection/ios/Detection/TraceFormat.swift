@@ -12,6 +12,7 @@ import Foundation
 //   {"event":{"type":"tick"},"t":1800000140}
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
+//   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
 //
 // `t` is the `now` the engine passed to the reducer (or to `StateRestorePolicy`), so replay
 // is exact.
@@ -25,6 +26,13 @@ import Foundation
 //   the park point's coordinates (security review: a resting restore happens on every launch
 //   and would copy the last park point into every day's trace). Replay keeps its current
 //   resting state (IDLE and PARKED reduce identically); see `TraceReplayer.replay`.
+// - `route` (20 Dec 2026, docs/DECISIONS.md "Araç Bluetooth'u"): the audio route at every route
+//   change and at every GPS start: each port's type and direction; for Bluetooth ports
+//   (A2DP / HFP / LE) also the raw port `uid`, the device `name` and whether it is an accepted
+//   car device; plus the car link level computed from it. Not a reducer input (the level
+//   reaches the reducer as a `carLink` event); replay ignores it. It shows on a field trace
+//   what the phone saw in the car (e.g. CarAudio vs. a Bluetooth adapter).
+//   `scripts/anonymize-trace.js` deletes `name` and replaces `uid` with a per-file hash.
 //
 // Blank lines are ignored. Traces contain raw coordinates: they stay on the device
 // (Application Support/traces, excluded from backup) and are never logged or uploaded.
@@ -37,6 +45,8 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case restore(PersistedDetectionState)
     /// IDLE / PARKED restored: name + save time only, no coordinates.
     case restoreResting(stateName: String, savedAt: Date)
+    /// Audio route snapshot (debug analysis only; not a reducer input).
+    case route(AudioRouteTrace)
   }
 
   public var time: Date
@@ -58,7 +68,12 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     }
   }
 
-  /// The reducer event; nil for restore records.
+  public init(time: Date, route: AudioRouteTrace) {
+    self.time = time
+    self.payload = .route(route)
+  }
+
+  /// The reducer event; nil for restore and route records.
   public var event: DetectionEvent? {
     if case let .event(e) = payload { return e }
     return nil
@@ -69,6 +84,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     switch payload {
     case let .event(e): return e.typeName
     case .restore, .restoreResting: return "restore"
+    case .route: return "route"
     }
   }
 
@@ -77,6 +93,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case event
     case restore
     case restoreResting
+    case route
   }
 
   private struct RestingRestore: Codable {
@@ -93,6 +110,8 @@ public struct TraceRecord: Equatable, Codable, Sendable {
       payload = .restore(persisted)
     } else if let resting = try c.decodeIfPresent(RestingRestore.self, forKey: .restoreResting) {
       payload = .restoreResting(stateName: resting.state, savedAt: resting.savedAt)
+    } else if let route = try c.decodeIfPresent(AudioRouteTrace.self, forKey: .route) {
+      payload = .route(route)
     } else {
       throw DecodingError.dataCorruptedError(forKey: .event, in: c, debugDescription: "record has neither event nor restore")
     }
@@ -106,7 +125,64 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case let .restore(p): try c.encode(p, forKey: .restore)
     case let .restoreResting(name, savedAt):
       try c.encode(RestingRestore(state: name, savedAt: savedAt), forKey: .restoreResting)
+    case let .route(route): try c.encode(route, forKey: .route)
     }
+  }
+}
+
+/// Audio route as written to the debug trace (`route` records). Built from the sensor's
+/// `AudioPort`s; only Bluetooth ports carry `uid` / `name` (personal identifiers: debug trace
+/// only, never logged; the anonymization script removes them).
+public struct AudioRouteTrace: Equatable, Codable, Sendable {
+  public enum Reason: String, Codable, Sendable {
+    /// `AVAudioSession.routeChangeNotification`.
+    case change
+    /// Route re-read right after a GPS start (IDLE / PARKED → MAYBE_DRIVING, restore).
+    case gpsStart
+  }
+
+  public struct Port: Equatable, Codable, Sendable {
+    public var type: String
+    public var output: Bool
+    /// Bluetooth ports only: raw port uid.
+    public var uid: String?
+    /// Bluetooth ports only: device name.
+    public var name: String?
+    /// Bluetooth ports only: the device is an accepted car device.
+    public var knownCar: Bool?
+
+    public init(type: String, output: Bool, uid: String? = nil, name: String? = nil, knownCar: Bool? = nil) {
+      self.type = type
+      self.output = output
+      self.uid = uid
+      self.name = name
+      self.knownCar = knownCar
+    }
+  }
+
+  public var reason: Reason
+  public var ports: [Port]
+  /// Car link level by `CarLinkRule.isConnected` at that moment.
+  public var carLink: Bool
+  public var knownCarConnected: Bool
+
+  public init(reason: Reason, ports: [Port], carLink: Bool, knownCarConnected: Bool) {
+    self.reason = reason
+    self.ports = ports
+    self.carLink = carLink
+    self.knownCarConnected = knownCarConnected
+  }
+
+  public init(reason: Reason, ports: [AudioPort], acceptedDeviceIDs: Set<String>) {
+    self.reason = reason
+    self.ports = ports.map { port in
+      guard port.isBluetooth else { return Port(type: port.type, output: port.isOutput) }
+      return Port(
+        type: port.type, output: port.isOutput, uid: port.uid, name: port.name,
+        knownCar: acceptedDeviceIDs.contains(CarLinkRule.deviceID(fromPortUID: port.uid)))
+    }
+    carLink = CarLinkRule.isConnected(ports, acceptedDeviceIDs: acceptedDeviceIDs)
+    knownCarConnected = CarLinkRule.knownCarConnected(ports, acceptedDeviceIDs: acceptedDeviceIDs)
   }
 }
 
@@ -250,6 +326,9 @@ public struct TraceReplayer: Sendable {
         case .maybeDriving, .driving, .maybeParked:
           result = (.idle, [])
         }
+      case .route:
+        // Analysis only: the level reached the reducer as a recorded `carLink` event.
+        result = (state, [])
       }
       if result.0.name != state.name {
         transitions.append(Transition(at: record.time, from: state.name, to: result.0.name, eventType: record.typeName))

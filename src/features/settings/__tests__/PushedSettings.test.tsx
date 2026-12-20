@@ -22,6 +22,9 @@ const mockModule = {
   requestWhenInUseAuthorization: jest.fn(),
   requestMotionAuthorization: jest.fn(),
   requestAlwaysAuthorization: jest.fn(),
+  listCarDevices: jest.fn(),
+  removeCarDevice: jest.fn(),
+  answerCarDevice: jest.fn(),
 };
 jest.mock('../../../../modules/carcrumb-detection', () => ({
   __esModule: true,
@@ -30,6 +33,7 @@ jest.mock('../../../../modules/carcrumb-detection', () => ({
   },
 }));
 jest.mock('react-native', () => ({
+  Alert: { alert: jest.fn() },
   Linking: { openURL: jest.fn(), openSettings: jest.fn() },
   Settings: { get: jest.fn(), set: jest.fn() },
 }));
@@ -57,6 +61,7 @@ const mockHome = {
     parking: null,
     recentParkings: [],
     trips: [],
+    carSuggestion: null as unknown,
     storeUnavailable: false,
     motionAsked: true,
     alwaysAsked: true,
@@ -105,6 +110,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockHistory.trips = [];
   mockModule.getRouteRetention.mockReturnValue('twelveMonths');
+  mockModule.listCarDevices.mockResolvedValue([]);
+  mockHome.data.carSuggestion = null;
 });
 
 describe('Root navigation', () => {
@@ -143,6 +150,8 @@ describe('PushedSettings', () => {
       onRetentionChange: (v: string) => void;
       deleteStatus: string;
       onDeleteHistory: () => void;
+      carDevices: { uid: string; name: string; decidedAt: number }[] | null;
+      onRemoveCarDevice: (uid: string) => void;
     };
     return { render, onDeleted, rootOnHistoryDeleted: onHistoryDeleted };
   }
@@ -219,5 +228,95 @@ describe('PushedSettings', () => {
     await flush();
     expect(render().deleteStatus).toBe('done');
     expect(mockModule.deleteAllHistory).toHaveBeenCalledTimes(2);
+  });
+
+  describe('car devices (DECISIONS "Araç Bluetooth\'u")', () => {
+    const a = { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2 };
+    const b = { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1 };
+
+    it('null (loading) until listCarDevices resolves, then the list', async () => {
+      mockModule.listCarDevices.mockResolvedValue([a, b]);
+      const { render } = mount();
+      render(); // mount: effects run on the first render
+      expect(render().carDevices).toBeNull();
+      expect(mockModule.listCarDevices).toHaveBeenCalledTimes(1);
+      await flush();
+      expect(render().carDevices).toEqual([a, b]);
+      expect(mockModule.listCarDevices).toHaveBeenCalledTimes(1); // read once on mount, not per render
+    });
+
+    it('a failed read shows the empty list instead of loading forever', async () => {
+      mockModule.listCarDevices.mockRejectedValue({ code: 'ERR_STORE_UNAVAILABLE' });
+      const { render } = mount();
+      render(); // mount: effects run on the first render
+      await flush();
+      expect(render().carDevices).toBe('failed');
+    });
+
+    it('remove: gone at once, removeCarDevice(uid), then the list is reloaded from the engine', async () => {
+      mockModule.listCarDevices.mockResolvedValue([a, b]);
+      const { render } = mount();
+      render(); // mount: effects run on the first render
+      await flush();
+      const removal = deferred();
+      mockModule.removeCarDevice.mockReturnValue(removal.promise);
+      mockModule.listCarDevices.mockClear().mockResolvedValue([a]);
+      render().onRemoveCarDevice('uid-b');
+      expect(render().carDevices).toEqual([a]);
+      expect(mockModule.removeCarDevice).toHaveBeenCalledWith('uid-b');
+      expect(mockModule.listCarDevices).not.toHaveBeenCalled(); // reload only after the removal
+      removal.resolve();
+      await flush();
+      expect(mockModule.listCarDevices).toHaveBeenCalledTimes(1);
+      expect(render().carDevices).toEqual([a]);
+    });
+
+    it('remove failure: the list is reloaded and shows what the engine still has', async () => {
+      mockModule.listCarDevices.mockResolvedValue([a, b]);
+      const { render } = mount();
+      render(); // mount: effects run on the first render
+      await flush();
+      mockModule.removeCarDevice.mockRejectedValue({ code: 'ERR_STORE', message: 'database' });
+      render().onRemoveCarDevice('uid-b');
+      expect(render().carDevices).toEqual([a]); // optimistic
+      await flush();
+      expect(mockModule.listCarDevices).toHaveBeenCalledTimes(2);
+      expect(render().carDevices).toEqual([a, b]);
+    });
+  });
+});
+
+describe('Root: "Bu senin araban mı?" answer', () => {
+  type Actions = { onAnswerCar?: (uid: string, isCar: boolean) => void };
+  const homeOf = () => {
+    const Root = (App() as El).type as () => El;
+    return harness.render(Root);
+  };
+
+  it.each([true, false])('answer %s → answerCarDevice, then home and history refresh; the card source is gone', async (isCar) => {
+    mockHome.data.carSuggestion = { uid: 'uid-1', name: 'Adaptör', trips: 2 };
+    mockModule.answerCarDevice.mockResolvedValue(undefined);
+    mockHome.refresh.mockImplementation(() => {
+      mockHome.data.carSuggestion = null; // the engine no longer suggests it
+      return Promise.resolve();
+    });
+    const home = homeOf();
+    expect((home.props.data as { carSuggestion: unknown }).carSuggestion).not.toBeNull();
+    (home.props.actions as Actions).onAnswerCar!('uid-1', isCar);
+    expect(mockModule.answerCarDevice).toHaveBeenCalledWith('uid-1', isCar);
+    expect(mockHome.refresh).not.toHaveBeenCalled(); // only after the answer is stored
+    await flush();
+    expect(mockHome.refresh).toHaveBeenCalledTimes(1);
+    expect(mockHistory.refresh).toHaveBeenCalledTimes(1);
+    expect((homeOf().props.data as { carSuggestion: unknown }).carSuggestion).toBeNull();
+  });
+
+  it('answer rejected → still refreshes, no unhandled rejection', async () => {
+    mockModule.answerCarDevice.mockRejectedValue({ code: 'ERR_UNKNOWN_DEVICE' });
+    const home = homeOf();
+    expect(() => (home.props.actions as Actions).onAnswerCar!('uid-1', true)).not.toThrow();
+    await flush();
+    expect(mockHome.refresh).toHaveBeenCalledTimes(1);
+    expect(mockHistory.refresh).toHaveBeenCalledTimes(1);
   });
 });

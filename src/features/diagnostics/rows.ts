@@ -3,6 +3,7 @@
  * Diagnostics contain no coordinates by design (see the bridge type).
  */
 import type {
+  AudioRouteKind,
   Diagnostics,
   LiveUpdateDiagnostics,
   LocationAuthorization,
@@ -32,6 +33,13 @@ const motionAuth: Record<MotionAuthorization, string> = {
   denied: 'Reddedildi',
   authorized: 'İzin verildi',
   unknown: 'Bilinmiyor',
+};
+
+const routeLabels: Record<AudioRouteKind, string> = {
+  carPlay: 'CarPlay',
+  bluetooth: 'Bluetooth',
+  speaker: 'Hoparlör',
+  other: 'Diğer',
 };
 
 const sessionLabels: Record<keyof ServiceSessionDiagnostics, string> = {
@@ -86,6 +94,8 @@ export function diagnosticsGroups(d: Diagnostics): DiagGroup[] {
         { label: 'GPS isteniyor', value: yesNo(e.gpsRequested), warn: gpsPending },
         { label: 'Park geofence’i', value: yesNo(e.geofenceActive) },
         { label: 'Araç bağlantısı', value: yesNo(e.carLinkConnected) },
+        { label: 'Ses çıkışı', value: routeLabels[d.carLink.route] },
+        { label: 'Kayıtlı araç cihazı bağlı', value: yesNo(d.carLink.knownCarConnected) },
         { label: 'Sensör kaydı (debug)', value: yesNo(e.traceRecording) },
       ],
     },

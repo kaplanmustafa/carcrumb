@@ -14,7 +14,14 @@
  *   same way; the real place and the real road shape's orientation are gone.
  * - Time: every epoch-seconds value (1e9..1e10) is shifted by a random whole number of days
  *   (30..400), so intervals and time of day stay, the real date does not.
- * - Everything else (speed, accuracy, motion activity, car link) is copied unchanged.
+ * - Devices (route records, 20 Dec 2026): every `name` field (Bluetooth device name, e.g.
+ *   "Ahmet's CarPlay") is deleted. Every `uid` field (Bluetooth device id, a MAC address
+ *   like "AA:BB:CC:DD:EE:FF-tacl") is replaced by "dev-" + a hash that is stable within this
+ *   file only (random per-file salt): the same device stays the same device in the output,
+ *   but cannot be matched across files or to the real address. A profile suffix after the
+ *   address ("-tacl", "-tsco", …) is kept: it tells A2DP and HFP apart and identifies nobody.
+ *   Port types (CarAudio, BluetoothA2DPOutput, BluetoothHFP, Speaker, …) stay.
+ * - Everything else (speed, accuracy, motion activity, car link, port types) is copied unchanged.
  *
  * Limits: the route's *shape* survives rotation; a long, distinctive route could in theory be
  * matched to a road network. Share the shortest segment that shows the problem.
@@ -31,6 +38,20 @@ const DAY = 86_400;
 
 const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
+
+const MAC = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}/;
+
+/** Per-file pseudonym for a device id; keeps a non-identifying profile suffix after a MAC. */
+function makeDeviceHasher(salt) {
+  return (uid) => {
+    const match = MAC.exec(uid);
+    const id = match ? match[0].toUpperCase().replace(/-/g, ':') : uid;
+    const suffix = match ? uid.slice(match[0].length) : '';
+    const hash = crypto.createHmac('sha256', salt).update(id).digest('hex').slice(0, 12);
+    // A suffix is kept only when it looks like a short profile tag, never free text.
+    return `dev-${hash}${/^[-_][A-Za-z0-9]{1,8}$/.test(suffix) ? suffix : ''}`;
+  };
+}
 
 function isEpochSeconds(key, value) {
   return typeof value === 'number' && value >= 1e9 && value <= 1e10 && key !== 'latitude' && key !== 'longitude';
@@ -72,12 +93,17 @@ function makeTransform(origin, angle) {
   };
 }
 
-function rewrite(value, transform, timeShift) {
-  if (Array.isArray(value)) return value.map((v) => rewrite(v, transform, timeShift));
+function rewrite(value, transform, timeShift, hashDevice) {
+  if (Array.isArray(value)) return value.map((v) => rewrite(v, transform, timeShift, hashDevice));
   if (!value || typeof value !== 'object') return value;
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    out[k] = isEpochSeconds(k, v) ? v + timeShift : rewrite(v, transform, timeShift);
+    if (k === 'name') continue; // device names: deleted
+    if (k === 'uid') {
+      out[k] = typeof v === 'string' ? hashDevice(v) : 'dev-unknown';
+      continue;
+    }
+    out[k] = isEpochSeconds(k, v) ? v + timeShift : rewrite(v, transform, timeShift, hashDevice);
   }
   if (typeof value.latitude === 'number' && typeof value.longitude === 'number') {
     Object.assign(out, transform(value));
@@ -86,10 +112,15 @@ function rewrite(value, transform, timeShift) {
 }
 
 /**
- * Anonymises the lines of a trace. `random` is injectable for tests; defaults to crypto.
+ * Anonymises the lines of a trace. `random` and the device-id `salt` are injectable for tests;
+ * both default to crypto (a new salt per call, i.e. per file).
  * Returns the new lines and the largest distance (degrees) from the synthetic point.
  */
-function anonymizeLines(lines, random = () => crypto.randomInt(0, 1_000_000) / 1_000_000) {
+function anonymizeLines(
+  lines,
+  random = () => crypto.randomInt(0, 1_000_000) / 1_000_000,
+  salt = crypto.randomBytes(32),
+) {
   const records = lines.filter((l) => l.trim() !== '').map((l, i) => {
     try {
       return JSON.parse(l);
@@ -100,9 +131,10 @@ function anonymizeLines(lines, random = () => crypto.randomInt(0, 1_000_000) / 1
   const origin = records.map(findOrigin).find(Boolean) ?? SYNTHETIC;
   const transform = makeTransform(origin, random() * 2 * Math.PI);
   const timeShift = -(30 + Math.floor(random() * 371)) * DAY;
+  const hashDevice = makeDeviceHasher(salt);
   let extent = 0;
   const out = records.map((r) => {
-    const rewritten = rewrite(r, transform, timeShift);
+    const rewritten = rewrite(r, transform, timeShift, hashDevice);
     const visit = (v) => {
       if (Array.isArray(v)) return v.forEach(visit);
       if (!v || typeof v !== 'object') return;

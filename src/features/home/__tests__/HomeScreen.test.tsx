@@ -82,6 +82,7 @@ const park = (id: number, confidence: ParkingRecord['confidence'], parkedAt = id
   confidence,
   parkedAt,
   source: 'auto',
+  unlinked: false,
 });
 
 const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, source: 'auto' };
@@ -93,6 +94,7 @@ const base = (over: Partial<HomeData> = {}): HomeData => ({
   parking: null,
   recentParkings: [],
   trips: [],
+  carSuggestion: null,
   storeUnavailable: false,
   motionAsked: true,
   alwaysAsked: false,
@@ -206,6 +208,89 @@ describe('HomeScreen sections', () => {
       const current = park(3, 'low');
       expect(render(base({ parking: current, recentParkings: [current] })).section('Önceki parklar')).toBeUndefined();
     });
+  });
+});
+
+describe('"Bu senin araban mı?" card (DECISIONS "Araç Bluetooth\'u")', () => {
+  const CARD = 'Bu senin araban mı?';
+  const suggestion = { uid: 'uid-42', name: 'Adaptör X', trips: 3 };
+  const withAnswer = () => ({ ...makeActions(), onAnswerCar: jest.fn() });
+
+  it('shown with a suggestion and onAnswerCar: name and trip count, before the car section', () => {
+    const r = render(base({ carSuggestion: suggestion }), withAnswer());
+    expect(r.titles.indexOf(CARD)).toBeGreaterThanOrEqual(0);
+    expect(r.titles.indexOf(CARD)).toBeLessThan(r.titles.indexOf('Aracın'));
+    const text = String(r.texts(CARD)[0]);
+    expect(text).toContain('Adaptör X');
+    expect(text).toContain('3 yolculukta');
+    expect(r.buttons(CARD).map((b) => b.props.label)).toEqual(['Evet, aracım', 'Hayır']);
+  });
+
+  it('"Evet, aracım" → onAnswerCar(uid, true); "Hayır" → onAnswerCar(uid, false)', () => {
+    const actions = withAnswer();
+    const [yes, no] = render(base({ carSuggestion: suggestion }), actions).buttons(CARD);
+    (yes.props.onPress as () => void)();
+    expect(actions.onAnswerCar).toHaveBeenLastCalledWith('uid-42', true);
+    (no.props.onPress as () => void)();
+    expect(actions.onAnswerCar).toHaveBeenLastCalledWith('uid-42', false);
+    expect(actions.onAnswerCar).toHaveBeenCalledTimes(2);
+  });
+
+  it('hidden without a suggestion', () => {
+    expect(render(base({ carSuggestion: null }), withAnswer()).section(CARD)).toBeUndefined();
+  });
+
+  it('hidden without onAnswerCar (previews), even with a suggestion', () => {
+    expect(render(base({ carSuggestion: suggestion })).section(CARD)).toBeUndefined();
+  });
+});
+
+describe('unlinked park (DECISIONS "Bağlantısız park")', () => {
+  const unlinked = (id: number): ParkingRecord => ({ ...park(id, 'low'), unlinked: true });
+  const statusTitle = (r: ReturnType<typeof render>) =>
+    r.inside('Aracın').find((e) => nameOf(e) === 'StatusLabel')?.props.title;
+  const confidence = (r: ReturnType<typeof render>) =>
+    r.inside('Aracın').find((e) => nameOf(e) === 'InfoRow' && e.props.label === 'Güven')?.props.value;
+
+  it('current unlinked park: "Olası park", Güven "Araç bağlantısı yok", unlinked hint instead of the estimate hint', () => {
+    const current = unlinked(3);
+    const r = render(base({ parking: current, recentParkings: [current] }));
+    expect(statusTitle(r)).toBe('Olası park');
+    expect(confidence(r)).toBe('Araç bağlantısı yok');
+    const footer = r.section('Aracın')?.props.footer as string;
+    expect(footer).toContain('telefon araca bağlı değildi');
+    expect(footer).not.toContain('Konum tahmini');
+    expect(footer).toContain('Apple Haritalar');
+  });
+
+  it('current unlinked park: earlier parks stay listed as alternatives', () => {
+    const actions = makeActions();
+    const current = unlinked(3);
+    const older = park(2, 'high');
+    const r = render(base({ parking: current, recentParkings: [current, older] }), actions);
+    const buttons = r.buttons('Önceki parklar');
+    expect(buttons).toHaveLength(1);
+    (buttons[0].props.onPress as () => void)();
+    expect(actions.onDirections).toHaveBeenCalledWith(older);
+  });
+
+  it('alternatives: unlinked ones are labelled "Olası park", the others by confidence', () => {
+    const current = park(4, 'low');
+    const r = render(base({ parking: current, recentParkings: [current, unlinked(3), park(2, 'high'), park(1, 'low')] }));
+    const labels = r
+      .inside('Önceki parklar')
+      .filter((e) => nameOf(e) === 'TimeRow')
+      .map((e) => e.props.label);
+    expect(labels).toEqual(['Olası park', 'Yüksek güven', 'Düşük güven']);
+  });
+
+  it('normal parks keep their titles; a manual park still says "Elle düzeltildi"', () => {
+    const high = render(base({ parking: park(1, 'high') }));
+    expect(statusTitle(high)).toBe('Park yeri kayıtlı');
+    const low = render(base({ parking: park(1, 'low') }));
+    expect(statusTitle(low)).toBe('Park yeri (tahmini)');
+    const manual = render(base({ parking: { ...park(1, 'high'), source: 'manual' } }));
+    expect(confidence(manual)).toBe('Elle düzeltildi');
   });
 });
 

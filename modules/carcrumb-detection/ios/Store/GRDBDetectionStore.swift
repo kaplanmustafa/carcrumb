@@ -296,22 +296,33 @@ public final class GRDBDetectionStore: DetectionStore {
         point.confidence.rawValue, point.parkedAt, point.location.timestamp, source.rawValue,
       ])
     let newID = db.lastInsertedRowID
-    // Keep the last 3 by write order (same order as ParkingPolicy.isNewer).
-    try db.execute(
-      sql: "DELETE FROM parkings WHERE id NOT IN (SELECT id FROM parkings ORDER BY \(newestFirst) LIMIT ?)",
-      arguments: [ParkingPolicy.keepCount])
+    // Keep the last 3 by write order (same order as ParkingPolicy.isNewer), but never the
+    // newest linked park (rule 4, `ParkingPolicy.keptIDs`; decided in Swift, the table is tiny).
+    let all = try StoredParking.fetchAll(db, sql: "\(parkingSelect) ORDER BY \(newestFirstParking)")
+    let kept = Set(ParkingPolicy.keptIDs(newestFirst: all))
+    for park in all where !kept.contains(park.id) {
+      try db.execute(sql: "DELETE FROM parkings WHERE id = ?", arguments: [park.id])
+    }
     // The outcome must match the stored data (the engine moves the geofence only if written).
-    let kept = try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM parkings WHERE id = ?)", arguments: [newID]) ?? false
-    return kept ? outcome : .notKept
+    return kept.contains(newID) ? outcome : .notKept
   }
 
   /// SQL twin of `ParkingPolicy.isNewer`: write order, never the device clock.
   static let newestFirst = "id DESC"
+  /// Same order for `parkingSelect` (qualified: the query joins `trips`).
+  static let newestFirstParking = "p.id DESC"
+  /// Park rows with the derived `unlinked` flag (`StoredParking.unlinked`): 1 when the park's
+  /// trip is uncertain, 0 for another trip, NULL (= false) without trip.
+  static let parkingSelect = """
+    SELECT p.*, (t.status = 'uncertain') AS unlinked
+    FROM parkings p LEFT JOIN trips t ON t.id = p.tripId
+    """
 
   public func abandonOpenTrips(except tripID: Int64?) throws {
     try database().write { db in
-      // Detach parks first: an uncertain trip has no park (rule 1; the trigger only checks
-      // inserts / tripId updates, not a status change of the trip).
+      // Detach parks first: the park was not written as an unlinked one (an uncertain trip
+      // only takes a low automatic park, rule 1; the trigger only checks park inserts /
+      // updates, not a status change of the trip). Detached, it stays a normal park.
       try db.execute(
         sql: """
           UPDATE parkings SET tripId = NULL
@@ -427,17 +438,19 @@ public final class GRDBDetectionStore: DetectionStore {
   // MARK: DetectionStore (reads)
 
   public func lastParking() throws -> StoredParking? {
-    try database().read { db in
-      try StoredParking.fetchOne(db, sql: "SELECT * FROM parkings ORDER BY \(Self.newestFirst) LIMIT 1")
-    }
+    try database().read { db in try Self.currentParking(db) }
   }
 
   public func recentParkings() throws -> [StoredParking] {
     try database().read { db in
       try StoredParking.fetchAll(
-        db, sql: "SELECT * FROM parkings ORDER BY \(Self.newestFirst) LIMIT ?",
+        db, sql: "\(Self.parkingSelect) ORDER BY \(Self.newestFirstParking) LIMIT ?",
         arguments: [ParkingPolicy.keepCount])
     }
+  }
+
+  public func geofenceParking() throws -> StoredParking? {
+    try database().read { db in try Self.geofenceParking(db) }
   }
 
   public func trips(limit: Int) throws -> [StoredTrip] {
@@ -467,7 +480,17 @@ public final class GRDBDetectionStore: DetectionStore {
   }
 
   private static func currentParking(_ db: Database) throws -> StoredParking? {
-    try StoredParking.fetchOne(db, sql: "SELECT * FROM parkings ORDER BY \(newestFirst) LIMIT 1")
+    try StoredParking.fetchOne(db, sql: "\(parkingSelect) ORDER BY \(newestFirstParking) LIMIT 1")
+  }
+
+  /// SQL twin of `ParkingPolicy.geofenceParking`: newest park whose trip is not uncertain.
+  private static func geofenceParking(_ db: Database) throws -> StoredParking? {
+    try StoredParking.fetchOne(
+      db, sql: "\(parkingSelect) WHERE t.status IS NULL OR t.status != 'uncertain' ORDER BY \(newestFirstParking) LIMIT 1")
+  }
+
+  private static func parks(_ db: Database) throws -> ManualEditResult.Parks {
+    ManualEditResult.Parks(current: try currentParking(db), geofence: try geofenceParking(db))
   }
 
   private static func closedTrip(_ id: Int64, _ db: Database) throws -> StoredTrip {
@@ -487,19 +510,23 @@ public final class GRDBDetectionStore: DetectionStore {
     try manualEdit { db in
       let trip = try Self.closedTrip(tripID, db)
       if !confirmed && trip.source == .manual { throw ManualEditError.manualTrip }
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
       if confirmed {
-        // No retroactive park: an uncertain trip never had one (rule 1).
+        // No retroactive park; an unlinked park of the trip becomes a normal one (the flag is
+        // derived from the status), so the geofence may move to it (`parks` after).
         if trip.status == .uncertain {
           try db.execute(sql: "UPDATE trips SET status = 'confirmed' WHERE id = ?", arguments: [tripID])
         }
-      } else if trip.status != .uncertain {
-        // Park first: an uncertain trip has no park (the trigger only guards inserts and
-        // tripId updates, not a status change of the trip).
+      } else {
+        // "Araç değildim": the trip's park goes, also the unlinked park of an already
+        // uncertain trip. Park first (the trigger only guards park inserts / updates, not a
+        // status change of the trip; a high park must never sit on an uncertain trip).
         try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])
-        try db.execute(sql: "UPDATE trips SET status = 'uncertain' WHERE id = ?", arguments: [tripID])
+        if trip.status != .uncertain {
+          try db.execute(sql: "UPDATE trips SET status = 'uncertain' WHERE id = ?", arguments: [tripID])
+        }
       }
-      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+      return .make(tripID: tripID, before: before, after: try Self.parks(db))
     }
   }
 
@@ -515,10 +542,10 @@ public final class GRDBDetectionStore: DetectionStore {
       } else {
         tripID = try ManualEdits.manualParkingTrip(newest: newest, now: now).get()
       }
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
       let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
       _ = try Self.saveParking(point, tripID: tripID, source: .manual, db) // high + manual: always written
-      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+      return .make(tripID: tripID, before: before, after: try Self.parks(db))
     }
   }
 
@@ -538,7 +565,7 @@ public final class GRDBDetectionStore: DetectionStore {
       guard !candidates.contains(where: { ManualEdits.overlaps(start: startedAt, end: endedAt, with: $0, now: now) }) else {
         throw ManualEditError.tripOverlap
       }
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
 
       let previous = try Row.fetchOne(
         db,
@@ -566,7 +593,7 @@ public final class GRDBDetectionStore: DetectionStore {
           VALUES (?, ?, ?, 'confirmed', ?, ?, 'manual')
           """,
         arguments: [startedAt, startedAt, endedAt, distanceMeters, key])
-      return .make(tripID: db.lastInsertedRowID, before: before, after: try Self.currentParking(db))
+      return .make(tripID: db.lastInsertedRowID, before: before, after: try Self.parks(db))
     }
   }
 
@@ -574,12 +601,13 @@ public final class GRDBDetectionStore: DetectionStore {
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     try manualEdit { db in
       _ = try Self.closedTrip(tripID, db)
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
       // Explicit (not relying on CASCADE / SET NULL): the park must go, not be detached.
       try db.execute(sql: "DELETE FROM trip_points WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])
+      try db.execute(sql: "DELETE FROM trip_bt_ports WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [tripID])
-      return .make(tripID: tripID, before: before, after: try Self.currentParking(db))
+      return .make(tripID: tripID, before: before, after: try Self.parks(db))
     }
   }
 
@@ -594,7 +622,7 @@ public final class GRDBDetectionStore: DetectionStore {
       let route = try rows.map { try RoutePoint(row: $0) }
       let plan = try ManualEdits.splitPlan(trip: trip, route: route, index: pointIndex)
       let splitSeq: Int64 = rows[plan.index]["seq"]
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
 
       let key = try Self.listKey(tripID, db)
       let next = try Double.fetchOne(
@@ -621,9 +649,9 @@ public final class GRDBDetectionStore: DetectionStore {
         sql: "INSERT INTO trip_points (tripId, seq, timestamp, latitude, longitude, accuracy) VALUES (?, ?, ?, ?, ?, ?)",
         arguments: [newID, splitSeq, p.timestamp, p.latitude, p.longitude, p.accuracy])
       // The park belongs to the end of the trip, i.e. the second part (same status, so the
-      // uncertain-trip trigger cannot fire: an uncertain trip has no park to move).
+      // uncertain-trip trigger cannot fire: an uncertain trip only has a low automatic park).
       try db.execute(sql: "UPDATE parkings SET tripId = ? WHERE tripId = ?", arguments: [newID, tripID])
-      return .make(tripID: newID, before: before, after: try Self.currentParking(db))
+      return .make(tripID: newID, before: before, after: try Self.parks(db))
     }
   }
 
@@ -646,7 +674,7 @@ public final class GRDBDetectionStore: DetectionStore {
           """,
         arguments: [earlierKey, earlierKey, earlier.id])
       guard following == later.id else { throw ManualEditError.tripsNotAdjacent }
-      let before = try Self.currentParking(db)
+      let before = try Self.parks(db)
 
       let endpoint = "SELECT id, seq, latitude, longitude, accuracy, timestamp FROM trip_points WHERE tripId = ? ORDER BY seq"
       let earlierLast = try Row.fetchOne(db, sql: endpoint + " DESC LIMIT 1", arguments: [earlier.id])
@@ -658,7 +686,8 @@ public final class GRDBDetectionStore: DetectionStore {
         first: earlier.distanceMeters, second: later.distanceMeters,
         firstLast: earlierLastPoint, secondFirst: laterFirstPoint)
 
-      // Parks: the stop in between is gone; an uncertain result has no park at all.
+      // Parks: the stop in between is gone; an uncertain result has no park at all (also no
+      // unlinked one: docs/DECISIONS.md "Birleştirme", sonuç belirsizse park da silinir).
       try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [earlier.id])
       if status == .uncertain {
         try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [later.id])
@@ -676,11 +705,16 @@ public final class GRDBDetectionStore: DetectionStore {
         try db.execute(sql: "DELETE FROM trip_points WHERE id = ?", arguments: [laterFirst["id"] as Int64])
       }
       try db.execute(sql: "UPDATE trip_points SET tripId = ? WHERE tripId = ?", arguments: [later.id, earlier.id])
+      // Bluetooth sightings: the merged trip had every device of both (its own name wins).
+      try db.execute(
+        sql: "INSERT OR IGNORE INTO trip_bt_ports (tripId, uid, name) SELECT ?, uid, name FROM trip_bt_ports WHERE tripId = ?",
+        arguments: [later.id, earlier.id])
+      try db.execute(sql: "DELETE FROM trip_bt_ports WHERE tripId = ?", arguments: [earlier.id])
       try db.execute(
         sql: "UPDATE trips SET startedAt = ?, detectedAt = ?, status = ?, distanceMeters = ? WHERE id = ?",
         arguments: [earlier.startedAt, earlier.detectedAt, status.rawValue, distance, later.id])
       try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [earlier.id])
-      return .make(tripID: later.id, before: before, after: try Self.currentParking(db))
+      return .make(tripID: later.id, before: before, after: try Self.parks(db))
     }
   }
 
@@ -699,11 +733,90 @@ public final class GRDBDetectionStore: DetectionStore {
       // the step does not depend on the foreign-key setting of the connection.
       try db.execute(sql: "DELETE FROM trip_points")
       try db.execute(sql: "DELETE FROM parkings")
+      try db.execute(sql: "DELETE FROM trip_bt_ports")
       try db.execute(sql: "DELETE FROM trips")
+      // car_devices is kept: the user's answers are settings, not trip history.
     }
     try queue.writeWithoutTransaction { db in
       try db.execute(sql: "VACUUM")
       _ = try db.checkpoint(.truncate)
+    }
+  }
+
+  // MARK: Car devices (CarDevices.swift; same rules as the in-memory store)
+  //
+  // Not buffered (`database()` throws `.unavailable` before the first unlock). Ids and names
+  // are personal identifiers: no logging here at all.
+
+  public func recordTripBluetoothDevices(_ devices: [BluetoothAudioDevice], tripID: Int64) throws {
+    let recordable = CarDevices.recordable(devices)
+    guard !recordable.isEmpty else { return }
+    try database().write { db in
+      guard try Bool.fetchOne(db, sql: "SELECT EXISTS (SELECT 1 FROM trips WHERE id = ?)", arguments: [tripID]) == true else {
+        return // deleted / unknown trip
+      }
+      for device in recordable {
+        try db.execute(
+          sql: "INSERT OR IGNORE INTO trip_bt_ports (tripId, uid, name) VALUES (?, ?, ?)",
+          arguments: [tripID, device.uid, device.name])
+      }
+    }
+  }
+
+  public func tripBluetoothDevices(tripID: Int64) throws -> [BluetoothAudioDevice] {
+    try database().read { db in
+      try Row.fetchAll(db, sql: "SELECT uid, name FROM trip_bt_ports WHERE tripId = ? ORDER BY uid", arguments: [tripID])
+        .map { BluetoothAudioDevice(uid: $0["uid"], name: $0["name"]) }
+    }
+  }
+
+  public func carDeviceSuggestion() throws -> CarDeviceSuggestion? {
+    try database().read { db in
+      let sightings = try Row.fetchAll(
+        db,
+        sql: """
+          SELECT p.tripId, p.uid, p.name FROM trip_bt_ports p JOIN trips t ON t.id = p.tripId
+          WHERE t.status IS NOT NULL
+          """
+      ).map { TripDeviceSighting(tripID: $0["tripId"], uid: $0["uid"], name: $0["name"]) }
+      let decided = Set(try String.fetchAll(db, sql: "SELECT uid FROM car_devices"))
+      return CarDevices.suggestion(sightings: sightings, decided: decided)
+    }
+  }
+
+  @discardableResult
+  public func answerCarDevice(uid: String, isCar: Bool, fallbackName: String?, now: Date) throws -> CarDevice {
+    guard CarDevices.isValidUID(uid) else { throw CarDeviceError.invalidDevice }
+    return try database().write { db in
+      let lastTripName = try String.fetchOne(
+        db, sql: "SELECT name FROM trip_bt_ports WHERE uid = ? ORDER BY tripId DESC LIMIT 1", arguments: [uid])
+      let name = try CarDevices.answerName(lastTripName: lastTripName, fallbackName: fallbackName)
+      let device = CarDevice(uid: uid, name: name, state: isCar ? .accepted : .rejected, decidedAt: now)
+      try db.execute(
+        sql: """
+          INSERT INTO car_devices (uid, name, state, decidedAt) VALUES (?, ?, ?, ?)
+          ON CONFLICT(uid) DO UPDATE SET name = excluded.name, state = excluded.state, decidedAt = excluded.decidedAt
+          """,
+        arguments: [uid, name, device.state.rawValue, now])
+      return device
+    }
+  }
+
+  public func carDevices(state: CarDeviceState) throws -> [CarDevice] {
+    try database().read { db in
+      try Row.fetchAll(
+        db, sql: "SELECT uid, name, state, decidedAt FROM car_devices WHERE state = ? ORDER BY decidedAt DESC, uid",
+        arguments: [state.rawValue]
+      ).compactMap { row in
+        guard let state = CarDeviceState(rawValue: row["state"]) else { return nil }
+        return CarDevice(uid: row["uid"], name: row["name"], state: state, decidedAt: row["decidedAt"])
+      }
+    }
+  }
+
+  public func removeCarDevice(uid: String) throws {
+    try database().write { db in
+      try db.execute(sql: "DELETE FROM car_devices WHERE uid = ?", arguments: [uid])
     }
   }
 

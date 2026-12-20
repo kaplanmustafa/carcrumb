@@ -2,6 +2,8 @@ import { NativeModule, requireNativeModule } from 'expo';
 
 import type {
   CarCrumbDetectionModuleEvents,
+  CarDeviceRecord,
+  CarDeviceSuggestion,
   DetectionStateName,
   Diagnostics,
   LocationAuthorization,
@@ -27,7 +29,9 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   getDiagnostics(): Promise<Diagnostics>;
   /**
    * Current park ("Arabam nerede") or null. Newest park wins, even a low-confidence one
-   * (a newer trip proves the car moved); show `confidence` and offer listRecentParkings().
+   * (a newer trip suggests the car moved); show `confidence` and offer listRecentParkings().
+   * `unlinked` = park of an uncertain trip ("Olası park (araç bağlantısı yok)"): the previous
+   * park stays in listRecentParkings() as an alternative.
    * Contains coordinates: never log the result.
    */
   getLastParking(): Promise<ParkingRecord | null>;
@@ -59,8 +63,10 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   // trips can be edited. Rejections: `ManualEditErrorCode` (nothing changed).
   /**
    * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
-   * written retroactively). false: "Araç değildim" (→ uncertain; the trip's park is deleted).
-   * Same status again: resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
+   * written retroactively; its unlinked park becomes a normal park and, if it is the newest,
+   * the park geofence moves to it). false: "Araç değildim" (→ uncertain; the trip's park is
+   * deleted, also the unlinked park of an already uncertain trip). true on a confirmed trip:
+   * resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
    */
   setTripConfirmed(tripId: number, confirmed: boolean): Promise<ManualEditResult>;
   /**
@@ -113,6 +119,29 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * resolves anyway; the deletion then runs at the next engine start.
    */
   setRouteRetention(value: RouteRetention): Promise<void>;
+  // Car devices (docs/DECISIONS.md "Araç Bluetooth'u"). uid / name are personal identifiers:
+  // display only, never log them. After answerCarDevice / removeCarDevice resolve, an
+  // onStateChange event (same state) is emitted so screens can refresh.
+  /**
+   * "Bu senin araban mı? (<name>)" candidate: a Bluetooth audio device connected during at
+   * least 2 different trips and not answered yet (most trips first; ties: most recent trip).
+   * null when there is none. Ask once; any answer removes it from the suggestion.
+   */
+  getCarDeviceSuggestion(): Promise<CarDeviceSuggestion | null>;
+  /**
+   * isCar true ("Evet"): the device counts as a car link like CarPlay from now on, also for a
+   * trip in progress if it is connected right now. false ("Hayır"): never suggested again.
+   * Rejects with `CarDeviceErrorCode`.
+   */
+  answerCarDevice(uid: string, isCar: boolean): Promise<void>;
+  /** Accepted car devices (Ayarlar), most recently accepted first. */
+  listCarDevices(): Promise<CarDeviceRecord[]>;
+  /**
+   * Forgets the answer: the device no longer counts as a car link and is neither accepted nor
+   * rejected (it may be suggested again after more trips). Unknown uid: resolves.
+   * Rejects with `CarDeviceErrorCode`.
+   */
+  removeCarDevice(uid: string): Promise<void>;
   /** Debug builds: trace file names, newest first. Release: always []. */
   listTraces(): string[];
   /** Debug builds: absolute path of a trace from listTraces(). Release: always null. */

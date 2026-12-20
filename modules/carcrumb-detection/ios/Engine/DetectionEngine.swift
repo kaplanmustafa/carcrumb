@@ -60,6 +60,15 @@ public final class DetectionEngine: @unchecked Sendable {
   private var lastPersistAt: Date?
   private var tickTimer: DispatchSourceTimer?
   private var observers: [UUID: @Sendable (String) -> Void] = [:]
+  /// Accepted car devices were read from the store and handed to `carLink` (retried at
+  /// restore / wake / tick while the database is unavailable, e.g. before the first unlock;
+  /// until then only `.carAudio` counts as car link).
+  private var carDevicesLoaded = false
+  /// Bluetooth audio devices seen in the route since the current GPS session began
+  /// (MAYBE_DRIVING → … → trip end), id → name. Written to the trip (`trip_bt_ports`) as soon
+  /// as the trip row exists, and once more at `endTrip` (insert or ignore). Cleared whenever
+  /// the state leaves the GPS states. Device ids / names: never logged.
+  private var sessionDevices: [String: String] = [:]
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -125,6 +134,10 @@ public final class DetectionEngine: @unchecked Sendable {
     motion.startIfAuthorized()
 
     carLink.onEvent = { [weak self] event in self?.send(event) }
+    carLink.onRouteChange = { [weak self] snapshot in
+      guard let self else { return }
+      self.queue.async { self.routeChanged(snapshot, now: Date()) }
+    }
     carLink.start()
 
     log.info("engine started")
@@ -155,7 +168,11 @@ public final class DetectionEngine: @unchecked Sendable {
     // A walking report may confirm a park right away (late report, Karar C needs the level),
     // so it is synced before reducing as well.
     switch event {
-    case .wake, .tick, .motion(.walking, _), .motion(.running, _):
+    case .wake, .tick:
+      // Accepted car devices may not be loaded yet (database locked at launch).
+      loadCarDevicesIfNeeded()
+      syncCarLinkLevel(now: now)
+    case .motion(.walking, _), .motion(.running, _):
       syncCarLinkLevel(now: now)
     default:
       break
@@ -163,9 +180,10 @@ public final class DetectionEngine: @unchecked Sendable {
     let effects = reduceAndApply(event, now: now)
     if case .tick = event { purgeExpiredRoutes(now: now, force: false) }
     // After reducing: only a GPS start (IDLE/PARKED → MAYBE_DRIVING creates the state with
-    // carLink=false, so the level is unknown until it exists).
+    // carLink=false, so the level is unknown until it exists). The route read here is also
+    // written to the debug trace (`route`, reason gpsStart).
     if effects.contains(.startGPS) {
-      syncCarLinkLevel(now: now)
+      syncCarLinkLevel(now: now, traceReason: .gpsStart)
     }
   }
 
@@ -176,6 +194,8 @@ public final class DetectionEngine: @unchecked Sendable {
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
     apply(effects, now: now)
+    // The GPS session is over (trip ended or never confirmed): its devices are written.
+    if !state.isGPSState { sessionDevices.removeAll() }
     recordRoute(event, now: now)
     didUpdateState(from: old, cause: event.typeName, now: now)
     return effects
@@ -242,12 +262,110 @@ public final class DetectionEngine: @unchecked Sendable {
   /// recorded `.carLink` event when it differs from what the state believes. Nothing is
   /// reduced or recorded when the level is unchanged, or in IDLE / PARKED (route changes there
   /// still arrive through the sensor's own change events).
-  private func syncCarLinkLevel(now: Date) {
+  /// The level is `CarLinkRule.isConnected`: `.carAudio` or an accepted car device.
+  /// `traceReason`: also write the route to the debug trace (GPS start).
+  private func syncCarLinkLevel(now: Date, traceReason: AudioRouteTrace.Reason? = nil) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let known = state.knownCarLinkLevel else { return }
-    let level = carLink.refresh()
+    let snapshot = carLink.refresh()
+    if let traceReason { recorder.recordRoute(snapshot.trace(traceReason), at: now) }
+    noteDevices(snapshot)
+    let level = snapshot.connected
     guard level != known else { return }
     reduceAndApply(.carLink(connected: level), now: now)
+  }
+
+  /// Every route-change notification (the level itself arrives separately as a `.carLink`
+  /// event from the sensor). Debug trace + the trip's Bluetooth devices.
+  private func routeChanged(_ snapshot: AudioRouteSnapshot, now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    recorder.recordRoute(snapshot.trace(.change), at: now) // DEBUG only
+    noteDevices(snapshot)
+  }
+
+  // MARK: Car devices (docs/DECISIONS.md "Araç Bluetooth'u")
+
+  /// Remembers the Bluetooth audio devices of the route while a GPS session runs, and writes
+  /// new ones to the open trip right away (so they survive a process death mid-trip).
+  private func noteDevices(_ snapshot: AudioRouteSnapshot) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard state.isGPSState else { return }
+    var added: [BluetoothAudioDevice] = []
+    for device in snapshot.bluetoothDevices where sessionDevices[device.uid] == nil {
+      sessionDevices[device.uid] = device.name
+      added.append(device)
+    }
+    if !added.isEmpty, state.hasOpenTrip, let tripID { writeTripDevices(added, tripID: tripID) }
+  }
+
+  private func writeTripDevices(_ devices: [BluetoothAudioDevice], tripID: Int64) {
+    // Provisional (negative) ids belong to a buffered trip: the database is locked anyway.
+    guard !devices.isEmpty, tripID > 0 else { return }
+    do { try store.recordTripBluetoothDevices(devices, tripID: tripID) } catch {
+      log.error("store.recordTripBluetoothDevices failed (\(Self.storeErrorName(error), privacy: .public))")
+    }
+  }
+
+  private var sessionDeviceList: [BluetoothAudioDevice] {
+    sessionDevices.map { BluetoothAudioDevice(uid: $0.key, name: $0.value) }
+  }
+
+  /// Reads the accepted devices and hands them to the sensor (which re-evaluates the route
+  /// and emits `.carLink` if the level changed). Count only in the log.
+  private func loadCarDevicesIfNeeded() {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard !carDevicesLoaded else { return }
+    reloadCarDevices()
+  }
+
+  private func reloadCarDevices() {
+    do {
+      let ids = Set(try store.carDevices(state: .accepted).map(\.uid))
+      carDevicesLoaded = true
+      carLink.setAcceptedDevices(ids)
+      log.info("accepted car devices: \(ids.count, privacy: .public)")
+    } catch {
+      log.debug("car devices not loaded (\(Self.storeErrorName(error), privacy: .public))")
+    }
+  }
+
+  /// "Bu senin araban mı?" answer. `true`: the device counts as a car link from now on,
+  /// also for the running trip if it is connected right now (the sensor emits `.carLink`).
+  /// `false`: never suggested again. Observers get the current state name afterwards, so the
+  /// UI refreshes. `completion` runs on the engine queue. Never logs the id or the name.
+  public func answerCarDevice(uid: String, isCar: Bool, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+    queue.async {
+      let fallbackName = self.carLink.snapshot?.bluetoothDevices.first(where: { $0.uid == uid })?.name
+      let result = Result<Void, Error> {
+        _ = try self.store.answerCarDevice(uid: uid, isCar: isCar, fallbackName: fallbackName, now: Date())
+      }
+      if case .success = result {
+        self.log.info("car device answered (\(isCar ? "accepted" : "rejected", privacy: .public))")
+        self.reloadCarDevices()
+        self.notifyObservers()
+      }
+      completion(result)
+    }
+  }
+
+  /// Forgets the answer (Ayarlar → kaldır). A removed accepted device stops counting as car
+  /// link (the sensor emits `.carLink(false)` if it was the only link).
+  public func removeCarDevice(uid: String, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+    queue.async {
+      let result = Result<Void, Error> { try self.store.removeCarDevice(uid: uid) }
+      if case .success = result {
+        self.log.info("car device removed")
+        self.reloadCarDevices()
+        self.notifyObservers()
+      }
+      completion(result)
+    }
+  }
+
+  private func notifyObservers() {
+    dispatchPrecondition(condition: .onQueue(queue))
+    let name = state.name
+    observers.values.forEach { $0(name) }
   }
 
   private func restore() {
@@ -280,7 +398,11 @@ public final class DetectionEngine: @unchecked Sendable {
     log.info("restored state \(restored.name, privacy: .public) (persisted: \(persisted?.state.name ?? "none", privacy: .public))")
     apply(effects, now: now)
     didUpdateState(from: .idle, cause: "restore", now: now, forceNotify: true)
-    if effects.contains(.startGPS) { syncCarLinkLevel(now: now) }
+    // Accepted car devices before the first level sync, so a resumed trip sees a connected
+    // car Bluetooth device right away (fails harmlessly while the database is locked;
+    // retried at wake / tick).
+    loadCarDevicesIfNeeded()
+    if effects.contains(.startGPS) { syncCarLinkLevel(now: now, traceReason: .gpsStart) }
   }
 
   // MARK: Effects
@@ -290,9 +412,12 @@ public final class DetectionEngine: @unchecked Sendable {
     // endTrip and saveParking come together (reducer: stopGPS, endTrip, saveParking,
     // setGeofence); saveParking must still see the trip that endTrip just closed.
     var closedTripID: Int64?
+    var closedTripStatus: TripStatus?
     // Karar D: the park geofence moves only when a new park is written. When the store keeps
     // a higher-confidence park instead (ParkingPolicy), the geofence stays where it is. A
     // deferred write (database unavailable) still moves it: the park was detected.
+    // An unlinked park (uncertain trip, "Bağlantısız park") comes without setGeofence from
+    // the reducer, so it never moves the geofence.
     var parkingRejected = false
     for effect in effects {
       log.debug("effect \(effect.logName, privacy: .public)")
@@ -307,6 +432,7 @@ public final class DetectionEngine: @unchecked Sendable {
           let id = try store.beginTrip(startedAt: startedAt)
           tripID = id
           route.begin(tripID: id)
+          writeTripDevices(sessionDeviceList, tripID: id) // seen since MAYBE_DRIVING
           refineTripStart(tripID: id, reducerStart: startedAt, confirmedAt: now)
         } catch {
           tripID = nil
@@ -333,11 +459,22 @@ public final class DetectionEngine: @unchecked Sendable {
           }
           closedTripID = tripID
         }
+        closedTripStatus = status
+        // Devices of the whole GPS session (insert or ignore: the ones already written while
+        // driving are skipped). Not for a provisional id (database locked).
+        if let closedTripID { writeTripDevices(sessionDeviceList, tripID: closedTripID) }
         pendingTripStart = nil
         tripID = nil
         route.reset()
         lastTripEndedAt = endedAt
       case let .saveParking(point):
+        if closedTripStatus == .uncertain, (closedTripID ?? tripID) == nil {
+          // An unlinked park is only meaningful with its trip (the uncertain status marks it
+          // "Olası park"); without a trip row it would look like a normal park. Dropped.
+          parkingRejected = true
+          log.info("unlinked parking dropped (no trip row)")
+          continue
+        }
         do {
           let outcome = try store.saveParking(point, tripID: closedTripID ?? tripID)
           parkingRejected = !outcome.wasWritten
@@ -494,6 +631,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.pendingTripStart = nil
       self.lastTripEndedAt = nil
       self.lastPersistAt = nil
+      self.sessionDevices.removeAll()
       if old.isGPSState { self.onMain { $0.stopGPS() } }
 
       // 2. Database.
@@ -569,8 +707,11 @@ public final class DetectionEngine: @unchecked Sendable {
 
   /// Applies a manual edit on the engine queue, i.e. ordered with sensor events and store
   /// writes (one transaction in the store, see `DetectionStore`). Then:
-  /// - if the current park changed, the park geofence moves to the new current park, or is
-  ///   removed when no park is left (DECISIONS: "geofence ona taşınır ya da kalkar");
+  /// - if the geofence park changed (`ManualEditResult.geofenceParking`: the newest park that
+  ///   is not unlinked), the park geofence moves to it, or is removed when there is none
+  ///   (DECISIONS: "geofence ona taşınır ya da kalkar"). An unlinked current park never takes
+  ///   the geofence; "Bu benim aracımdı" on its trip makes it linked, so the geofence moves to
+  ///   it when it is the newest park ("Bağlantısız park", 20 Dec 2026);
   /// - a resting state follows the store: PARKED takes the new current park (or becomes IDLE
   ///   when none is left), so `state.json` never keeps a deleted / corrected point; IDLE
   ///   becomes PARKED after a manual park. The reducer does not read the PARKED point (IDLE
@@ -609,7 +750,7 @@ public final class DetectionEngine: @unchecked Sendable {
       switch result {
       case let .success(value):
         self.afterManualEdit(value, edit: edit, now: now)
-        self.log.info("manual edit \(edit.logName, privacy: .public): ok (current park changed: \(value.currentParkingChanged, privacy: .public))")
+        self.log.info("manual edit \(edit.logName, privacy: .public): ok (current park changed: \(value.currentParkingChanged, privacy: .public), geofence park changed: \(value.geofenceParkingChanged, privacy: .public))")
       case let .failure(error):
         let reason = (error as? ManualEditError)?.rawValue ?? Self.storeErrorName(error)
         self.log.info("manual edit \(edit.logName, privacy: .public) refused (\(reason, privacy: .public))")
@@ -620,8 +761,8 @@ public final class DetectionEngine: @unchecked Sendable {
 
   private func afterManualEdit(_ result: ManualEditResult, edit: ManualEdit, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
-    if result.currentParkingChanged {
-      if let park = result.currentParking {
+    if result.geofenceParkingChanged {
+      if let park = result.geofenceParking {
         let center = park.parkPoint.location
         let radius = reducer.config.geofenceRadius
         onMain { $0.setGeofence(center: center, radius: radius) }
@@ -711,6 +852,8 @@ public final class DetectionEngine: @unchecked Sendable {
       queue.async { cont.resume(returning: CLLocationManager.locationServicesEnabled()) }
     }
     locationInfo["servicesEnabled"] = servicesEnabled
+    // Route kind and flag only, never device names / ids.
+    let audioRoute = carLink.snapshot
 
     return [
       "engine": [
@@ -721,6 +864,10 @@ public final class DetectionEngine: @unchecked Sendable {
         "geofenceActive": geofenceActive,
         "carLinkConnected": carLink.isConnected,
         "traceRecording": TraceRecorder.isEnabled,
+      ] as [String: Any],
+      "carLink": [
+        "route": (audioRoute?.routeKind ?? .other).rawValue,
+        "knownCarConnected": audioRoute?.knownCarConnected ?? false,
       ] as [String: Any],
       "location": locationInfo,
       "serviceSession": serviceSession,

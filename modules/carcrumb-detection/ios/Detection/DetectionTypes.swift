@@ -48,7 +48,9 @@ public enum Confidence: String, Codable, Sendable {
 public enum TripStatus: String, Codable, Sendable {
   /// Confirmed with a car signal (CarPlay / `.carAudio` / known car Bluetooth port).
   case confirmed
-  /// No car link during the trip (bus, taxi, someone else's car). Writes no parking.
+  /// No car link during the trip (bus, taxi, someone else's car). Out of statistics until the
+  /// user confirms it. Writes a park only on a park confirmation (walking + distance), and
+  /// then only a LOW one that does not move the geofence ("Bağlantısız park", 20 Dec 2026).
   case uncertain
 }
 
@@ -242,6 +244,8 @@ public enum Effect: Equatable, Codable, Sendable {
   case beginTrip(startedAt: Date)
   case endTrip(status: TripStatus, endedAt: Date)
   /// Storage must not overwrite a high-confidence park with a low one and keeps the last 3.
+  /// Follows the trip's `endTrip`; for an `uncertain` trip it is always low and comes without
+  /// `setGeofence`.
   case saveParking(ParkPoint)
   case setGeofence(center: LocationSample, radius: Double)
   /// Never emitted by the reducer (Karar D: the park geofence changes only with a new park).

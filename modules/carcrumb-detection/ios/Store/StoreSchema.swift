@@ -103,6 +103,51 @@ enum StoreSchema {
         """)
     }
 
+    migrator.registerMigration("v5_car_devices") { db in
+      // docs/DECISIONS.md "Araç Bluetooth'u" and "Bağlantısız park" (20 Dec 2026).
+      //
+      // 1. An uncertain trip may now hold ONE park, but only a low-confidence, automatic one
+      //    ("Olası park (araç bağlantısı yok)"). The v1 triggers rejected any park of an
+      //    uncertain trip; they are replaced by triggers that keep the rest of that guard
+      //    (no high / manual park on an uncertain trip). Same rule as ParkingPolicy rule 1.
+      // 2. trip_bt_ports: Bluetooth audio devices (normalized id `uid`, name) connected at any
+      //    time during a trip; deleted with the trip (CASCADE + explicit deletes). Feeds the
+      //    "Bu senin araban mı?" suggestion (CarDevices.suggestion).
+      // 3. car_devices: the user's answer per device id ('accepted' = counts as car link like
+      //    CarPlay, 'rejected' = never asked again). Settings, not trip history: kept by
+      //    "Geçmişi sil"; removed one by one with removeCarDevice.
+      // Device names / ids are personal identifiers: only in this file, never logged.
+      try db.execute(sql: """
+        DROP TRIGGER parkings_reject_uncertain_insert;
+        DROP TRIGGER parkings_reject_uncertain_update;
+
+        CREATE TRIGGER parkings_uncertain_low_auto_insert BEFORE INSERT ON parkings
+        WHEN NEW.tripId IS NOT NULL AND (SELECT status FROM trips WHERE id = NEW.tripId) = 'uncertain'
+          AND (NEW.confidence != 'low' OR NEW.source != 'auto')
+        BEGIN SELECT RAISE(ABORT, 'only a low automatic park for an uncertain trip'); END;
+
+        CREATE TRIGGER parkings_uncertain_low_auto_update BEFORE UPDATE OF tripId, confidence, source ON parkings
+        WHEN NEW.tripId IS NOT NULL AND (SELECT status FROM trips WHERE id = NEW.tripId) = 'uncertain'
+          AND (NEW.confidence != 'low' OR NEW.source != 'auto')
+        BEGIN SELECT RAISE(ABORT, 'only a low automatic park for an uncertain trip'); END;
+
+        CREATE TABLE trip_bt_ports (
+          tripId INTEGER NOT NULL REFERENCES trips(id) ON DELETE CASCADE,
+          uid TEXT NOT NULL CHECK (length(uid) BETWEEN 1 AND 256),
+          name TEXT NOT NULL CHECK (length(name) <= 256),
+          PRIMARY KEY (tripId, uid)
+        ) WITHOUT ROWID;
+        CREATE INDEX trip_bt_ports_on_uid ON trip_bt_ports(uid);
+
+        CREATE TABLE car_devices (
+          uid TEXT PRIMARY KEY NOT NULL CHECK (length(uid) BETWEEN 1 AND 256),
+          name TEXT NOT NULL CHECK (length(name) <= 256),
+          state TEXT NOT NULL CHECK (state IN ('accepted', 'rejected')),
+          decidedAt DATETIME NOT NULL
+        );
+        """)
+    }
+
     return migrator
   }
 }
