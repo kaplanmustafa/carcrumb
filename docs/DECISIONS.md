@@ -37,11 +37,13 @@ v1, park özelliğinin asıl değerini taşıyan en dar set. Konum izni verilmes
 
 | Sürüm | Özellikler |
 | --- | --- |
-| **v1** | Otomatik yolculuk algılama · otomatik park kaydı · "Arabam nerede" ekranı + Apple Haritalar'da yürüyüş rotası · yolculuk geçmişi (rota, süre, mesafe) · manuel düzeltme, yolculuk bölme ve birleştirme · ayarlanabilir durma eşiği · ana ekran widget'ı · teşhis ekranı · konumsuz mod (manuel park pini, manuel yolculuk, geçmişi görüntüleme) · geçmişi silme |
+| **v1** | Otomatik yolculuk algılama · otomatik park kaydı · "Arabam nerede" ekranı + Apple Haritalar'da yürüyüş rotası · yolculuk geçmişi (rota, süre, mesafe) · manuel düzeltme, yolculuk bölme ve birleştirme · ayarlanabilir durma eşiği · ana ekran widget'ı (iOS 26'da CarPlay ekranında da görünür) · teşhis ekranı · konumsuz mod (manuel park pini, manuel yolculuk, geçmişi görüntüleme) · geçmişi silme |
 | **v1.1** | Park fotoğrafı ve notu · CMAltimeter ile kat tahmini · park süresi sayacı · Ev/İş yerlerini öğrenme · Live Activity · Siri/App Intents ("Arabam nerede?", "Park ettiğimde" tetikleyicisi) |
-| **v2** | Çoklu araç · iş/kişisel etiketleme ve km raporu (CSV/PDF) · Apple Watch · CarPlay (Driving Task) · iCloud senkronizasyonu · sürüş tarzı analizi (sadece opt-in) |
+| **v2** | Çoklu araç · iş/kişisel etiketleme ve km raporu (CSV/PDF) · Apple Watch · CarPlay Driving Task (yalnızca widget yetmezse) · iCloud senkronizasyonu · sürüş tarzı analizi (sadece opt-in) |
 
-CarPlay entitlement başvurusu v1 yayınlanınca hemen yapılacak; onay süresi belirsiz.
+CarPlay'de ayrı uygulama yerine widget kullanılır (20 Aralık 2026): iOS 26'da iPhone widget'ları CarPlay'de entitlement olmadan görünür; "Arabam nerede" araç içindeyken zayıf kaldığı için Driving Task başvurusunun reddedilme ihtimali yüksek. Driving Task başvurusu yalnızca widget yetmezse değerlendirilecek.
+
+**Widget gizliliği (20 Aralık 2026):** Widget ana ekranda, kilit ekranında, StandBy'da ve CarPlay'de başkalarınca görülebilir. Bu yüzden ham koordinat, adres, sokak adı, harita görseli ya da Ev/İş etiketi göstermez; yalnızca durum ve göreli bilgi gösterir (ör. "Park edildi · 12 dk önce · ~350 m"). Kilitliyken ve CarPlay'de ayrıntılar `privacySensitive()` ile gizlenir. Widget'a App Group üzerinden en az veri verilir (ham rota yok; koordinat yerine uzaklık ya da yuvarlanmış değer); paylaşılan dosya `completeUntilFirstUserAuthentication` korumasıyla tutulur, iCloud yedeğinden hariç tutulur ve "Geçmişi sil" onu da temizler. Widget'a dokununca uygulama açılır, doğrudan harita açılmaz. Widget ağ kullanmaz.
 
 ## Algılama mimarisi
 
@@ -132,7 +134,7 @@ Arka plan konumu uygulamanın kendisi olduğu için gerekçemiz güçlü; redded
 
 **Yürüyüş rotası:** Park konumu yalnızca kullanıcı "Yürüyüş rotası"na dokununca Apple Haritalar uygulamasına aktarılır (`maps://`); CarCrumb kendisi hiçbir sunucuya veri göndermez. Gizlilik etiketi "Data Not Collected" olarak kalır.
 
-**CarPlay:** Kategori Driving Task. Ana şablon dahil en fazla iki şablon; konum bulucu olamaz ve özel harita kullanamaz. Rolü yolculuk durumu, iş/kişisel etiketleme ve "Buraya park ettim" düğmesiyle sınırlı.
+**CarPlay:** Önce widget (bkz. Kapsam ve yol haritası). Driving Task uygulaması yapılırsa: kategori Driving Task. Ana şablon dahil en fazla iki şablon; konum bulucu olamaz ve özel harita kullanamaz. Rolü yolculuk durumu, iş/kişisel etiketleme ve "Buraya park ettim" düğmesiyle sınırlı.
 
 ## İş modeli ve marka
 
