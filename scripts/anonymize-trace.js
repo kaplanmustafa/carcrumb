@@ -21,7 +21,12 @@
  *   but cannot be matched across files or to the real address. A profile suffix after the
  *   address ("-tacl", "-tsco", …) is kept: it tells A2DP and HFP apart and identifies nobody.
  *   Port types (CarAudio, BluetoothA2DPOutput, BluetoothHFP, Speaker, …) stay.
+ *   `deviceName` fields are deleted the same way.
  * - Everything else (speed, accuracy, motion activity, car link, port types) is copied unchanged.
+ * - Safety check: if a `name` / `deviceName` key or a MAC-like address
+ *   (`xx:xx:xx:xx:xx:xx` / `xx-xx-…`) is still anywhere in the result (e.g. a new trace field
+ *   this script does not know yet), it fails with exit code 1, writes nothing and prints only
+ *   the line number and the kind of leftover, never the content.
  *
  * Limits: the route's *shape* survives rotation; a long, distinctive route could in theory be
  * matched to a road network. Share the shortest segment that shows the problem.
@@ -40,6 +45,38 @@ const rad = (d) => (d * Math.PI) / 180;
 const deg = (r) => (r * 180) / Math.PI;
 
 const MAC = /^([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}/;
+/** A MAC-like address anywhere in the output (final safety check). */
+const MAC_ANYWHERE = /([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}/;
+/** Keys holding device names; deleted, and must not survive (final safety check). */
+const NAME_KEYS = new Set(['name', 'deviceName']);
+
+/**
+ * Final safety check on the anonymised records: throws if a device-name key or a MAC-like
+ * address is still present anywhere (keys or values). The message never contains record
+ * content, only the line number and what kind of leftover was found.
+ */
+function assertNoDeviceIdentifiers(records) {
+  records.forEach((record, i) => {
+    let found = null;
+    const visit = (v) => {
+      if (found) return;
+      if (typeof v === 'string') {
+        if (MAC_ANYWHERE.test(v)) found = 'MAC-like address';
+        return;
+      }
+      if (Array.isArray(v)) return v.forEach(visit);
+      if (!v || typeof v !== 'object') return;
+      for (const [k, child] of Object.entries(v)) {
+        if (NAME_KEYS.has(k)) found = `"${k}" field`;
+        else if (MAC_ANYWHERE.test(k)) found = 'MAC-like address';
+        if (found) return;
+        visit(child);
+      }
+    };
+    visit(record);
+    if (found) throw new Error(`line ${i + 1}: ${found} left after anonymising; output not written`);
+  });
+}
 
 /** Per-file pseudonym for a device id; keeps a non-identifying profile suffix after a MAC. */
 function makeDeviceHasher(salt) {
@@ -98,7 +135,7 @@ function rewrite(value, transform, timeShift, hashDevice) {
   if (!value || typeof value !== 'object') return value;
   const out = {};
   for (const [k, v] of Object.entries(value)) {
-    if (k === 'name') continue; // device names: deleted
+    if (NAME_KEYS.has(k)) continue; // device names: deleted
     if (k === 'uid') {
       out[k] = typeof v === 'string' ? hashDevice(v) : 'dev-unknown';
       continue;
@@ -133,8 +170,9 @@ function anonymizeLines(
   const timeShift = -(30 + Math.floor(random() * 371)) * DAY;
   const hashDevice = makeDeviceHasher(salt);
   let extent = 0;
-  const out = records.map((r) => {
-    const rewritten = rewrite(r, transform, timeShift, hashDevice);
+  const rewrittenRecords = records.map((r) => rewrite(r, transform, timeShift, hashDevice));
+  assertNoDeviceIdentifiers(rewrittenRecords); // throws before anything is written
+  const out = rewrittenRecords.map((rewritten) => {
     const visit = (v) => {
       if (Array.isArray(v)) return v.forEach(visit);
       if (!v || typeof v !== 'object') return;
@@ -149,7 +187,7 @@ function anonymizeLines(
   return { lines: out, extent };
 }
 
-module.exports = { anonymizeLines, SYNTHETIC, SYNTHETIC_BOX };
+module.exports = { anonymizeLines, assertNoDeviceIdentifiers, SYNTHETIC, SYNTHETIC_BOX };
 
 if (require.main === module) {
   const [input, output] = process.argv.slice(2);

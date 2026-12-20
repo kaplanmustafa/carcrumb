@@ -193,6 +193,23 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertEqual(parks(effects).first?.location, sample(41.0, 29.0, speed: 0, at: 600))
   }
 
+  /// The DRIVING late-walking shortcut (walking report arrives after a far-enough walking fix)
+  /// for a trip WITHOUT any car link: uncertain, LOW unlinked park (even from the good
+  /// standstill fix), and no setGeofence ("Bağlantısız park").
+  func testLateWalkingReportWithoutCarLinkWritesLowUnlinkedPark() {
+    let noLink = driveToStop(linkDropsAt: nil).filter {
+      if case .carLink = $0.1 { return false } else { return true }
+    }
+    let (state, effects) = run(noLink + [
+      (640, .location(sample(41.0005, 29.0, speed: 1.3, at: 640, accuracy: 6))), // ~55 m
+      (641, .motion(.walking, startedAt: at(604))),
+    ])
+    let point = ParkPoint(location: sample(41.0, 29.0, speed: 0, at: 600), confidence: .low, parkedAt: at(600))
+    XCTAssertEqual(state, .parked(point))
+    XCTAssertEqual(Array(effects.suffix(3)), [.stopGPS, .endTrip(status: .uncertain, endedAt: at(641)), .saveParking(point)])
+    XCTAssertFalse(effects.contains { if case .setGeofence = $0 { return true } else { return false } })
+  }
+
   func testStaleCandidateIsLowConfidence() {
     let (state, _) = run([
       (0, .carLink(connected: true)),

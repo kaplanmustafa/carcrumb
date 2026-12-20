@@ -63,7 +63,7 @@ public struct TripDeviceSighting: Equatable, Sendable {
 
 /// Why a car device call was refused. Nothing was written.
 public enum CarDeviceError: String, Error, Equatable, Sendable {
-  /// Empty or longer than `CarDevices.maxUIDLength`.
+  /// Empty or longer than `CarDevices.maxUIDLength` (Unicode scalars).
   case invalidDevice
   /// `answerCarDevice` for a device that was never seen in a trip nor in the current route
   /// (no name to show in Settings).
@@ -77,15 +77,32 @@ public enum CarDevices {
   public static let maxUIDLength = 256
   public static let maxNameLength = 256
 
-  /// A valid device id: non-empty (after trimming) and at most `maxUIDLength` characters.
+  // Lengths are counted in Unicode scalars, the unit of SQLite's `length()` on TEXT (the schema
+  // CHECKs), not in Swift `Character`s (grapheme clusters): a name with combining marks or
+  // emoji sequences has more scalars than characters and would otherwise fail the CHECK.
+
+  /// A valid device id: non-empty (after trimming) and at most `maxUIDLength` Unicode scalars.
   public static func isValidUID(_ uid: String) -> Bool {
     let trimmed = uid.trimmingCharacters(in: .whitespacesAndNewlines)
-    return !trimmed.isEmpty && trimmed == uid && uid.count <= maxUIDLength
+    return !trimmed.isEmpty && trimmed == uid && uid.unicodeScalars.count <= maxUIDLength
   }
 
-  /// Name as stored: cut to `maxNameLength` characters (schema CHECK).
+  /// Name as stored: cut to `maxNameLength` Unicode scalars (schema CHECK `length(name)`).
   public static func storedName(_ name: String) -> String {
-    name.count <= maxNameLength ? name : String(name.prefix(maxNameLength))
+    guard name.unicodeScalars.count > maxNameLength else { return name }
+    var scalars = String.UnicodeScalarView()
+    scalars.append(contentsOf: name.unicodeScalars.prefix(maxNameLength))
+    return String(scalars)
+  }
+
+  /// Settings list order (`listCarDevices`): accepted first, then rejected; within each, the
+  /// most recent decision first; ties by id. Both stores sort with this.
+  public static func listOrder(_ devices: [CarDevice]) -> [CarDevice] {
+    devices.sorted { a, b in
+      if a.state != b.state { return a.state == .accepted }
+      if a.decidedAt != b.decidedAt { return a.decidedAt > b.decidedAt }
+      return a.uid < b.uid
+    }
   }
 
   /// The devices worth recording for a trip: valid ids only, one per id (first name wins).

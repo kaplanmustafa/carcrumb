@@ -1,8 +1,17 @@
 // eslint-disable-next-line @typescript-eslint/no-require-imports
-const { anonymizeLines, SYNTHETIC } = require('../anonymize-trace.js') as {
+const { anonymizeLines, assertNoDeviceIdentifiers, SYNTHETIC } = require('../anonymize-trace.js') as {
   anonymizeLines: (lines: string[], random?: () => number, salt?: Buffer) => { lines: string[]; extent: number };
+  assertNoDeviceIdentifiers: (records: unknown[]) => void;
   SYNTHETIC: { latitude: number; longitude: number };
 };
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const fs = require('node:fs') as typeof import('node:fs');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const os = require('node:os') as typeof import('node:os');
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const path = require('node:path') as typeof import('node:path');
 
 // A "real" trace somewhere far from the synthetic box (values are made up for the test).
 const REAL = { lat: 52.52, lon: 13.405 };
@@ -135,5 +144,54 @@ describe('anonymize-trace: audio route records (Bluetooth device names / ids)', 
   it('uses a different pseudonym in another file (salt)', () => {
     const other = run(Buffer.from('salt-two'));
     expect(other[0].route.ports[0].uid).not.toBe(out[0].route.ports[0].uid);
+  });
+});
+
+describe('anonymize-trace: final safety check (device names / MAC addresses left over)', () => {
+  const MAC_TEXT = 'AA:BB:CC:DD:EE:FF';
+  // A field the script does not know yet, carrying a MAC address (made-up value).
+  const leaking = [
+    JSON.stringify({ event: { type: 'wake', source: 'visit' }, t: T0 }),
+    JSON.stringify({ route: { ports: [{ type: 'BluetoothA2DPOutput', portDescription: `Box ${MAC_TEXT}` }] }, t: T0 + 1 }),
+  ];
+
+  it('throws on a MAC-like address anywhere in the output, without echoing it', () => {
+    expect(() => anonymizeLines(leaking, () => 0.5, Buffer.from('s'))).toThrow('line 2: MAC-like address');
+    try {
+      anonymizeLines(leaking, () => 0.5, Buffer.from('s'));
+    } catch (e) {
+      expect(String(e)).not.toContain('AA:BB');
+      expect(String(e)).not.toContain('Box');
+    }
+    // Dash-separated too.
+    expect(() => anonymizeLines([JSON.stringify({ x: 'aa-bb-cc-dd-ee-ff' })], () => 0.5)).toThrow('MAC-like address');
+  });
+
+  it('deletes name and deviceName fields; a leftover one is refused', () => {
+    const out = anonymizeLines([JSON.stringify({ a: { deviceName: 'Ahmet', name: 'Ahmet', type: 'x' } })], () => 0.5).lines;
+    expect(out.join('\n')).not.toContain('Ahmet');
+    expect(() => assertNoDeviceIdentifiers([{ a: [{ deviceName: 'x' }] }])).toThrow('line 1: "deviceName" field');
+    expect(() => assertNoDeviceIdentifiers([{}, { name: 'x' }])).toThrow('line 2: "name" field');
+    expect(() => assertNoDeviceIdentifiers([{ uid: 'dev-0123456789ab-tacl', type: 'CarAudio', t: T0 }])).not.toThrow();
+  });
+
+  it('CLI: exits non-zero, writes no output and prints no record content', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'carcrumb-anon-'));
+    try {
+      const input = path.join(dir, 'in.jsonl');
+      const output = path.join(dir, 'out.jsonl');
+      fs.writeFileSync(input, leaking.join('\n') + '\n');
+      const result = spawnSync(process.execPath, [path.join(__dirname, '..', 'anonymize-trace.js'), input, output], {
+        encoding: 'utf8',
+      });
+      expect(result.status).not.toBe(0);
+      expect(fs.existsSync(output)).toBe(false);
+      const printed = `${result.stdout}${result.stderr}`;
+      expect(printed).toContain('MAC-like address');
+      expect(printed).not.toContain('AA:BB');
+      expect(printed).not.toContain('Box');
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

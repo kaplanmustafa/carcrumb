@@ -45,7 +45,7 @@ export function SettingsPage({
     <Destination value={SETTINGS} title="Ayarlar">
       <Section
         title="Araç cihazları"
-        footer="Bu cihazlara bağlıyken yapılan yolculuklar aracın sayılır. Kaldırırsan yeterli yolculuktan sonra yeniden sorulabilir.">
+        footer="“Aracım” cihazlarına bağlıyken yapılan yolculuklar aracın sayılır. “Araç değil” dediklerin bir daha sorulmaz. Kaldırdığın cihaz yeterli yolculuktan sonra yeniden sorulabilir.">
         {carDevices === null ? (
           <Txt tone="secondary">Yükleniyor…</Txt>
         ) : carDevices === 'failed' ? (
@@ -94,11 +94,15 @@ export function SettingsPage({
 function CarDeviceRow({ device, onRemove }: { device: CarDeviceRecord; onRemove: () => void }) {
   return (
     <>
-      <InfoRow label={device.name} value="Aracım" />
+      <InfoRow label={device.name} value={device.isCar ? 'Aracım' : 'Araç değil'} />
       <DestructiveButton
         label="Kaldır"
         confirmTitle={`“${device.name}” kaldırılsın mı?`}
-        confirmMessage="Bu cihaza bağlıyken yapılan yolculuklar artık kendiliğinden aracın sayılmaz."
+        confirmMessage={
+          device.isCar
+            ? 'Bu cihaza bağlıyken yapılan yolculuklar artık kendiliğinden aracın sayılmaz.'
+            : 'Cevabın unutulur; cihaz yeterli yolculuktan sonra yeniden sorulabilir.'
+        }
         confirmLabel="Kaldır"
         onConfirm={onRemove}
       />

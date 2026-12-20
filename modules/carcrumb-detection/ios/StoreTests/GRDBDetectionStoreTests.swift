@@ -202,6 +202,77 @@ final class GRDBDetectionStoreTests: TemporaryDirectoryTestCase {
     XCTAssertNil(try store.lastParking())
   }
 
+  /// "Bağlantısız park" while locked: an uncertain trip's LOW park, buffered with the
+  /// provisional id, replays as an unlinked park of the replayed trip (never the geofence park).
+  func testBufferedUnlinkedParkReplaysAsUnlinked() throws {
+    struct Locked: Error {}
+    var locked = true
+    let dir = directory!
+    let store = GRDBDetectionStore(directoryProvider: {
+      if locked { throw Locked() }
+      return dir
+    })
+    let provisional = try store.saveClosedTrip(
+      startedAt: StoreFixtures.date(0), detectedAt: StoreFixtures.date(0), endedAt: StoreFixtures.date(600), status: .uncertain)
+    XCTAssertThrowsError(try store.saveParking(StoreFixtures.park(600, .low), tripID: provisional)) {
+      XCTAssertEqual($0 as? StoreError, .unavailable)
+    }
+    locked = false
+    let trip = try XCTUnwrap(try store.trips(limit: 1).first)
+    XCTAssertEqual(trip.status, .uncertain)
+    let park = try XCTUnwrap(try store.lastParking())
+    XCTAssertEqual(park.tripID, trip.id)
+    XCTAssertTrue(park.unlinked)
+    XCTAssertNil(try store.geofenceParking())
+  }
+
+  /// Same, but the buffered trip was evicted (bounded buffer) so the provisional id cannot be
+  /// resolved: the unlinked park is dropped, never written as a trip-less (linked) park.
+  func testBufferedUnlinkedParkDroppedWhenTripUnresolved() throws {
+    struct Locked: Error {}
+    var locked = true
+    let dir = directory!
+    let store = GRDBDetectionStore(directoryProvider: {
+      if locked { throw Locked() }
+      return dir
+    })
+    let provisional = try store.saveClosedTrip(
+      startedAt: StoreFixtures.date(0), detectedAt: StoreFixtures.date(0), endedAt: StoreFixtures.date(600), status: .uncertain)
+    XCTAssertThrowsError(try store.saveParking(StoreFixtures.park(600, .low), tripID: provisional))
+    // Fill the buffer so the oldest write (the closedTrip) is evicted; the park stays.
+    for _ in 0..<(GRDBDetectionStore.maxPendingWrites - 1) {
+      _ = try? store.refineTripStart(tripID: 999_999, startedAt: StoreFixtures.date(0))
+    }
+    XCTAssertEqual(store.pendingWriteCount, GRDBDetectionStore.maxPendingWrites)
+    locked = false
+    XCTAssertEqual(try store.trips(limit: 10).count, 0, "the trip was evicted")
+    XCTAssertNil(try store.lastParking(), "unlinked park without its trip is dropped")
+    XCTAssertNil(try store.geofenceParking())
+  }
+
+  /// Control for the test above: a CONFIRMED trip evicted the same way keeps its park, written
+  /// without trip (a real car park, so it may carry the geofence).
+  func testBufferedLinkedParkKeptWithoutTripWhenTripUnresolved() throws {
+    struct Locked: Error {}
+    var locked = true
+    let dir = directory!
+    let store = GRDBDetectionStore(directoryProvider: {
+      if locked { throw Locked() }
+      return dir
+    })
+    let provisional = try store.saveClosedTrip(
+      startedAt: StoreFixtures.date(0), detectedAt: StoreFixtures.date(0), endedAt: StoreFixtures.date(600), status: .confirmed)
+    XCTAssertThrowsError(try store.saveParking(StoreFixtures.park(600, .high), tripID: provisional))
+    for _ in 0..<(GRDBDetectionStore.maxPendingWrites - 1) {
+      _ = try? store.refineTripStart(tripID: 999_999, startedAt: StoreFixtures.date(0))
+    }
+    locked = false
+    let park = try XCTUnwrap(try store.lastParking())
+    XCTAssertNil(park.tripID)
+    XCTAssertFalse(park.unlinked)
+    XCTAssertEqual(try store.geofenceParking()?.id, park.id)
+  }
+
   /// The database opens between `saveClosedTrip` (buffered) and `saveParking` (live): the open
   /// replays the trip first, and the live park still resolves the provisional id.
   func testProvisionalIDResolvesAfterOpenInSameBatch() throws {

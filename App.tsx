@@ -28,7 +28,7 @@ import {
 } from './src/features/trips/EditScreens';
 import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from './src/features/trips/manualTrip';
 import { nextTrip } from './src/features/trips/edit';
-import { editErrorMessage } from './src/features/trips/editErrors';
+import { editErrorMessage, errorCodeOf } from './src/features/trips/editErrors';
 import type { RouteCoordinate } from './src/features/trips/camera';
 import { HISTORY, HistoryPage, TripPage, tripIdFromValue, tripValue } from './src/features/trips/TripScreens';
 import { useTripRoute, useTrips } from './src/features/trips/useTrips';
@@ -171,7 +171,12 @@ function Root() {
           if (answeringCar.current) return;
           answeringCar.current = true;
           void CarCrumbDetection.answerCarDevice(uid, isCar)
-            .catch(() => Alert.alert('Cevap kaydedilemedi', 'Telefonun kilidi açıkken tekrar dene.'))
+            .catch((e: unknown) =>
+              Alert.alert(
+                'Cevap kaydedilemedi',
+                errorCodeOf(e) === 'ERR_STORE_UNAVAILABLE' ? 'Telefonun kilidi açıkken tekrar dene.' : 'Bir sorun oluştu, sonra tekrar dene.',
+              ),
+            )
             .then(() => Promise.allSettled([refresh(), history.refresh()]))
             .finally(() => {
               answeringCar.current = false;
@@ -239,7 +244,13 @@ function Root() {
               />
             ) : null}
             {pushedTrips.map((trip) => (
-              <PushedTrip key={trip.id} trip={trip} next={nextTrip(history.listed, trip)} actions={tripActions} />
+              <PushedTrip
+                key={trip.id}
+                trip={trip}
+                next={nextTrip(history.listed, trip)}
+                actions={tripActions}
+                hasUnlinkedPark={data.recentParkings.some((p) => p.tripId === trip.id && p.unlinked)}
+              />
             ))}
             {pushedSplits.map((trip) => (
               <PushedSplit
@@ -260,9 +271,19 @@ function Root() {
   );
 }
 
-function PushedTrip({ trip, next, actions }: { trip: TripRecord; next: TripRecord | null; actions: TripEditActions }) {
+function PushedTrip({
+  trip,
+  next,
+  actions,
+  hasUnlinkedPark,
+}: {
+  trip: TripRecord;
+  next: TripRecord | null;
+  actions: TripEditActions;
+  hasUnlinkedPark: boolean;
+}) {
   const route = useTripRoute(trip.id, loadRoute);
-  return <TripPage trip={trip} route={route} edit={{ next, actions }} />;
+  return <TripPage trip={trip} route={route} edit={{ next, actions, hasUnlinkedPark }} />;
 }
 
 function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: TripRecord, atIndex: number) => void }) {

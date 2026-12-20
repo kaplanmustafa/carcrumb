@@ -227,8 +227,8 @@ public class CarCrumbDetectionModule: Module {
     //
     // Device ids and names are personal identifiers: they go to JS for display only and are
     // never logged on either side. Ids are validated (non-empty, no surrounding whitespace,
-    // ≤ 256 characters) → ERR_INVALID_ARGUMENT. After an answer / removal the engine emits
-    // onStateChange (same state name) so the UI refreshes.
+    // ≤ 256 Unicode scalars, as SQLite length()) → ERR_INVALID_ARGUMENT. After an answer /
+    // removal the engine emits onStateChange (same state name) so the UI refreshes.
 
     /// "Bu senin araban mı?" candidate ({ uid, name, trips }) or null.
     AsyncFunction("getCarDeviceSuggestion") { (promise: Promise) in
@@ -255,13 +255,19 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
-    /// Accepted car devices, most recently accepted first.
+    /// Every answered device (accepted first, then rejected; each most recently decided first),
+    /// so a "Hayır" device's name is visible and can be forgotten (removeCarDevice).
     AsyncFunction("listCarDevices") { (promise: Promise) in
-      DetectionEngine.shared.readStore({ try $0.carDevices(state: .accepted) }) { result in
+      DetectionEngine.shared.readStore({ try $0.allCarDevices() }) { result in
         switch result {
         case let .success(devices):
           promise.resolve(devices.map {
-            ["uid": $0.uid, "name": $0.name, "decidedAt": BridgeValues.ms($0.decidedAt)] as [String: Any]
+            [
+              "uid": $0.uid,
+              "name": $0.name,
+              "decidedAt": BridgeValues.ms($0.decidedAt),
+              "isCar": $0.state == .accepted,
+            ] as [String: Any]
           })
         case let .failure(error): BridgeValues.reject(promise, error)
         }

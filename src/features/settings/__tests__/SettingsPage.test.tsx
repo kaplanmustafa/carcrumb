@@ -63,8 +63,8 @@ describe('SettingsPage', () => {
 describe('SettingsPage car devices (DECISIONS "Araç Bluetooth\'u")', () => {
   const TITLE = 'Araç cihazları';
   const devices: CarDeviceRecord[] = [
-    { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2 },
-    { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1 },
+    { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2, isCar: true },
+    { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1, isCar: false },
   ];
   const inside = (r: ReturnType<typeof render>) => flatten(r.sections.find((s) => s.props.title === TITLE)!.props.children);
 
@@ -86,7 +86,7 @@ describe('SettingsPage car devices (DECISIONS "Araç Bluetooth\'u")', () => {
     const els = inside(render({ carDevices: devices }));
     expect(all(els, 'InfoRow').map((e) => [e.props.label, e.props.value])).toEqual([
       ['Adaptör A', 'Aracım'],
-      ['Kulaklık B', 'Aracım'],
+      ['Kulaklık B', 'Araç değil'],
     ]);
     expect(all(els, 'DestructiveButton').map((e) => e.props.label)).toEqual(['Kaldır', 'Kaldır']);
     expect(texts(els)).toEqual([]);

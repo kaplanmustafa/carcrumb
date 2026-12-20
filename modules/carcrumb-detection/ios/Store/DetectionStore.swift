@@ -33,7 +33,9 @@ public protocol DetectionStore: AnyObject {
   /// Returns the trip id to pass to `saveParking` for this trip's park. While the database is
   /// still unavailable the trip is buffered and a **provisional negative id** is returned
   /// (valid only for this store instance); a park buffered with it is linked to the real row
-  /// when the buffer is replayed. Never throws `.unavailable`.
+  /// when the buffer is replayed. Never throws `.unavailable`. For an `uncertain` trip whose
+  /// row cannot be resolved at replay (buffered trip evicted or failed), its (unlinked) park is
+  /// dropped, never written without trip (it would then count as a linked park).
   func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64
   /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome.
   @discardableResult
@@ -178,6 +180,10 @@ public protocol DetectionStore: AnyObject {
   func answerCarDevice(uid: String, isCar: Bool, fallbackName: String?, now: Date) throws -> CarDevice
   /// Answered devices in that state, most recently decided first.
   func carDevices(state: CarDeviceState) throws -> [CarDevice]
+  /// Every answered device for Settings (`listCarDevices`), in `CarDevices.listOrder`:
+  /// accepted first, then rejected, each most recently decided first. Rejected ones are
+  /// listed too so the user can see and forget a "Hayır" device's name (privacy).
+  func allCarDevices() throws -> [CarDevice]
   /// Forgets the answer (neither accepted nor rejected; it may be suggested again). Unknown
   /// id: no-op.
   func removeCarDevice(uid: String) throws
@@ -545,6 +551,10 @@ public final class InMemoryDetectionStore: DetectionStore {
     carDeviceRows.values.filter { $0.state == state }.sorted {
       $0.decidedAt != $1.decidedAt ? $0.decidedAt > $1.decidedAt : $0.uid < $1.uid
     }
+  }
+
+  public func allCarDevices() throws -> [CarDevice] {
+    CarDevices.listOrder(Array(carDeviceRows.values))
   }
 
   public func removeCarDevice(uid: String) throws {

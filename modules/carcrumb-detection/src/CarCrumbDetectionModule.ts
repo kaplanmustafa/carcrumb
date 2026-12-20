@@ -134,7 +134,10 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * Rejects with `CarDeviceErrorCode`.
    */
   answerCarDevice(uid: string, isCar: boolean): Promise<void>;
-  /** Accepted car devices (Ayarlar), most recently accepted first. */
+  /**
+   * Every answered device (Ayarlar): accepted (`isCar: true`) first, then rejected
+   * (`isCar: false`), each most recently answered first. removeCarDevice forgets either.
+   */
   listCarDevices(): Promise<CarDeviceRecord[]>;
   /**
    * Forgets the answer: the device no longer counts as a car link and is neither accepted nor

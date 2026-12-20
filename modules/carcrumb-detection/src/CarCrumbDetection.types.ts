@@ -249,17 +249,25 @@ export type CarDeviceSuggestion = {
   trips: number;
 };
 
-/** An accepted car device (Ayarlar). Same privacy rules as CarDeviceSuggestion. */
+/**
+ * An answered car device (Ayarlar): accepted ("Evet") or rejected ("Hayır"). Rejected ones are
+ * listed too so the user can see the stored name and forget it with removeCarDevice.
+ * Same privacy rules as CarDeviceSuggestion. Mirrors `BridgeValues` listCarDevices
+ * (ios/CarCrumbDetectionModule.swift).
+ */
 export type CarDeviceRecord = {
   uid: string;
   name: string;
-  /** When it was accepted, milliseconds since 1970. */
+  /** When it was answered, milliseconds since 1970. */
   decidedAt: number;
+  /** true: accepted, counts as a car link like CarPlay. false: rejected, never suggested again. */
+  isCar: boolean;
 };
 
 /**
  * Rejection codes of answerCarDevice / removeCarDevice (`error.code`); nothing was changed:
- * - ERR_INVALID_ARGUMENT: empty uid, surrounding whitespace or longer than 256 characters,
+ * - ERR_INVALID_ARGUMENT: empty uid, surrounding whitespace or longer than 256 Unicode code
+ *   points,
  * - ERR_UNKNOWN_DEVICE: answerCarDevice for a device never seen during a trip nor in the
  *   current audio route,
  * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),

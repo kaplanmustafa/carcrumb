@@ -49,8 +49,11 @@ export function TripEditSection({
   next,
   canSplit,
   actions,
+  hasUnlinkedPark = false,
 }: {
   trip: TripRecord;
+  /** Uncertain trip with an "Olası park": offer removing it ("Araç değildim"). */
+  hasUnlinkedPark?: boolean;
   /** The merge target (next trip), if any. */
   next: TripRecord | null;
   canSplit: boolean;
@@ -62,7 +65,18 @@ export function TripEditSection({
   return (
     <Section title="Düzelt" footer="Düzeltmeler bu cihazdaki kayıtları kalıcı olarak değiştirir.">
       {manual ? null : trip.status === 'uncertain' ? (
-        <PrimaryButton label="Bu benim aracımdı" iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
+        <>
+          <PrimaryButton label="Bu benim aracımdı" iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
+          {hasUnlinkedPark ? (
+            <DestructiveButton
+              label="Araç değildim"
+              confirmTitle="Olası park silinsin mi?"
+              confirmMessage="Bu yolculuk belirsiz kalır ve onun olası park yeri silinir."
+              confirmLabel="Parkı sil"
+              onConfirm={() => actions.onSetConfirmed(trip, false)}
+            />
+          ) : null}
+        </>
       ) : (
         <DestructiveButton
           label="Araç değildim"

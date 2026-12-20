@@ -145,7 +145,47 @@ enum CarDeviceScenarios {
     XCTAssertEqual(try store.carDevices(state: .accepted).map(\.uid), [F.adapter.uid], "answers are settings", file: file, line: line)
   }
 
+  /// Settings list (`listCarDevices`): accepted first, then rejected, each newest decision
+  /// first; a rejected device is listed (its name is visible) and can be forgotten.
+  static func listsAcceptedThenRejected(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    XCTAssertEqual(try store.allCarDevices(), [], file: file, line: line)
+    try store.answerCarDevice(uid: F.headphones.uid, isCar: false, fallbackName: F.headphones.name, now: StoreFixtures.date(100))
+    try store.answerCarDevice(uid: F.adapter.uid, isCar: true, fallbackName: F.adapter.name, now: StoreFixtures.date(200))
+    try store.answerCarDevice(uid: F.speaker.uid, isCar: false, fallbackName: F.speaker.name, now: StoreFixtures.date(300))
+    let other = BluetoothAudioDevice(uid: "02:00:00:00:00:04", name: "Synthetic Second Car")
+    try store.answerCarDevice(uid: other.uid, isCar: true, fallbackName: other.name, now: StoreFixtures.date(50))
+    let all = try store.allCarDevices()
+    XCTAssertEqual(all.map(\.uid), [F.adapter.uid, other.uid, F.speaker.uid, F.headphones.uid], file: file, line: line)
+    XCTAssertEqual(all.map(\.state), [.accepted, .accepted, .rejected, .rejected], file: file, line: line)
+    XCTAssertEqual(all.last?.name, F.headphones.name, "a rejected device's name is visible", file: file, line: line)
+
+    try store.removeCarDevice(uid: F.headphones.uid)
+    XCTAssertFalse(try store.allCarDevices().contains { $0.uid == F.headphones.uid }, "rejected one forgotten", file: file, line: line)
+    XCTAssertEqual(try store.carDevices(state: .rejected).map(\.uid), [F.speaker.uid], file: file, line: line)
+  }
+
+  /// Bounds count Unicode scalars like SQLite `length()`: a name of 256 characters with a
+  /// combining mark each (512 scalars) is cut to 256 scalars and is accepted by the CHECK.
+  static func lengthsCountUnicodeScalars(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let combining = String(repeating: "e\u{0301}", count: CarDevices.maxNameLength) // 256 Characters, 512 scalars
+    XCTAssertEqual(combining.count, CarDevices.maxNameLength, file: file, line: line)
+    let stored = CarDevices.storedName(combining)
+    XCTAssertEqual(stored.unicodeScalars.count, CarDevices.maxNameLength, file: file, line: line)
+
+    let trip = try store.beginTrip(startedAt: StoreFixtures.date(0))
+    try store.recordTripBluetoothDevices([BluetoothAudioDevice(uid: F.adapter.uid, name: combining)], tripID: trip)
+    XCTAssertEqual(try store.tripBluetoothDevices(tripID: trip).first?.name.unicodeScalars.count, CarDevices.maxNameLength,
+                   file: file, line: line)
+
+    // An id of 200 characters but 400 scalars is over the bound (SQLite would refuse it).
+    let longID = String(repeating: "a\u{0301}", count: 200)
+    XCTAssertFalse(CarDevices.isValidUID(longID), file: file, line: line)
+    XCTAssertTrue(CarDevices.isValidUID(String(repeating: "a\u{0301}", count: CarDevices.maxUIDLength / 2)), file: file, line: line)
+  }
+
   static func runAll(_ make: () throws -> DetectionStore) throws {
+    try listsAcceptedThenRejected(make())
+    try lengthsCountUnicodeScalars(make())
     try recordsDevicesPerTrip(make())
     try suggestionNeedsTwoClosedTrips(make())
     try suggestionTieMostRecent(make())
@@ -244,12 +284,73 @@ enum UnlinkedParkScenarios {
     XCTAssertEqual(try store.recentParkings().map(\.unlinked), [false, true], file: file, line: line)
   }
 
+  /// Merging the geofence trip (confirmed) with a later uncertain trip holding an unlinked
+  /// park: the result is uncertain, both parks go (earlier's always, later's because the
+  /// result is uncertain), and the geofence falls back to the previous linked park.
+  static func mergeUncertainWithGeofenceTrip(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let previous = try trip(store, at: 0, status: .confirmed, lat: 41.01, confidence: .high)
+    let car = try trip(store, at: 1000, status: .confirmed, lat: 41.02, confidence: .high)
+    let bus = try trip(store, at: 2000, status: .uncertain, lat: 41.03)
+    XCTAssertEqual(try store.lastParking()?.tripID, bus, file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, car, file: file, line: line)
+
+    let result = try store.mergeTrips(car, bus)
+    XCTAssertEqual(result.tripID, bus, "the later row is kept", file: file, line: line)
+    XCTAssertEqual(try store.trips(limit: 10).first { $0.id == bus }?.status, .uncertain, file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().map(\.tripID), [previous], "both merged parks removed", file: file, line: line)
+    XCTAssertTrue(result.currentParkingChanged, file: file, line: line)
+    XCTAssertEqual(result.currentParking?.tripID, previous, file: file, line: line)
+    XCTAssertTrue(result.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(result.geofenceParking?.tripID, previous, file: file, line: line)
+    XCTAssertEqual(result.geofenceParking?.latitude, 41.01, file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, previous, file: file, line: line)
+  }
+
+  /// A split moves the park row to the second part but never moves the geofence: neither for
+  /// the trip holding the geofence park nor for an uncertain trip with an unlinked park.
+  static func splitKeepsGeofence(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    typealias M = ManualEditFixtures
+    let car = try M.trip(store, at: 0, route: M.route(5, from: 0), park: (.high, 41.02))
+    let carPark = try XCTUnwrap(try store.geofenceParking(), file: file, line: line)
+    let carSplit = try store.splitTrip(tripID: car, pointIndex: 2)
+    let carSecond = try XCTUnwrap(carSplit.tripID, file: file, line: line)
+    XCTAssertEqual(carSplit.currentParking?.tripID, carSecond, file: file, line: line)
+    XCTAssertTrue(carSplit.currentParkingChanged, "same row, new trip reference", file: file, line: line)
+    XCTAssertFalse(carSplit.geofenceParkingChanged, "same row and point", file: file, line: line)
+    XCTAssertEqual(carSplit.geofenceParking?.id, carPark.id, file: file, line: line)
+
+    let bus = try M.trip(store, at: 1000, route: M.route(5, from: 1000), status: .uncertain, park: (.low, 41.03))
+    let busSplit = try store.splitTrip(tripID: bus, pointIndex: 2)
+    XCTAssertEqual(busSplit.currentParking?.unlinked, true, file: file, line: line)
+    XCTAssertFalse(busSplit.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(busSplit.geofenceParking?.id, carPark.id, file: file, line: line)
+  }
+
+  /// "Yolculuk ekle" writes no park: current and geofence park unchanged, also while the
+  /// current park is unlinked (geofence = the previous linked park).
+  static func addManualTripKeepsParks(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)
+    let bus = try trip(store, at: 1000, status: .uncertain, lat: 41.03)
+    let result = try store.addManualTrip(
+      startedAt: StoreFixtures.date(5000), endedAt: StoreFixtures.date(5600), distanceMeters: nil,
+      now: StoreFixtures.date(6000))
+    XCTAssertNotNil(result.tripID, file: file, line: line)
+    XCTAssertFalse(result.currentParkingChanged, file: file, line: line)
+    XCTAssertEqual(result.currentParking?.tripID, bus, file: file, line: line)
+    XCTAssertEqual(result.currentParking?.unlinked, true, file: file, line: line)
+    XCTAssertFalse(result.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(result.geofenceParking?.tripID, car, file: file, line: line)
+  }
+
   static func runAll(_ make: () throws -> DetectionStore) throws {
     try confirmMovesGeofenceToCurrentPark(make())
     try confirmOlderUnlinkedKeepsGeofence(make())
     try denyOrDeleteRemovesUnlinkedPark(make())
     try deletingLinkedParkNeverMovesGeofenceToUnlinked(make())
     try splitAndManualParkWithUnlinked(make())
+    try mergeUncertainWithGeofenceTrip(make())
+    try splitKeepsGeofence(make())
+    try addManualTripKeepsParks(make())
   }
 }
 
@@ -284,6 +385,11 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
     try UnlinkedParkScenarios.deletingLinkedParkNeverMovesGeofenceToUnlinked(fresh())
   }
   func testSplitAndManualParkWithUnlinked() throws { try UnlinkedParkScenarios.splitAndManualParkWithUnlinked(fresh()) }
+  func testMergeUncertainWithGeofenceTrip() throws { try UnlinkedParkScenarios.mergeUncertainWithGeofenceTrip(fresh()) }
+  func testSplitKeepsGeofence() throws { try UnlinkedParkScenarios.splitKeepsGeofence(fresh()) }
+  func testAddManualTripKeepsParks() throws { try UnlinkedParkScenarios.addManualTripKeepsParks(fresh()) }
+  func testListsAcceptedThenRejected() throws { try CarDeviceScenarios.listsAcceptedThenRejected(fresh()) }
+  func testLengthsCountUnicodeScalars() throws { try CarDeviceScenarios.lengthsCountUnicodeScalars(fresh()) }
 
   // MARK: SQLite only
 

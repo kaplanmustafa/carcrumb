@@ -100,7 +100,7 @@ function homeData(kind: HomePreview): HomeData {
       recentParkings: [],
       trips: [],
       carSuggestion: null,
-    storeUnavailable: false,
+      storeUnavailable: false,
       motionAsked: true,
       alwaysAsked: false,
     };

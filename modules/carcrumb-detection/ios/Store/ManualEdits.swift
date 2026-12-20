@@ -77,8 +77,18 @@ public struct ManualEditResult: Equatable, Sendable {
       tripID: tripID,
       currentParking: after.current, currentParkingChanged: before.current != after.current,
       geofenceParking: after.geofence,
-      // By row id and point: `unlinked` is false for every geofence park by definition.
-      geofenceParkingChanged: before.geofence != after.geofence)
+      geofenceParkingChanged: !sameGeofence(before.geofence, after.geofence))
+  }
+
+  /// The geofence depends only on which park row it belongs to and where that park is: by row
+  /// id and point. Not the trip reference (a split moves the park row to the second part, the
+  /// geofence stays put) and not `unlinked` (false for every geofence park by definition).
+  static func sameGeofence(_ a: StoredParking?, _ b: StoredParking?) -> Bool {
+    switch (a, b) {
+    case (nil, nil): return true
+    case let (a?, b?): return a.id == b.id && a.latitude == b.latitude && a.longitude == b.longitude
+    default: return false
+    }
   }
 }
 

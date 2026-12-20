@@ -57,6 +57,9 @@ public final class GRDBDetectionStore: DetectionStore {
   private var pending: [PendingWrite] = []
   /// Provisional (negative) trip id from `saveClosedTrip` → real row id, filled at replay.
   private var provisionalTripIDs: [Int64: Int64] = [:]
+  /// Provisional ids handed out for `uncertain` trips. Kept apart from the buffer so the flag
+  /// survives even when the buffered closedTrip itself is evicted (bounded buffer).
+  private var uncertainProvisionalIDs: Set<Int64> = []
   private var nextProvisionalID: Int64 = -1
   public private(set) var databaseURL: URL?
 
@@ -134,7 +137,13 @@ public final class GRDBDetectionStore: DetectionStore {
     case refine(tripID: Int64, startedAt: Date)
     case end(tripID: Int64, status: TripStatus, endedAt: Date)
     case closedTrip(provisionalID: Int64, startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus)
-    case park(ParkPoint, tripID: Int64?)
+    /// `uncertainTrip`: `tripID` is a provisional id whose buffered trip is `uncertain`, i.e.
+    /// this is an unlinked park ("Bağlantısız park"). Its meaning lives in the trip's status,
+    /// so if the id cannot be resolved at replay (the buffered trip was evicted or failed) the
+    /// park is dropped instead of being written with `tripId = NULL`, where it would look like
+    /// a normal, linked park (geofence anchor, kept by pruning). Same rule as the engine's
+    /// "unlinked parking dropped (no trip row)".
+    case park(ParkPoint, tripID: Int64?, uncertainTrip: Bool)
   }
 
   private func buffer(_ write: PendingWrite) {
@@ -198,9 +207,13 @@ public final class GRDBDetectionStore: DetectionStore {
       provisionalTripIDs[provisionalID] = try Self.insertClosedTrip(
         startedAt: startedAt, detectedAt: detectedAt, endedAt: endedAt, status: status, db)
       return nil
-    case let .park(point, tripID):
+    case let .park(point, tripID, uncertainTrip):
       // A provisional id resolves to the row its buffered closedTrip created (nil if dropped).
       let resolved = tripID.flatMap { $0 < 0 ? provisionalTripIDs[$0] : $0 }
+      if uncertainTrip, resolved == nil {
+        // Unlinked park without its trip row: dropped (see `PendingWrite.park`).
+        return .rejectedUncertainTrip
+      }
       return try Self.saveParking(point, tripID: resolved, db)
     }
   }
@@ -232,6 +245,7 @@ public final class GRDBDetectionStore: DetectionStore {
     } catch {
       let provisional = nextProvisionalID
       nextProvisionalID -= 1
+      if status == .uncertain { uncertainProvisionalIDs.insert(provisional) }
       buffer(.closedTrip(
         provisionalID: provisional, startedAt: startedAt, detectedAt: detectedAt, endedAt: endedAt, status: status))
       return provisional
@@ -253,7 +267,8 @@ public final class GRDBDetectionStore: DetectionStore {
   @discardableResult
   public func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome {
     // `perform` returns an outcome for every `.park` write.
-    try perform(.park(point, tripID: tripID)) ?? .inserted
+    let uncertainTrip = tripID.map { uncertainProvisionalIDs.contains($0) } ?? false
+    return try perform(.park(point, tripID: tripID, uncertainTrip: uncertainTrip)) ?? .inserted
   }
 
   /// `ParkingPolicy` inside one write transaction (decision, write and pruning are atomic).
@@ -727,6 +742,7 @@ public final class GRDBDetectionStore: DetectionStore {
   public func deleteAllHistory() throws {
     pending.removeAll()
     provisionalTripIDs.removeAll()
+    uncertainProvisionalIDs.removeAll()
     let queue = try database()
     try queue.write { db in
       // trip_points would also go with the trips (ON DELETE CASCADE); deleted explicitly so
@@ -812,6 +828,17 @@ public final class GRDBDetectionStore: DetectionStore {
         return CarDevice(uid: row["uid"], name: row["name"], state: state, decidedAt: row["decidedAt"])
       }
     }
+  }
+
+  public func allCarDevices() throws -> [CarDevice] {
+    let devices = try database().read { db in
+      try Row.fetchAll(db, sql: "SELECT uid, name, state, decidedAt FROM car_devices").compactMap { row -> CarDevice? in
+        guard let state = CarDeviceState(rawValue: row["state"]) else { return nil }
+        return CarDevice(uid: row["uid"], name: row["name"], state: state, decidedAt: row["decidedAt"])
+      }
+    }
+    // Same pure order as the in-memory store (a handful of rows).
+    return CarDevices.listOrder(devices)
   }
 
   public func removeCarDevice(uid: String) throws {

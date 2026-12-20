@@ -150,7 +150,7 @@ describe('PushedSettings', () => {
       onRetentionChange: (v: string) => void;
       deleteStatus: string;
       onDeleteHistory: () => void;
-      carDevices: { uid: string; name: string; decidedAt: number }[] | null;
+      carDevices: { uid: string; name: string; decidedAt: number; isCar: boolean }[] | null | 'failed';
       onRemoveCarDevice: (uid: string) => void;
     };
     return { render, onDeleted, rootOnHistoryDeleted: onHistoryDeleted };
@@ -231,8 +231,8 @@ describe('PushedSettings', () => {
   });
 
   describe('car devices (DECISIONS "Araç Bluetooth\'u")', () => {
-    const a = { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2 };
-    const b = { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1 };
+    const a = { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2, isCar: true };
+    const b = { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1, isCar: false };
 
     it('null (loading) until listCarDevices resolves, then the list', async () => {
       mockModule.listCarDevices.mockResolvedValue([a, b]);

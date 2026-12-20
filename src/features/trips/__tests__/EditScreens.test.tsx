@@ -81,6 +81,27 @@ describe('TripEditSection', () => {
     expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), true);
   });
 
+  it('uncertain trip with an "Olası park": "Araç değildim" removes it behind a confirmation', () => {
+    const actions = makeActions();
+    const els = flatten(TripEditSection({ trip: trip({ status: 'uncertain' }), next: null, canSplit: false, actions, hasUnlinkedPark: true }));
+    expect(labels(els)).toEqual(['Araç değildim', 'Bu benim aracımdı', 'Yolculuğu sil']);
+    const remove = all(els, 'DestructiveButton').find((b) => b.props.label === 'Araç değildim')!;
+    expect(remove.props.confirmMessage).toEqual(expect.stringContaining('olası park yeri silinir'));
+    press(remove)();
+    expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), false);
+  });
+
+  it('TripPage passes hasUnlinkedPark through', () => {
+    const els = flatten(
+      TripPage({
+        trip: trip({ status: 'uncertain' }),
+        route: { status: 'loading' },
+        edit: { next: null, actions: makeActions(), hasUnlinkedPark: true },
+      }),
+    );
+    expect(labels(els)).toContain('Araç değildim');
+  });
+
   it('confirmed trip: "Araç değildim" behind a confirmation, unconfirms', () => {
     const { els, actions } = section(trip(), null, false);
     expect(labels(els)).toEqual(['Araç değildim', 'Yolculuğu sil']);
