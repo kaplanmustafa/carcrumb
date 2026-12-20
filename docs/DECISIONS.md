@@ -43,6 +43,8 @@ v1, park özelliğinin asıl değerini taşıyan en dar set. Konum izni verilmes
 
 CarPlay'de ayrı uygulama yerine widget kullanılır (20 Aralık 2026): iOS 26'da iPhone widget'ları CarPlay'de entitlement olmadan görünür; "Arabam nerede" araç içindeyken zayıf kaldığı için Driving Task başvurusunun reddedilme ihtimali yüksek. Driving Task başvurusu yalnızca widget yetmezse değerlendirilecek.
 
+**Widget gizliliği (20 Aralık 2026):** Widget ana ekranda, kilit ekranında, StandBy'da ve CarPlay'de başkalarınca görülebilir. Bu yüzden ham koordinat, adres, sokak adı, harita görseli ya da Ev/İş etiketi göstermez; yalnızca durum ve göreli bilgi gösterir (ör. "Park edildi · 12 dk önce · ~350 m"). Kilitliyken ve CarPlay'de ayrıntılar `privacySensitive()` ile gizlenir. Widget'a App Group üzerinden en az veri verilir (ham rota yok; koordinat yerine uzaklık ya da yuvarlanmış değer); paylaşılan dosya `completeUntilFirstUserAuthentication` korumasıyla tutulur, iCloud yedeğinden hariç tutulur ve "Geçmişi sil" onu da temizler. Widget'a dokununca uygulama açılır, doğrudan harita açılmaz. Widget ağ kullanmaz.
+
 ## Algılama mimarisi
 
 GPS yalnızca sürüş sırasında açık; uygulamayı katmanlı tetikleyiciler uyandırır ve park noktası bir sonraki yolculuğun tetikleyicisi olur.
