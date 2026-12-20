@@ -22,7 +22,8 @@
         "CFBundleDevelopmentRegion": "tr",
         "CFBundleLocalizations": [
           "tr"
-        ]
+        ],
+        "ITSAppUsesNonExemptEncryption": false
       },
       "privacyManifests": {
         "NSPrivacyTracking": false,

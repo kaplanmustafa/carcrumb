@@ -46,7 +46,7 @@ Birleştirme öncesi her zaman `/review` çalıştır. Alt ajanlar başka alt aj
 - Park noktası = `automotive → walking` geçiş anındaki tampon konumu (son ~60 sn), son GPS noktası değil.
 - Trafikte duruş park sayılmaz; park için yürüme + duruş noktasından 30–50 m uzaklaşma gerekir.
 - Düşük güvenli park kaydı yüksek güvenlinin üzerine yazılmaz; son 3 park noktası tutulur.
-- Araç bağlantısı olmayan yolculuk "belirsiz" kaydedilir, park yazmaz.
+- Araç bağlantısı olmayan yolculuk "belirsiz" kaydedilir; parkı yalnızca düşük güvenle yazılır ve geofence'i taşımaz. Araç bağlantısı = `.carAudio` ya da kullanıcının onayladığı Bluetooth cihazı (DECISIONS "Araç Bluetooth'u", "Bağlantısız park").
 - Ham koordinat loglanmaz, ağa gönderilmez.
 - İzin açıklama ekranlarında tek buton ("Devam"), doğrudan sistem izin penceresine gider.
 - Konum izni yokken uygulama işlevsiz kalmaz (konumsuz mod).
