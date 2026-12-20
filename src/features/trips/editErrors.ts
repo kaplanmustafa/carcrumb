@@ -16,8 +16,12 @@ export const editErrorCopy: Record<ManualEditErrorCode, string> = {
   ERR_MANUAL_TRIP: 'Elle eklenen yolculuk bölünemez, birleştirilemez; yanlışsa silebilirsin.',
 };
 
+/** `error.code` of a native rejection, or '' when there is none. */
+export function errorCodeOf(e: unknown): string {
+  return typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
+}
+
 /** Maps a rejection to Turkish text; unknown codes get a generic message (never the raw error). */
 export function editErrorMessage(e: unknown): string {
-  const code = typeof e === 'object' && e !== null && 'code' in e ? String((e as { code: unknown }).code) : '';
-  return (editErrorCopy as Record<string, string>)[code] ?? 'Düzeltme uygulanamadı.';
+  return (editErrorCopy as Record<string, string>)[errorCodeOf(e)] ?? 'Düzeltme uygulanamadı.';
 }

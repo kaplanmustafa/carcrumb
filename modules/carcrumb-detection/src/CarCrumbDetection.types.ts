@@ -58,9 +58,21 @@ export type Diagnostics = {
     /** The state machine wants GPS; true while gpsActive is false means a restart is pending. */
     gpsRequested: boolean;
     geofenceActive: boolean;
+    /** Car link level: CarPlay (`.carAudio`) or an accepted car Bluetooth device in the route. */
     carLinkConnected: boolean;
     /** True only in debug builds. */
     traceRecording: boolean;
+  };
+  /** Current audio route (no device names / ids). Mirrors `DetectionEngine.diagnostics()`. */
+  carLink: {
+    /**
+     * Main audio output now: 'carPlay' (any CarAudio output), else the first output's type:
+     * 'bluetooth' (A2DP / HFP / LE), 'speaker' (speaker or earpiece), 'other' (wired, AirPlay,
+     * unknown, route not read yet).
+     */
+    route: AudioRouteKind;
+    /** An accepted car device (listCarDevices) is in the route right now. */
+    knownCarConnected: boolean;
   };
   location: {
     authorization: LocationAuthorization;
@@ -77,6 +89,9 @@ export type Diagnostics = {
     authorization: MotionAuthorization;
   };
 };
+
+/** Mirrors `AudioRouteKind` in Swift (ios/Detection/CarLinkRule.swift). */
+export type AudioRouteKind = 'carPlay' | 'bluetooth' | 'speaker' | 'other';
 
 /** Mirrors `Confidence` in Swift. */
 export type ParkingConfidence = 'low' | 'high';
@@ -102,6 +117,13 @@ export type ParkingRecord = {
    * always 'high' confidence, `accuracy` 0, `parkedAt` = when it was set.
    */
   source: ParkingSource;
+  /**
+   * The park belongs to an 'uncertain' trip (no car link: maybe a bus or a taxi). Show it as
+   * "Olası park (araç bağlantısı yok)". Always 'low' confidence; it does not move the park
+   * geofence. "Bu benim aracımdı" (setTripConfirmed(tripId, true)) makes it a normal park;
+   * "Araç değildim" (setTripConfirmed(tripId, false)) or deleteTrip removes it.
+   */
+  unlinked: boolean;
 };
 
 /** Mirrors `ParkingSource` in Swift (ios/Store/ManualEdits.swift). */
@@ -157,7 +179,8 @@ export type ManualEditErrorCode =
 
 /**
  * Mirrors `StoredTripStatus` in Swift; 'open' = trip in progress (no status yet).
- * 'uncertain' = no car link (bus, taxi): out of statistics until confirmed, never has a park.
+ * 'uncertain' = no car link (bus, taxi): out of statistics until confirmed; may have one
+ * low-confidence, unlinked park (`ParkingRecord.unlinked`).
  * 'recovered' = reconstructed from motion history without a route (not produced yet).
  */
 export type TripStatusName = 'confirmed' | 'uncertain' | 'recovered' | 'open';
@@ -211,3 +234,44 @@ export type RoutePoint = {
  * - ERR_INVALID_ARGUMENT: setRouteRetention got an unknown value.
  */
 export type HistoryErrorCode = 'ERR_STORE_UNAVAILABLE' | 'ERR_STORE' | 'ERR_DELETE_HISTORY' | 'ERR_INVALID_ARGUMENT';
+
+/**
+ * "Bu senin araban mı?" candidate. Mirrors the Swift `CarDeviceSuggestion`
+ * (ios/Store/CarDevices.swift). `uid` and `name` identify a personal device: display only,
+ * never log them and never send them over the network.
+ */
+export type CarDeviceSuggestion = {
+  /** Device id; pass it back to answerCarDevice. */
+  uid: string;
+  /** Device name as last seen (e.g. the wireless CarPlay adapter's Bluetooth name). */
+  name: string;
+  /** Number of distinct trips it was connected in (at least 2). */
+  trips: number;
+};
+
+/**
+ * An answered car device (Ayarlar): accepted ("Evet") or rejected ("Hayır"). Rejected ones are
+ * listed too so the user can see the stored name and forget it with removeCarDevice.
+ * Same privacy rules as CarDeviceSuggestion. Mirrors `BridgeValues` listCarDevices
+ * (ios/CarCrumbDetectionModule.swift).
+ */
+export type CarDeviceRecord = {
+  uid: string;
+  name: string;
+  /** When it was answered, milliseconds since 1970. */
+  decidedAt: number;
+  /** true: accepted, counts as a car link like CarPlay. false: rejected, never suggested again. */
+  isCar: boolean;
+};
+
+/**
+ * Rejection codes of answerCarDevice / removeCarDevice (`error.code`); nothing was changed:
+ * - ERR_INVALID_ARGUMENT: empty uid, surrounding whitespace or longer than 256 Unicode code
+ *   points,
+ * - ERR_UNKNOWN_DEVICE: answerCarDevice for a device never seen during a trip nor in the
+ *   current audio route,
+ * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
+ * - ERR_STORE: other database error.
+ * getCarDeviceSuggestion / listCarDevices reject like the history reads (HistoryErrorCode).
+ */
+export type CarDeviceErrorCode = 'ERR_INVALID_ARGUMENT' | 'ERR_UNKNOWN_DEVICE' | 'ERR_STORE_UNAVAILABLE' | 'ERR_STORE';

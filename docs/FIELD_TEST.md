@@ -32,7 +32,10 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Trafik ışığı, 2 dk sıkışık trafik | Yolculuk bölünmez, yolda park yok |
 | Park edip yürüme | Park noktası aracın yanında, yürüdüğün yerde değil |
 | Kapalı otopark | Düşük güvenli park, giriş civarında |
-| Otobüs / taksi | "Belirsiz" yolculuk, park yazılmaz |
+| Otobüs / taksi | "Belirsiz" yolculuk; inip 30–50 m yürüyünce "Olası park" (düşük güven), geofence önceki parkta kalır |
+| "Olası park"lı yolculukta "Bu benim aracımdı" / "Araç değildim" | Onayda geofence yeni parka taşınır; "Araç değildim" olası parkı siler |
+| Kablosuz CarPlay adaptörü / araç Bluetooth'u ile 2 sürüş | Teşhis'te sürüş sırasında "Ses çıkışı" (CarPlay/Bluetooth/Hoparlör) not edilir; Bluetooth ise 2. sürüşten sonra "Bu senin araban mı?" çıkar |
+| "Evet, aracım" sonrası sürüş (ve sürüş sırasında "Evet") | Yolculuk onaylı, park yüksek/normal güvenle yazılır |
 | Benzin istasyonu, inip binme | Tek yolculuk |
 | Telefonu araçta unutma | 15 dk sonra düşük güvenli park, GPS (mavi gösterge) söner |
 | Uygulamayı zorla kapatıp sürme | Geofence'ten çıkınca uyanma — **en önemli test** |

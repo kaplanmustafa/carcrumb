@@ -30,6 +30,7 @@ const base: Diagnostics = {
     serviceSessionRequired: false,
   },
   motion: { available: true, authorization: 'authorized' },
+  carLink: { route: 'carPlay', knownCarConnected: false },
 };
 
 const group = (d: Diagnostics, title: string) => diagnosticsGroups(d).find((g) => g.title === title)!;
@@ -72,6 +73,25 @@ describe('diagnosticsGroups', () => {
     expect(group(d, 'Konum oturumu (iOS)').rows).toEqual([]);
     expect(group(d, 'Konum oturumu (iOS)').footer).toBeTruthy();
     expect(group(d, 'Canlı konum (sürüşte)').footer).toBe('GPS kapalıyken boş.');
+  });
+
+  it.each([
+    ['carPlay', 'CarPlay'],
+    ['bluetooth', 'Bluetooth'],
+    ['speaker', 'Hoparlör'],
+    ['other', 'Diğer'],
+  ] as const)('audio route %s → "Ses çıkışı" %s (not a warning)', (route, label) => {
+    const d = { ...base, carLink: { route, knownCarConnected: false } };
+    expect(row(d, 'Motor', 'Ses çıkışı')).toEqual({ label: 'Ses çıkışı', value: label });
+    expect(warnings(d)).toEqual([]);
+  });
+
+  it('"Kayıtlı araç cihazı bağlı" follows knownCarConnected, right after the audio route', () => {
+    expect(row(base, 'Motor', 'Kayıtlı araç cihazı bağlı')).toEqual({ label: 'Kayıtlı araç cihazı bağlı', value: 'Hayır' });
+    const on = { ...base, carLink: { route: 'bluetooth' as const, knownCarConnected: true } };
+    expect(row(on, 'Motor', 'Kayıtlı araç cihazı bağlı').value).toBe('Evet');
+    const labels = group(on, 'Motor').rows.map((r) => r.label);
+    expect(labels.indexOf('Kayıtlı araç cihazı bağlı')).toBe(labels.indexOf('Ses çıkışı') + 1);
   });
 
   it('never contains coordinates (only labels and Turkish values)', () => {

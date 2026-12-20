@@ -51,7 +51,8 @@ export function TripPage({
   trip: TripRecord;
   route: RouteState;
   /** Manual corrections; omitted in previews. */
-  edit?: { next: TripRecord | null; actions: TripEditActions };
+  /** hasUnlinkedPark: an uncertain trip that wrote an "Olası park" (DECISIONS "Bağlantısız park"). */
+  edit?: { next: TripRecord | null; actions: TripEditActions; hasUnlinkedPark?: boolean };
 }) {
   const camera = route.status === 'ready' ? cameraForRoute(route.points) : null;
   const manual = trip.source === 'manual';
@@ -79,6 +80,7 @@ export function TripPage({
         <TripEditSection
           trip={trip}
           next={edit.next}
+          hasUnlinkedPark={edit.hasUnlinkedPark ?? false}
           canSplit={route.status === 'ready' && route.points.length >= 3}
           actions={edit.actions}
         />

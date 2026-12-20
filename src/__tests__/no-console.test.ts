@@ -3,6 +3,7 @@
  * React Native `console.*` reaches the system log even in release builds. One forgotten
  * `console.log(park)` would leak a raw coordinate (CLAUDE.md: "Ham koordinat loglanmaz").
  * So app code may not call `console` at all.
+ * The same holds for car Bluetooth device names / uids (getCarDeviceSuggestion, listCarDevices).
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, sep } from 'node:path';

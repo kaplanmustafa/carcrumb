@@ -41,6 +41,8 @@ public struct PersistedDetectionState: Equatable, Codable, Sendable {
 /// - MAYBE_DRIVING too old: back to IDLE (the confirmation window has long passed).
 /// - MAYBE_PARKED too old (Karar E): with car link → closed as `confirmed` with a
 ///   low-confidence park at the candidate, whatever the age; without → `uncertain`, no park.
+///   Unchanged by "Bağlantısız park" (20 Dec 2026): a stale restore is a timeout path, not a
+///   park confirmation (walking + distance was never observed), so it writes no unlinked park.
 /// - DRIVING too old (Karar E, "at most low"): the ring buffer is stale and the car may have
 ///   driven on, so a park is written only when the saved trip already looked like the end of
 ///   a drive (car link had dropped and the car had stopped); it is then low confidence

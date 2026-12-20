@@ -33,7 +33,9 @@ public protocol DetectionStore: AnyObject {
   /// Returns the trip id to pass to `saveParking` for this trip's park. While the database is
   /// still unavailable the trip is buffered and a **provisional negative id** is returned
   /// (valid only for this store instance); a park buffered with it is linked to the real row
-  /// when the buffer is replayed. Never throws `.unavailable`.
+  /// when the buffer is replayed. Never throws `.unavailable`. For an `uncertain` trip whose
+  /// row cannot be resolved at replay (buffered trip evicted or failed), its (unlinked) park is
+  /// dropped, never written without trip (it would then count as a linked park).
   func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64
   /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome.
   @discardableResult
@@ -42,7 +44,8 @@ public protocol DetectionStore: AnyObject {
   /// process death between `beginTrip` and the state save, or by a dropped buffered `endTrip`.
   /// They are closed as `uncertain` (out of statistics, like any trip we cannot vouch for),
   /// ending at their start. A park attached to such a trip is kept but detached
-  /// (`tripId = NULL`): an uncertain trip has no park (rule 1).
+  /// (`tripId = NULL`): it was not written as an unlinked park (rule 1 would refuse a high one),
+  /// so it keeps its meaning as a normal park.
   func abandonOpenTrips(except tripID: Int64?) throws
 
   // MARK: Route (RouteSampling.swift)
@@ -77,10 +80,14 @@ public protocol DetectionStore: AnyObject {
 
   // MARK: Reads (JS bridge)
 
-  /// The current park ("Arabam nerede"): the newest written row (see `ParkingPolicy`).
+  /// The current park ("Arabam nerede"): the newest written row (see `ParkingPolicy`), also
+  /// an unlinked one (`StoredParking.unlinked`).
   func lastParking() throws -> StoredParking?
   /// Up to `ParkingPolicy.keepCount` parks, current first.
   func recentParkings() throws -> [StoredParking]
+  /// The park the geofence belongs to: the newest park that is not unlinked
+  /// (`ParkingPolicy.geofenceParking`). nil: no geofence.
+  func geofenceParking() throws -> StoredParking?
   /// Newest first by write order (row id), not by `startedAt`: the device clock can jump,
   /// write order cannot (same reasoning as `ParkingPolicy`). The second part of a split is
   /// listed right after its original (list key, `ManualEdits.listKeyAfter`), not at the top;
@@ -96,9 +103,12 @@ public protocol DetectionStore: AnyObject {
   // truncated afterwards (`secure_delete` zeroes the freed content). The result carries the
   // current park after the edit, so the engine can move the geofence.
 
-  /// "Bu benim aracımdı" (`true`): uncertain → confirmed; no park is written retroactively.
-  /// "Araç değildim" (`false`): confirmed → uncertain; the trip's park is deleted first (an
-  /// uncertain trip has no park, rule 1). Same status again: no-op.
+  /// "Bu benim aracımdı" (`true`): uncertain → confirmed; no park is written retroactively,
+  /// but the trip's unlinked park (if any) becomes a normal park, so the geofence moves to it
+  /// when it is the newest (`ManualEditResult.geofenceParkingChanged`).
+  /// "Araç değildim" (`false`): → uncertain, and the trip's park is deleted, also when the trip
+  /// was already uncertain (the unlinked "Olası park" goes away; docs/DECISIONS.md "Bağlantısız
+  /// park"). Confirmed again: no-op.
   @discardableResult
   func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult
   /// The user's park point: a high-confidence park with source `manual`, parked at `now`.
@@ -121,28 +131,62 @@ public protocol DetectionStore: AnyObject {
   /// `tripID` of the result: the new trip; the current park is unchanged.
   @discardableResult
   func addManualTrip(startedAt: Date, endedAt: Date, distanceMeters: Double?, now: Date) throws -> ManualEditResult
-  /// Deletes the trip, its route points and its park. `tripID` of the result: the deleted id.
+  /// Deletes the trip, its route points, its park and its Bluetooth sightings. `tripID` of the
+  /// result: the deleted id.
   @discardableResult
   func deleteTrip(tripID: Int64) throws -> ManualEditResult
   /// Splits the trip at route position `pointIndex` (as in `tripRoute`): the trip keeps its id
   /// and becomes the first part [start, point time]; a new row (AUTOINCREMENT id, same status)
   /// is the second part [point time, end] with the later points; the split point is in both.
-  /// The park moves to the second part. Distances: `ManualEdits.splitPlan`.
+  /// The park moves to the second part. Distances: `ManualEdits.splitPlan`. Bluetooth
+  /// sightings stay with the first part only (one drive must not count as two for the car
+  /// device suggestion).
   /// `tripID` of the result: the new second part.
   @discardableResult
   func splitTrip(tripID: Int64, pointIndex: Int) throws -> ManualEditResult
   /// Merges two closed trips that are adjacent in list order (either argument order). The
   /// LATER trip's row is kept (its id and park); it gets the earlier trip's start, the routes
   /// joined in order, `ManualEdits.mergedDistance` and `mergedStatus`. The earlier trip's park
-  /// is deleted; an uncertain result deletes the later one's too. The earlier row is deleted.
+  /// is deleted; an uncertain result deletes the later one's too. The earlier row is deleted;
+  /// its Bluetooth sightings move to the merged trip.
   /// `tripID` of the result: the merged (later) trip's id.
   @discardableResult
   func mergeTrips(_ firstID: Int64, _ secondID: Int64) throws -> ManualEditResult
 
   /// History deletion, store part (docs/DECISIONS.md, "Geçmişi silme kontrol listesi"):
-  /// all rows (route points included), then `VACUUM`, then WAL checkpoint(TRUNCATE). Also drops writes buffered while
-  /// the database was unavailable.
+  /// all history rows (route points and Bluetooth sightings included), then `VACUUM`, then WAL
+  /// checkpoint(TRUNCATE). Also drops writes buffered while the database was unavailable.
+  /// The car device answers (`car_devices`) are settings, not history, and are kept.
   func deleteAllHistory() throws
+
+  // MARK: Car devices (CarDevices.swift; docs/DECISIONS.md "Araç Bluetooth'u")
+  //
+  // Not buffered: before the first unlock they throw `StoreError.unavailable`. Ids and names
+  // are personal identifiers: never log them.
+
+  /// Remembers that these Bluetooth audio devices were connected during the trip (insert or
+  /// ignore, so calling it again for the same trip is harmless; the first name seen is kept).
+  /// Invalid ids are skipped (`CarDevices.recordable`); an unknown trip writes nothing.
+  func recordTripBluetoothDevices(_ devices: [BluetoothAudioDevice], tripID: Int64) throws
+  /// Devices recorded for the trip, ordered by id.
+  func tripBluetoothDevices(tripID: Int64) throws -> [BluetoothAudioDevice]
+  /// "Bu senin araban mı?" candidate (`CarDevices.suggestion` over closed trips), or nil.
+  func carDeviceSuggestion() throws -> CarDeviceSuggestion?
+  /// Stores the answer ('accepted' / 'rejected', replacing an earlier one) with the name from
+  /// the device's most recent trip, else `fallbackName` (the name in the current route).
+  /// Throws `CarDeviceError.invalidDevice` for an invalid id, `.unknownDevice` when no name
+  /// is known.
+  @discardableResult
+  func answerCarDevice(uid: String, isCar: Bool, fallbackName: String?, now: Date) throws -> CarDevice
+  /// Answered devices in that state, most recently decided first.
+  func carDevices(state: CarDeviceState) throws -> [CarDevice]
+  /// Every answered device for Settings (`listCarDevices`), in `CarDevices.listOrder`:
+  /// accepted first, then rejected, each most recently decided first. Rejected ones are
+  /// listed too so the user can see and forget a "Hayır" device's name (privacy).
+  func allCarDevices() throws -> [CarDevice]
+  /// Forgets the answer (neither accepted nor rejected; it may be suggested again). Unknown
+  /// id: no-op.
+  func removeCarDevice(uid: String) throws
 }
 
 extension DetectionStore {
@@ -232,13 +276,18 @@ public struct StoredParking: Equatable, Codable, Sendable {
   public var fixAt: Date
   /// Detection or the user ("Elle düzeltildi"). Schema v3; older rows are `auto`.
   public var source: ParkingSource
+  /// The park belongs to an `uncertain` trip ("Olası park (araç bağlantısı yok)"). Not a
+  /// column: derived on every read from the trip's status, so confirming the trip
+  /// ("Bu benim aracımdı") clears it. Unlinked parks never carry the geofence.
+  public var unlinked: Bool
 
-  // Column names (SQL) differ only for the trip reference.
+  // Column names (SQL) differ only for the trip reference. `unlinked` is a computed column
+  // of the read query (`GRDBDetectionStore.parkingColumns`).
   enum CodingKeys: String, CodingKey {
-    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt, source
+    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt, source, unlinked
   }
 
-  public init(id: Int64, tripID: Int64?, point: ParkPoint, source: ParkingSource = .auto) {
+  public init(id: Int64, tripID: Int64?, point: ParkPoint, source: ParkingSource = .auto, unlinked: Bool = false) {
     self.id = id
     self.tripID = tripID
     self.latitude = point.location.latitude
@@ -248,9 +297,11 @@ public struct StoredParking: Equatable, Codable, Sendable {
     self.parkedAt = point.parkedAt
     self.fixAt = point.location.timestamp
     self.source = source
+    self.unlinked = unlinked
   }
 
-  /// `source` is optional when decoding (a row read without the v3 column is `auto`).
+  /// `source` is optional when decoding (a row read without the v3 column is `auto`);
+  /// `unlinked` too (absent / NULL = false, e.g. a park without trip).
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(Int64.self, forKey: .id)
@@ -262,6 +313,7 @@ public struct StoredParking: Equatable, Codable, Sendable {
     parkedAt = try c.decode(Date.self, forKey: .parkedAt)
     fixAt = try c.decode(Date.self, forKey: .fixAt)
     source = try c.decodeIfPresent(ParkingSource.self, forKey: .source) ?? .auto
+    unlinked = try c.decodeIfPresent(Bool.self, forKey: .unlinked) ?? false
   }
 }
 
@@ -269,7 +321,8 @@ public enum ParkingWriteOutcome: String, Equatable, Sendable {
   case inserted
   /// Replaced the park of the same trip (equal or lower confidence before).
   case replaced
-  /// Not written: the trip is `uncertain` (no car link). docs/DECISIONS.md "Hata dengesi".
+  /// Not written: the trip is `uncertain` (no car link) and the park is high or manual; an
+  /// uncertain trip only takes a low automatic park (ParkingPolicy rule 1).
   case rejectedUncertainTrip
   /// Not written: it would have displaced a high-confidence park of the same trip, or (no
   /// trip) the latest high-confidence park it is not newer than. See `ParkingPolicy`.
@@ -299,8 +352,13 @@ public enum StoreError: Error, Equatable {
 /// Same rules as the SQLite store (`ParkingPolicy`), memory only. For tests / previews.
 public final class InMemoryDetectionStore: DetectionStore {
   public private(set) var tripRows: [StoredTrip] = []
-  /// Unordered; read through `recentParkings()`.
+  /// Unordered; read through `recentParkings()`. `unlinked` is not kept here (always false);
+  /// it is derived from the trip's status at every read, like the SQL query does.
   public private(set) var parkingRows: [StoredParking] = []
+  /// `trip_bt_ports` twin: trip id → device id → name.
+  private var tripDevices: [Int64: [String: String]] = [:]
+  /// `car_devices` twin.
+  private var carDeviceRows: [String: CarDevice] = [:]
   /// Route points per trip id, route order.
   public private(set) var routeRows: [Int64: [RoutePoint]] = [:]
   /// Halvings per trip (the SQLite store derives it from `seq` gaps instead).
@@ -368,6 +426,23 @@ public final class InMemoryDetectionStore: DetectionStore {
     return parkingRows.contains { $0.id == newID } ? outcome : .notKept
   }
 
+  /// SQL twin: `unlinked` = the park's trip is uncertain.
+  private func withLink(_ p: StoredParking) -> StoredParking {
+    var p = p
+    p.unlinked = p.tripID.map { id in tripRows.first { $0.id == id }?.status == .uncertain } ?? false
+    return p
+  }
+
+  /// All parks, newest first, `unlinked` set.
+  private func parksNewestFirst() -> [StoredParking] {
+    parkingRows.map(withLink).sorted { ParkingPolicy.isNewer($0, than: $1) }
+  }
+
+  private func parks() throws -> ManualEditResult.Parks {
+    let all = parksNewestFirst()
+    return ManualEditResult.Parks(current: all.first, geofence: ParkingPolicy.geofenceParking(newestFirst: all))
+  }
+
   public func abandonOpenTrips(except tripID: Int64?) throws {
     for i in tripRows.indices where tripRows[i].status == nil && tripRows[i].id != tripID {
       tripRows[i].status = .uncertain
@@ -417,7 +492,11 @@ public final class InMemoryDetectionStore: DetectionStore {
   }
 
   public func recentParkings() throws -> [StoredParking] {
-    parkingRows.sorted { ParkingPolicy.isNewer($0, than: $1) }
+    Array(parksNewestFirst().prefix(ParkingPolicy.keepCount))
+  }
+
+  public func geofenceParking() throws -> StoredParking? {
+    ParkingPolicy.geofenceParking(newestFirst: parksNewestFirst())
   }
 
   public func trips(limit: Int) throws -> [StoredTrip] {
@@ -430,7 +509,56 @@ public final class InMemoryDetectionStore: DetectionStore {
     routeRows.removeAll()
     thinCounts.removeAll()
     listKeys.removeAll()
-    // Ids keep increasing (same as SQLite AUTOINCREMENT).
+    tripDevices.removeAll()
+    // Ids keep increasing (same as SQLite AUTOINCREMENT). Car device answers are settings: kept.
+  }
+
+  // MARK: Car devices (same rules as GRDBDetectionStore)
+
+  public func recordTripBluetoothDevices(_ devices: [BluetoothAudioDevice], tripID: Int64) throws {
+    guard tripRows.contains(where: { $0.id == tripID }) else { return }
+    for device in CarDevices.recordable(devices) where tripDevices[tripID]?[device.uid] == nil {
+      tripDevices[tripID, default: [:]][device.uid] = device.name
+    }
+  }
+
+  public func tripBluetoothDevices(tripID: Int64) throws -> [BluetoothAudioDevice] {
+    (tripDevices[tripID] ?? [:]).map { BluetoothAudioDevice(uid: $0.key, name: $0.value) }.sorted { $0.uid < $1.uid }
+  }
+
+  public func carDeviceSuggestion() throws -> CarDeviceSuggestion? {
+    let closed = Set(tripRows.filter { $0.status != nil }.map(\.id))
+    var sightings: [TripDeviceSighting] = []
+    for (trip, devices) in tripDevices where closed.contains(trip) {
+      for (uid, name) in devices { sightings.append(TripDeviceSighting(tripID: trip, uid: uid, name: name)) }
+    }
+    return CarDevices.suggestion(sightings: sightings, decided: Set(carDeviceRows.keys))
+  }
+
+  @discardableResult
+  public func answerCarDevice(uid: String, isCar: Bool, fallbackName: String?, now: Date) throws -> CarDevice {
+    guard CarDevices.isValidUID(uid) else { throw CarDeviceError.invalidDevice }
+    // SQL twin: the name of the highest trip id with this device.
+    let lastTripName = tripDevices.filter { $0.value[uid] != nil }.max { $0.key < $1.key }?.value[uid]
+    let name = try CarDevices.answerName(lastTripName: lastTripName, fallbackName: fallbackName)
+    let device = CarDevice(uid: uid, name: name, state: isCar ? .accepted : .rejected, decidedAt: now)
+    carDeviceRows[uid] = device
+    return device
+  }
+
+  public func carDevices(state: CarDeviceState) throws -> [CarDevice] {
+    // SQL twin: ORDER BY decidedAt DESC, uid.
+    carDeviceRows.values.filter { $0.state == state }.sorted {
+      $0.decidedAt != $1.decidedAt ? $0.decidedAt > $1.decidedAt : $0.uid < $1.uid
+    }
+  }
+
+  public func allCarDevices() throws -> [CarDevice] {
+    CarDevices.listOrder(Array(carDeviceRows.values))
+  }
+
+  public func removeCarDevice(uid: String) throws {
+    carDeviceRows[uid] = nil
   }
 
   // MARK: Manual edits (same rules and order of checks as GRDBDetectionStore)
@@ -465,14 +593,15 @@ public final class InMemoryDetectionStore: DetectionStore {
   public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
     if !confirmed && tripRows[i].source == .manual { throw ManualEditError.manualTrip }
-    let before = try lastParking()
+    let before = try parks()
     if confirmed {
       if tripRows[i].status == .uncertain { tripRows[i].status = .confirmed }
-    } else if tripRows[i].status != .uncertain {
+    } else {
+      // Also for an already uncertain trip: "Araç değildim" deletes its unlinked park.
       removeParking(ofTrip: tripID)
       tripRows[i].status = .uncertain
     }
-    return .make(tripID: tripID, before: before, after: try lastParking())
+    return .make(tripID: tripID, before: before, after: try parks())
   }
 
   @discardableResult
@@ -485,10 +614,10 @@ public final class InMemoryDetectionStore: DetectionStore {
     } else {
       tripID = try ManualEdits.manualParkingTrip(newest: newest, now: now).get()
     }
-    let before = try lastParking()
+    let before = try parks()
     let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
     _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
-    return .make(tripID: tripID, before: before, after: try lastParking())
+    return .make(tripID: tripID, before: before, after: try parks())
   }
 
   @discardableResult
@@ -498,7 +627,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     guard !tripRows.contains(where: { ManualEdits.overlaps(start: startedAt, end: endedAt, with: $0, now: now) }) else {
       throw ManualEditError.tripOverlap
     }
-    let before = try lastParking()
+    let before = try parks()
     // SQL twin: WHERE startedAt < ? ORDER BY startedAt DESC, key DESC, id DESC LIMIT 1.
     let previous = tripRows.filter { $0.startedAt < startedAt }.max { a, b in
       (a.startedAt, listKey(a.id), a.id) < (b.startedAt, listKey(b.id), b.id)
@@ -516,19 +645,20 @@ public final class InMemoryDetectionStore: DetectionStore {
     tripRows.append(StoredTrip(
       id: id, startedAt: startedAt, detectedAt: startedAt, endedAt: endedAt, status: .confirmed,
       distanceMeters: distanceMeters, source: .manual))
-    return .make(tripID: id, before: before, after: try lastParking())
+    return .make(tripID: id, before: before, after: try parks())
   }
 
   @discardableResult
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
-    let before = try lastParking()
+    let before = try parks()
     removeParking(ofTrip: tripID)
     routeRows[tripID] = nil
     thinCounts[tripID] = nil
     listKeys[tripID] = nil
+    tripDevices[tripID] = nil
     tripRows.remove(at: i)
-    return .make(tripID: tripID, before: before, after: try lastParking())
+    return .make(tripID: tripID, before: before, after: try parks())
   }
 
   @discardableResult
@@ -538,7 +668,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     guard original.source == .auto else { throw ManualEditError.manualTrip }
     let route = routeRows[tripID] ?? []
     let plan = try ManualEdits.splitPlan(trip: original, route: route, index: pointIndex)
-    let before = try lastParking()
+    let before = try parks()
 
     let key = listKey(tripID)
     let next = tripRows.map { listKey($0.id) }.filter { $0 > key }.min()
@@ -556,7 +686,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     for p in parkingRows.indices where parkingRows[p].tripID == tripID {
       parkingRows[p].tripID = newID
     }
-    return .make(tripID: newID, before: before, after: try lastParking())
+    return .make(tripID: newID, before: before, after: try parks())
   }
 
   @discardableResult
@@ -574,7 +704,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     guard let pos = ordered.firstIndex(where: { $0.id == earlier.id }), pos + 1 < ordered.count,
           ordered[pos + 1].id == later.id
     else { throw ManualEditError.tripsNotAdjacent }
-    let before = try lastParking()
+    let before = try parks()
 
     let earlierRoute = routeRows[earlier.id] ?? []
     let laterRoute = routeRows[later.id] ?? []
@@ -594,11 +724,18 @@ public final class InMemoryDetectionStore: DetectionStore {
     thinCounts[earlier.id] = nil
     thinCounts[later.id] = nil
     listKeys[earlier.id] = nil
+    // SQL twin: INSERT OR IGNORE into the later trip (its own name wins), then delete.
+    for (uid, name) in tripDevices[earlier.id] ?? [:] where tripDevices[later.id]?[uid] == nil {
+      tripDevices[later.id, default: [:]][uid] = name
+    }
+    tripDevices[earlier.id] = nil
     tripRows.removeAll { $0.id == earlier.id }
-    return .make(tripID: later.id, before: before, after: try lastParking())
+    return .make(tripID: later.id, before: before, after: try parks())
   }
 
+  /// Rule 4 (`ParkingPolicy.keptIDs`).
   private func prune() {
-    parkingRows = Array(parkingRows.sorted { ParkingPolicy.isNewer($0, than: $1) }.prefix(ParkingPolicy.keepCount))
+    let kept = Set(ParkingPolicy.keptIDs(newestFirst: parksNewestFirst()))
+    parkingRows.removeAll { !kept.contains($0.id) }
   }
 }

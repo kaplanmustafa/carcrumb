@@ -1,7 +1,7 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 
-import CarCrumbDetection, { type ManualEditResult, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
+import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
 import { Screen } from './src/design/components';
 import { HomeScreen } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
@@ -28,7 +28,7 @@ import {
 } from './src/features/trips/EditScreens';
 import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from './src/features/trips/manualTrip';
 import { nextTrip } from './src/features/trips/edit';
-import { editErrorMessage } from './src/features/trips/editErrors';
+import { editErrorMessage, errorCodeOf } from './src/features/trips/editErrors';
 import type { RouteCoordinate } from './src/features/trips/camera';
 import { HISTORY, HistoryPage, TripPage, tripIdFromValue, tripValue } from './src/features/trips/TripScreens';
 import { useTripRoute, useTrips } from './src/features/trips/useTrips';
@@ -46,6 +46,9 @@ const loadRoute = (tripId: number) => CarCrumbDetection.getTripRoute(tripId);
 
 function Root() {
   const { data, refresh } = useHomeData();
+  // One "Bu senin araban mı?" answer at a time: a second tap before the refresh would send a
+  // contradicting answer.
+  const answeringCar = useRef(false);
   const history = useTrips();
   const [path, setPath] = useState<string[]>([]);
 
@@ -162,6 +165,23 @@ function Root() {
       actions={{
         onDirections,
         onOpenSettings: () => void Linking.openSettings().catch(() => undefined),
+        // The native side emits onStateChange afterwards, which refreshes the home data; refresh
+        // here too so the card goes away even if that event is missed.
+        onAnswerCar: (uid, isCar) => {
+          if (answeringCar.current) return;
+          answeringCar.current = true;
+          void CarCrumbDetection.answerCarDevice(uid, isCar)
+            .catch((e: unknown) =>
+              Alert.alert(
+                'Cevap kaydedilemedi',
+                errorCodeOf(e) === 'ERR_STORE_UNAVAILABLE' ? 'Telefonun kilidi açıkken tekrar dene.' : 'Bir sorun oluştu, sonra tekrar dene.',
+              ),
+            )
+            .then(() => Promise.allSettled([refresh(), history.refresh()]))
+            .finally(() => {
+              answeringCar.current = false;
+            });
+        },
       }}
       navigation={{
         path,
@@ -224,7 +244,13 @@ function Root() {
               />
             ) : null}
             {pushedTrips.map((trip) => (
-              <PushedTrip key={trip.id} trip={trip} next={nextTrip(history.listed, trip)} actions={tripActions} />
+              <PushedTrip
+                key={trip.id}
+                trip={trip}
+                next={nextTrip(history.listed, trip)}
+                actions={tripActions}
+                hasUnlinkedPark={data.recentParkings.some((p) => p.tripId === trip.id && p.unlinked)}
+              />
             ))}
             {pushedSplits.map((trip) => (
               <PushedSplit
@@ -245,9 +271,19 @@ function Root() {
   );
 }
 
-function PushedTrip({ trip, next, actions }: { trip: TripRecord; next: TripRecord | null; actions: TripEditActions }) {
+function PushedTrip({
+  trip,
+  next,
+  actions,
+  hasUnlinkedPark,
+}: {
+  trip: TripRecord;
+  next: TripRecord | null;
+  actions: TripEditActions;
+  hasUnlinkedPark: boolean;
+}) {
   const route = useTripRoute(trip.id, loadRoute);
-  return <TripPage trip={trip} route={route} edit={{ next, actions }} />;
+  return <TripPage trip={trip} route={route} edit={{ next, actions, hasUnlinkedPark }} />;
 }
 
 function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: TripRecord, atIndex: number) => void }) {
@@ -341,8 +377,27 @@ function PushedDiagnostics() {
 function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) {
   const [retention, setRetention] = useState<RouteRetention | null>(() => CarCrumbDetection.getRouteRetention());
   const [deleteStatus, setDeleteStatus] = useState<DeleteStatus>('idle');
+  const [carDevices, setCarDevices] = useState<CarDeviceRecord[] | null | 'failed'>(null);
+  const loadCarDevices = useCallback(
+    () =>
+      CarCrumbDetection.listCarDevices().then(
+        (list) => setCarDevices(list),
+        () => setCarDevices('failed'),
+      ),
+    [],
+  );
+  useEffect(() => {
+    void loadCarDevices();
+  }, [loadCarDevices]);
   return (
     <SettingsPage
+      carDevices={carDevices}
+      onRemoveCarDevice={(uid) => {
+        setCarDevices((list) => (Array.isArray(list) ? list.filter((d) => d.uid !== uid) : list));
+        void CarCrumbDetection.removeCarDevice(uid)
+          .catch(() => undefined)
+          .then(loadCarDevices);
+      }}
       retention={retention}
       onRetentionChange={(value) => {
         setRetention(value);

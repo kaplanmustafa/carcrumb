@@ -17,7 +17,8 @@ import os
 ///   was installed before on the same device),
 /// - debug: files older than `debugRetention` (14 days) are deleted.
 ///
-/// Privacy: traces contain raw coordinates. They are never logged, never sent over the
+/// Privacy: traces contain raw coordinates and (route records) Bluetooth device ids and
+/// names. They are never logged, never sent over the
 /// network, excluded from backup, protected with `completeUntilFirstUserAuthentication`.
 /// Getting them off the phone is a manual developer action (Files / share sheet in a later step).
 ///
@@ -86,6 +87,14 @@ final class TraceRecorder {
   func recordRestore(_ persisted: PersistedDetectionState, at now: Date) {
     #if DEBUG
     write(TraceRecord(time: now, restore: persisted), at: now)
+    #endif
+  }
+
+  /// Audio route at a route change / GPS start (`route` record). Contains Bluetooth device
+  /// ids and names: DEBUG only, like the coordinates; removed by scripts/anonymize-trace.js.
+  func recordRoute(_ route: AudioRouteTrace, at now: Date) {
+    #if DEBUG
+    write(TraceRecord(time: now, route: route), at: now)
     #endif
   }
 

@@ -1,9 +1,10 @@
 /** SettingsPage logic (design components are stubs; see src/__testutils__/elementTree.ts). */
+import type { CarDeviceRecord } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts } from '../../../__testutils__/elementTree';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
 jest.mock('../../../design/components', () =>
-  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'Section', 'Txt']),
+  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'Section', 'Txt']),
 );
 
 function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
@@ -12,6 +13,8 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
     onRetentionChange: jest.fn(),
     deleteStatus: 'idle' as const,
     onDeleteHistory: jest.fn(),
+    carDevices: [] as CarDeviceRecord[] | null,
+    onRemoveCarDevice: jest.fn(),
     ...over,
   };
   const els = flatten(SettingsPage(props));
@@ -54,5 +57,59 @@ describe('SettingsPage', () => {
   it('hides the delete button while a deletion is running (no duplicate deletes)', () => {
     expect(all(render({ deleteStatus: 'deleting' }).els, 'DestructiveButton')).toHaveLength(0);
     expect(all(render({ deleteStatus: 'failed' }).els, 'DestructiveButton')).toHaveLength(1);
+  });
+});
+
+describe('SettingsPage car devices (DECISIONS "Araç Bluetooth\'u")', () => {
+  const TITLE = 'Araç cihazları';
+  const devices: CarDeviceRecord[] = [
+    { uid: 'uid-a', name: 'Adaptör A', decidedAt: 2, isCar: true },
+    { uid: 'uid-b', name: 'Kulaklık B', decidedAt: 1, isCar: false },
+  ];
+  const inside = (r: ReturnType<typeof render>) => flatten(r.sections.find((s) => s.props.title === TITLE)!.props.children);
+
+  it('comes first and shows a loading text while the list is read', () => {
+    const r = render({ carDevices: null });
+    expect(r.sections[0].props.title).toBe(TITLE);
+    expect(texts(inside(r))).toEqual(['Yükleniyor…']);
+    expect(all(inside(r), 'DestructiveButton')).toHaveLength(0);
+  });
+
+  it('empty list → explains when it will ask, no rows', () => {
+    const els = inside(render({ carDevices: [] }));
+    expect(texts(els)).toHaveLength(1);
+    expect(String(texts(els)[0])).toMatch(/^Henüz yok/);
+    expect(all(els, 'InfoRow')).toHaveLength(0);
+  });
+
+  it('one row and one "Kaldır" button per device, in the given order', () => {
+    const els = inside(render({ carDevices: devices }));
+    expect(all(els, 'InfoRow').map((e) => [e.props.label, e.props.value])).toEqual([
+      ['Adaptör A', 'Aracım'],
+      ['Kulaklık B', 'Araç değil'],
+    ]);
+    expect(all(els, 'DestructiveButton').map((e) => e.props.label)).toEqual(['Kaldır', 'Kaldır']);
+    expect(texts(els)).toEqual([]);
+  });
+
+  it('remove asks for confirmation naming the device and passes its uid up', () => {
+    const r = render({ carDevices: devices });
+    const second = all(inside(r), 'DestructiveButton')[1];
+    expect(second.props.confirmTitle).toContain('Kulaklık B');
+    expect(second.props.confirmLabel).toBe('Kaldır');
+    expect(second.props.confirmMessage).toBeTruthy();
+    expect(r.props.onRemoveCarDevice).not.toHaveBeenCalled(); // only on confirm
+    (second.props.onConfirm as () => void)();
+    expect(r.props.onRemoveCarDevice).toHaveBeenCalledWith('uid-b');
+    expect(r.props.onDeleteHistory).not.toHaveBeenCalled();
+  });
+
+  it('deleting history says car devices are kept; the delete button is the one in "Veriler"', () => {
+    const r = render({ carDevices: devices });
+    const del = all(r.els, 'DestructiveButton').find((b) => b.props.label === 'Geçmişi sil')!;
+    expect(del.props.confirmMessage).toMatch(/Araç cihazların kalır/);
+    (del.props.onConfirm as () => void)();
+    expect(r.props.onDeleteHistory).toHaveBeenCalledTimes(1);
+    expect(r.props.onRemoveCarDevice).not.toHaveBeenCalled();
   });
 });

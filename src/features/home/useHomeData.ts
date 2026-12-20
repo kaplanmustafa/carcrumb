@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import CarCrumbDetection, {
+  type CarDeviceSuggestion,
   type DetectionStateName,
   type Diagnostics,
   type ParkingRecord,
@@ -16,6 +17,8 @@ export type HomeData = {
   parking: ParkingRecord | null;
   recentParkings: ParkingRecord[];
   trips: TripRecord[];
+  /** "Bu senin araban mı?" candidate (DECISIONS "Araç Bluetooth'u"); null when none. */
+  carSuggestion: CarDeviceSuggestion | null;
   /** The database is not readable yet (device restarted and not unlocked). */
   storeUnavailable: boolean;
   /** iOS shows these dialogs once; see src/features/permissions/asked.ts. */
@@ -32,6 +35,7 @@ const initial = (): HomeData => ({
   parking: null,
   recentParkings: [],
   trips: [],
+  carSuggestion: null,
   storeUnavailable: false,
   motionAsked: wasAsked('motion'),
   alwaysAsked: wasAsked('always'),
@@ -65,10 +69,11 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
         return fallback;
       }
     };
-    const [parking, recentParkings, trips] = await Promise.all([
+    const [parking, recentParkings, trips, carSuggestion] = await Promise.all([
       read(() => CarCrumbDetection.getLastParking(), null),
       read(() => CarCrumbDetection.listRecentParkings(), [] as ParkingRecord[]),
       read(() => CarCrumbDetection.listTrips(TRIPS_FOR_HOME), [] as TripRecord[]),
+      read(() => CarCrumbDetection.getCarDeviceSuggestion(), null),
     ]);
     if (!mounted.current || run !== latest.current) return;
     setData({
@@ -78,6 +83,7 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
       parking,
       recentParkings,
       trips,
+      carSuggestion,
       storeUnavailable,
       motionAsked: wasAsked('motion'),
       alwaysAsked: wasAsked('always'),

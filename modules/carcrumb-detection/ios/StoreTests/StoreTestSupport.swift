@@ -114,7 +114,7 @@ enum StoreRuleScenarios {
   }
 
   /// A park attached to a trip that is later abandoned (closed `uncertain`) is kept but
-  /// detached: an uncertain trip has no park.
+  /// detached: it was not written as an unlinked park (a high one cannot sit on an uncertain trip).
   static func abandonDetachesParking(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let open = try store.beginTrip(startedAt: StoreFixtures.date(0)) // its endTrip was lost
     XCTAssertEqual(try store.saveParking(StoreFixtures.park(600, .high), tripID: open), .inserted, file: file, line: line)
@@ -154,12 +154,49 @@ enum StoreRuleScenarios {
     XCTAssertEqual(try store.lastParking()?.latitude, 41.05, file: file, line: line)
   }
 
-  static func uncertainTripWritesNoParking(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+  /// Rule 1 (Bağlantısız park, 20 Dec 2026): an uncertain trip takes a low automatic park
+  /// ("unlinked"), never a high one; the unlinked park is current but not the geofence park.
+  static func uncertainTripTakesOnlyLowPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let trip = try store.beginTrip(startedAt: StoreFixtures.date(0))
     try store.endTrip(tripID: trip, status: .uncertain, endedAt: StoreFixtures.date(600))
     XCTAssertEqual(try store.saveParking(StoreFixtures.park(600, .high), tripID: trip), .rejectedUncertainTrip, file: file, line: line)
-    XCTAssertEqual(try store.saveParking(StoreFixtures.park(600, .low), tripID: trip), .rejectedUncertainTrip, file: file, line: line)
     XCTAssertNil(try store.lastParking(), file: file, line: line)
+    XCTAssertEqual(try store.saveParking(StoreFixtures.park(600, .low), tripID: trip), .inserted, file: file, line: line)
+    let park = try XCTUnwrap(try store.lastParking(), file: file, line: line)
+    XCTAssertTrue(park.unlinked, file: file, line: line)
+    XCTAssertEqual(park.tripID, trip, file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().map(\.unlinked), [true], file: file, line: line)
+    XCTAssertNil(try store.geofenceParking(), "an unlinked park never carries the geofence", file: file, line: line)
+    // A later high park for the same uncertain trip is still refused (and keeps the low one).
+    XCTAssertEqual(try store.saveParking(StoreFixtures.park(620, .high), tripID: trip), .rejectedUncertainTrip, file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().count, 1, file: file, line: line)
+  }
+
+  /// Previous real park stays as an alternative and keeps the geofence; even three bus rides
+  /// in a row do not prune it (rule 4 exception), and the total stays 3.
+  static func unlinkedParksKeepPreviousLinkedPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let car = try store.beginTrip(startedAt: StoreFixtures.date(0))
+    try store.endTrip(tripID: car, status: .confirmed, endedAt: StoreFixtures.date(600))
+    try store.saveParking(StoreFixtures.park(600, .high, lat: 41.02), tripID: car)
+    var buses: [Int64] = []
+    for i in 1...3 {
+      let bus = try store.beginTrip(startedAt: StoreFixtures.date(Double(i) * 1000))
+      try store.endTrip(tripID: bus, status: .uncertain, endedAt: StoreFixtures.date(Double(i) * 1000 + 600))
+      XCTAssertEqual(try store.saveParking(StoreFixtures.park(Double(i) * 1000 + 600, .low, lat: 41.03 + Double(i) / 100), tripID: bus),
+                     .inserted, file: file, line: line)
+      buses.append(bus)
+      XCTAssertEqual(try store.lastParking()?.tripID, bus, "the newest (unlinked) park is current", file: file, line: line)
+      XCTAssertEqual(try store.geofenceParking()?.tripID, car, "the geofence stays at the car's park", file: file, line: line)
+    }
+    let recent = try store.recentParkings()
+    XCTAssertEqual(recent.map(\.tripID), [buses[2], buses[1], car], "last 3, the linked park kept instead of the oldest bus", file: file, line: line)
+    XCTAssertEqual(recent.map(\.unlinked), [true, true, false], file: file, line: line)
+    // A new car park: ordinary pruning again (the linked anchor is the newest row).
+    let next = try store.beginTrip(startedAt: StoreFixtures.date(9000))
+    try store.endTrip(tripID: next, status: .confirmed, endedAt: StoreFixtures.date(9600))
+    try store.saveParking(StoreFixtures.park(9600, .low, lat: 41.09), tripID: next)
+    XCTAssertEqual(try store.recentParkings().map(\.tripID), [next, buses[2], buses[1]], file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, next, file: file, line: line)
   }
 
   static func tripLifecycle(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -235,7 +272,8 @@ enum StoreRuleScenarios {
     try abandonDetachesParking(make())
     try closedTripLinksParking(make())
     try newerLowFromNewTripBecomesCurrent(make())
-    try uncertainTripWritesNoParking(make())
+    try uncertainTripTakesOnlyLowPark(make())
+    try unlinkedParksKeepPreviousLinkedPark(make())
     try tripLifecycle(make())
     try abandonOpenTrips(make())
     try tripsNewestFirstWithLimit(make())
