@@ -6,17 +6,17 @@ export const permissionCopy: Record<Exclude<OnboardingStep, 'done'>, { title: st
   location: {
     title: 'Konum izni',
     explanation:
-      'CarCrumb, aracını park ettiğin yeri ve yolculuklarını kaydetmek için konumunu kullanır. Veriler yalnızca bu cihazda kalır.',
+      'Park ettiğin yeri ve yolculuklarını kaydetmek için CarCrumb\'ın konumuna erişmesi gerekir. Örneğin aracına dönerken nereye park ettiğini haritada görürsün. Konum verilerin yalnızca bu iPhone\'da saklanır, hiçbir sunucuya gönderilmez.',
   },
   motion: {
     title: 'Hareket izni',
     explanation:
-      'CarCrumb, sürüşü ve araçtan inip yürümeye başladığını ayırt etmek için hareket verilerini kullanır. Veriler yalnızca bu cihazda kalır.',
+      'Hareket ve Fitness verileriyle CarCrumb, sürdüğünü ve araçtan inip yürümeye başladığını ayırt eder; adım ve kat değişimiyle kapalı otoparkta da park ettiğini anlar. Bu veriler yalnızca bu iPhone\'da işlenir.',
   },
   always: {
     title: 'Arka planda kayıt',
     explanation:
-      'Uygulama kapalıyken de yolculuklarını ve park yerini kendiliğinden kaydedebilmek için CarCrumb konumuna her zaman erişmeli. Tercihini sonraki pencerede yapabilirsin; veriler yalnızca bu cihazda kalır.',
+      'Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb\'ın konumuna her zaman erişmesi gerekir. GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS\'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.',
   },
 };
 

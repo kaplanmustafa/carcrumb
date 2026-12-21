@@ -13,9 +13,9 @@
       "bundleIdentifier": "app.carcrumb.ios",
       "supportsTablet": false,
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "CarCrumb, aracını park ettiğin yeri ve yolculuklarını kaydetmek için konumunu kullanır. Veriler yalnızca bu cihazda kalır.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "CarCrumb, uygulama kapalıyken de yolculuklarını ve park yerini otomatik kaydedebilmek için konumunu her zaman kullanır. Veriler yalnızca bu cihazda kalır.",
-        "NSMotionUsageDescription": "CarCrumb, sürüşü ve araçtan inip yürümeye başladığını ayırt etmek için hareket verilerini kullanır; kapalı otoparkta kat değiştirdiğini anlamak için de bu verilerden yararlanır.",
+        "NSLocationWhenInUseUsageDescription": "CarCrumb, aracını nereye park ettiğini hatırlamak ve yolculuklarını kaydetmek için konumunu kullanır. Konum verilerin yalnızca bu iPhone'da saklanır.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilsin diye CarCrumb konumunu arka planda da kullanır. GPS yalnızca sürüş sırasında açılır. Konum verilerin yalnızca bu iPhone'da saklanır.",
+        "NSMotionUsageDescription": "CarCrumb, araçla mı gittiğini yoksa yürüdüğünü ayırt etmek için hareket ve adım verilerini, kapalı otoparkta kat değiştirdiğini anlamak için de basınç değişimini kullanır. Bu veriler yalnızca bu iPhone'da işlenir.",
         "UIBackgroundModes": [
           "location"
         ],

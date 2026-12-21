@@ -1,0 +1,154 @@
+# App Store hazırlığı
+
+Mağaza metinleri, gizlilik beyanı, ekran görüntüleri ve TestFlight adımları. Kurallar: `docs/DECISIONS.md` "App Store ve izinler".
+App Store Connect'te hesap/uygulama oluşturma, ücretli adımlar ve mağazaya ya da TestFlight'a gönderim **kullanıcının onayıyla** yapılır.
+
+Açık kalanlar `{{...}}` ile işaretli.
+
+## Uygulama bilgileri
+
+| Alan | Değer |
+| --- | --- |
+| Ad (≤30) | CarCrumb: Arabam Nerede |
+| Alt başlık (≤30) | Otomatik park ve yolculuk |
+| Paket kimliği | `app.carcrumb.ios` |
+| SKU | `carcrumb-ios` |
+| Birincil dil | Türkçe |
+| Birincil kategori | Navigasyon |
+| İkincil kategori | Seyahat |
+| Fiyat | Ücretsiz (Pro, v2'de uygulama içi satın alma) |
+| Yaş sınırı | 4+ (anketin tüm sorularına "Hayır" / "Yok") |
+| Telif hakkı | 2026 {{SATICI_ADI}} |
+| Gizlilik politikası URL | https://kaplanmustafa.github.io/carcrumb/privacy/ (GitHub Pages açılınca) |
+| Destek URL | https://kaplanmustafa.github.io/carcrumb/support/ |
+| Pazarlama URL | https://kaplanmustafa.github.io/carcrumb/ (isteğe bağlı) |
+| Ülkeler | {{Yalnızca Türkiye / tüm ülkeler}} |
+
+Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
+
+### Anahtar kelimeler (≤100 karakter, virgülle, boşluksuz)
+
+```
+otopark,araç,araba,sürüş,kilometre,km,konum,park yeri,unutma,günlük,kayıt,bluetooth,harita
+```
+
+Uygulamada CarPlay arayüzü olmadığı için "CarPlay" anahtar kelimelerde kullanılmaz (2.3.7 yanıltıcı metadata).
+
+### Tanıtım metni (≤170, onaysız güncellenebilir)
+
+```
+Arabanı nereye park ettiğini bir daha unutma. CarCrumb yolculuklarını ve park yerini kendiliğinden kaydeder; verilerin yalnızca iPhone'unda kalır.
+```
+
+### Açıklama (≤4000)
+
+```
+Arabanı nereye park ettiğini unutma. CarCrumb, sürdüğünü ve park ettiğini kendiliğinden anlar; sen telefonu cebinden çıkarmadan yolculuklarını ve park yerini kaydeder. Ek donanım gerekmez.
+
+ARABAM NEREDE?
+• Park yerin haritada; tek dokunuşla Apple Haritalar'da yürüyüş rotası.
+• Kapalı otoparkta GPS zayıf olsa da araçtan inip yürüdüğünü ve kat değiştirdiğini anlar.
+• Park yanlışsa haritada düzeltebilir ya da elle işaretleyebilirsin.
+
+YOLCULUK GEÇMİŞİ
+• Her yolculuğun saati, süresi, mesafesi ve haritada rotası.
+• Yolculukları bölebilir, birleştirebilir, silebilir ya da elle ekleyebilirsin.
+• Telefon aracının ses sistemine (araç Bluetooth'u ya da CarPlay) bağlıyken yapılan yolculuklar aracına ait sayılır; bağlantı yoksa "Belirsiz" olarak işaretlenir, sen onaylarsın.
+
+GİZLİLİK ÖNCE
+• Hesap yok, sunucu yok, reklam yok, izleme yok.
+• Tüm veriler yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
+• Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tek dokunuşla tüm geçmişi silebilirsin.
+
+PİLİNE SAYGILI
+• GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır.
+
+İZİNLER
+Otomatik kayıt için konum iznini "Her Zaman" olarak, Hareket ve Fitness iznini de açık vermen gerekir. Konum izni vermezsen CarCrumb yine çalışır: park yerini ve yolculukları elle kaydedebilirsin.
+
+Arka planda konum kullanımı pil tüketimini artırabilir.
+```
+
+Son cümle Apple'ın arka plan konum uygulamalarında beklediği pil uyarısıdır.
+
+### Bu sürümdeki yenilikler (ilk sürümde gerekmez)
+
+```
+İlk sürüm.
+```
+
+## App Privacy (Uygulama Gizliliği) yanıtları
+
+- "Do you or your third-party partners collect data from this app?" → **No, we do not collect data from this app.**
+- Sonuç etiketi: **Data Not Collected**.
+- Gerekçe: Apple'ın tanımında "toplama", verinin cihazdan geliştiriciye ya da üçüncü tarafa gitmesidir. CarCrumb hiçbir veriyi cihazdan göndermez. MapKit karoları ve Apple Haritalar'a aktarım Apple çerçevesi/uygulamasıdır (DECISIONS "Harita").
+- `app.json` → `privacyManifests` ile tutarlı: `NSPrivacyTracking: false`, `NSPrivacyCollectedDataTypes: []`.
+- Analitik, çökme raporu ya da reklam SDK'sı eklenirse bu bölüm ve manifest birlikte güncellenmeli.
+
+## İzin metinleri
+
+Sistem penceresinde görünen metinler (`app.json` → `ios.infoPlist`) ve tek butonlu açıklama ekranları (`src/features/permissions/OnboardingScreen.tsx`) aynı şeyi söyler. Apple'ın beklentisi: neden gerektiği, somut bir örnek, verinin nereye gittiği.
+
+| Anahtar | Metin |
+| --- | --- |
+| `NSLocationWhenInUseUsageDescription` | CarCrumb, aracını nereye park ettiğini hatırlamak ve yolculuklarını kaydetmek için konumunu kullanır. Konum verilerin yalnızca bu iPhone'da saklanır. |
+| `NSLocationAlwaysAndWhenInUseUsageDescription` | Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilsin diye CarCrumb konumunu arka planda da kullanır. GPS yalnızca sürüş sırasında açılır. Konum verilerin yalnızca bu iPhone'da saklanır. |
+| `NSMotionUsageDescription` | CarCrumb, araçla mı gittiğini yoksa yürüdüğünü ayırt etmek için hareket ve adım verilerini, kapalı otoparkta kat değiştirdiğini anlamak için de basınç değişimini kullanır. Bu veriler yalnızca bu iPhone'da işlenir. |
+
+Kontrol listesi:
+- [x] Her metin amacı ve verinin cihazda kaldığını söylüyor.
+- [x] "Always" metni arka plan kullanımının nedenini ve GPS'in yalnızca sürüşte açıldığını söylüyor (2.5.4).
+- [x] Hareket metni adım sayar ve basınç (CMPedometer, CMAltimeter) kullanımını da kapsıyor.
+- [x] Açıklama ekranlarında tek buton ("Devam"), reddetme sistem penceresinde (5.1.1(iv)).
+- [x] Konum izni olmadan uygulama çalışıyor (5.1.5, konumsuz mod).
+- [ ] İngilizce yerelleştirme yok; uygulama yalnızca Türkçe (`CFBundleLocalizations: tr`). İngilizce mağaza sayfası eklenirse `InfoPlist.strings` (en) de gerekir.
+
+## İnceleme notları (App Review Information)
+
+```
+CarCrumb records car trips and parking spots automatically, without extra hardware. No account or login is required.
+
+Why background location (2.5.4): trips and parking are detected while the app is closed and the phone is in a pocket. GPS is turned on only during a drive; otherwise the app uses significant-location changes, visits and a geofence around the last parking spot. The attached video shows a trip and a parking spot recorded with the app closed.
+
+Without location permission the app still works: manual parking pin, manual trips and history (5.1.5).
+
+Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages.
+
+All data stays on the device. There is no server, analytics or tracking.
+
+The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuklar (trip history), Ayarlar (settings).
+```
+
+- Demo videosu: telefon cepte, uygulama kapalı; kısa bir sürüş, park ve yürüme; ardından uygulamada yolculuk ve park. {{Saha testinden sonra kullanıcı çeker.}}
+- İletişim: {{AD, TELEFON, E-POSTA}} (yalnızca Apple görür).
+
+## Ekran görüntüleri
+
+- Zorunlu boyut: 6,9 inç iPhone (1320 × 2868). Apple daha küçük ekranlar için bunu ölçekler. iPad yok (`supportsTablet: false`).
+- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli. iPhone Pro Max simülatöründe, saat 9:41, tam pil.
+- Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-permission`, `store-6-always`.
+- Veriler sentetik (`src/features/preview/DesignPreview.tsx`). {{Rota haritası Atlantik ortasında görünüyor; mağaza için gerçekçi bir şehir görünümü kararı bekliyor.}}
+- Gerekirse sonradan başlık metinli çerçeve eklenir (Apple zorunlu tutmuyor).
+
+## TestFlight
+
+Şu an cihaza kurulum EAS'in dahili dağıtımıyla (`preview` profili, ad hoc) yapılıyor. TestFlight bunun yerine:
+cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
+
+1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb: Arabam Nerede", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb-ios`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir.
+2. **Ben:** `eas.json` → `submit.production.ios.ascAppId` alanına bu sayı yazılır.
+3. **Onayla:** `eas build -p ios --profile production` (EAS ücretsiz planının aylık derleme kotasından düşer; ücret yok).
+4. **Onayla (gönderim):** `eas submit -p ios --latest`. İlk seferde EAS bir App Store Connect API anahtarı oluşturmak için Apple girişini ister; giriş kullanıcıda.
+5. Yükleme işlenince (10–30 dk) App Store Connect → TestFlight → **Dahili test**: kullanıcı kendini test edici olarak ekler; iPhone'a TestFlight uygulamasından kurulur. Dahili test Apple incelemesi gerektirmez.
+6. Harici test (başkaları) için Beta App Review gerekir: yukarıdaki inceleme notları ve gizlilik URL'si hazır olmalı.
+
+Şifreleme: `ITSAppUsesNonExemptEncryption: false` ayarlı; her yüklemede ihracat uyumu sorusu çıkmaz.
+
+## Gönderimden önce
+
+- [ ] Gizlilik ve destek sayfalarındaki `{{CONTACT_EMAIL}}` dolduruldu, GitHub Pages açıldı (Pages iş akışı yer tutucu varken yayımlamayı reddeder).
+- [ ] Saha testi tamam, demo videosu çekildi.
+- [ ] `/review` + `security` ajanı App Store öncesi inceleme.
+- [ ] Cloudflare Security Audit (CLAUDE.md "Kurulacak araçlar").
+- [ ] Marka ve isim kontrolleri (DECISIONS "İş modeli ve marka").
+- [ ] Sürüm numarası: `app.json` `version` 1.0.0.

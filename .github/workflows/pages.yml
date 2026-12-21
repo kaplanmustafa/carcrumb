@@ -1,0 +1,33 @@
+# Public site (privacy policy, support) from site/ to GitHub Pages.
+# Manual until Pages is enabled for the repo (Settings → Pages → Source: GitHub Actions).
+name: Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Refuse to publish placeholders
+        run: |
+          if grep -rn '{{CONTACT_EMAIL}}' site/; then echo "Fill in the contact address first"; exit 1; fi
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
