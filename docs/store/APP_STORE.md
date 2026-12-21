@@ -149,7 +149,7 @@ cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 
 ## Gönderimden önce
 
-- [ ] Gizlilik ve destek sayfalarındaki `{{CONTACT_EMAIL}}` dolduruldu, GitHub Pages açıldı (Pages iş akışı yer tutucu varken yayımlamayı reddeder).
+- [x] İletişim adresi yazıldı (kullanıcının seçtiği adres), GitHub Pages açıldı.
 - [ ] Saha testi tamam, demo videosu çekildi.
 - [ ] `/review` + `security` ajanı App Store öncesi inceleme.
 - [ ] Cloudflare Security Audit (CLAUDE.md "Kurulacak araçlar").
