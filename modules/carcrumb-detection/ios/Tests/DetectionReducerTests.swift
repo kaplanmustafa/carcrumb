@@ -599,9 +599,9 @@ final class DetectionReducerTests: XCTestCase {
     let c = sample(41.0, 29.0, speed: 0, at: 600)
     let trip = Trip(startedAt: t0, hadCarLink: true, buffer: [c],
                     stopEvidence: StopEvidence(walkedBefore: 12, walkingRunSince: at(620), lastWalkingEvidenceAt: at(630),
-                                               goodFixSinceWalking: true, gpsTroubleSinceWalking: true,
+                                               lastGoodFixAt: at(610), lastTroubleAt: at(625), gpsAssumedGood: true,
                                                altitudeBaseline: 1.5, maxAltitudeChange: 0.4, floorChangeSince: at(640),
-                                               floorChanged: true, linkDroppedSinceWalking: true),
+                                               floorChanged: true, linkDroppedSinceWalking: true, lastStepCount: 17),
                     pendingStop: PendingStop(candidate: c, walkingSince: at(604), endedAt: at(900)),
                     gpsDegraded: true, candidateExcludedSince: at(604))
     let data = try TraceFormat.makeEncoder().encode(trip)
@@ -610,5 +610,12 @@ final class DetectionReducerTests: XCTestCase {
     let json = #"{"startedAt":1800000000,"hadCarLink":true,"stopEvidence":{"walkedBefore":5}}"#
     let partial = try TraceFormat.makeDecoder().decode(Trip.self, from: Data(json.utf8))
     XCTAssertEqual(partial.stopEvidence, StopEvidence(walkedBefore: 5))
+
+    // An earlier build of this branch wrote sticky flags: good → GPS assumed good (conservative).
+    let legacy = #"{"startedAt":1800000000,"hadCarLink":true,"stopEvidence":{"goodFixSinceWalking":true,"gpsTroubleSinceWalking":true}}"#
+    let old = try TraceFormat.makeDecoder().decode(Trip.self, from: Data(legacy.utf8))
+    XCTAssertEqual(old.stopEvidence?.gpsAssumedGood, true)
+    XCTAssertEqual(old.stopEvidence?.lastTroubleAt, Date.distantPast)
+    XCTAssertEqual(old.stopEvidence?.isGPSWeak(at: at(900), window: 30, signalDegraded: true), false)
   }
 }

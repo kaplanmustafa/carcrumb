@@ -15,7 +15,8 @@ import os
 /// - Main thread / main actor: `LocationSensor` (CLLocationManager needs a run-loop thread;
 ///   CLMonitor + liveUpdates loops are main-actor Tasks). Effects that touch it are sent with
 ///   `DispatchQueue.main.async`, which is FIFO, so startGPS/stopGPS/setGeofence keep order.
-/// - Core Motion handlers: private OperationQueues "carcrumb.motion" / "carcrumb.altimeter";
+/// - Core Motion handlers: private OperationQueues "carcrumb.motion" / "carcrumb.altimeter"
+///   (CMPedometer: its own internal queue);
 ///   they only enqueue here.
 /// - `probeCarAudio`: its own serial queue (blocking AVAudioSession calls), never main or
 ///   `queue`; the car link sensor is paused around it.
@@ -93,6 +94,8 @@ public final class DetectionEngine: @unchecked Sendable {
   private let motion = MotionSensor()
   /// On only while MAYBE_PARKED (reducer effects `startAltimeter` / `stopAltimeter`).
   private let altimeter = AltimeterSensor()
+  /// Step counts ("GPS'siz park" walking evidence); runs exactly when the altimeter runs.
+  private let pedometer = PedometerSensor()
   private let carLink = CarLinkSensor()
   /// Serial queue of `probeCarAudio` (one probe at a time; blocking audio session calls).
   private let probeQueue = DispatchQueue(label: "app.carcrumb.carAudioProbe", qos: .userInitiated)
@@ -128,6 +131,7 @@ public final class DetectionEngine: @unchecked Sendable {
     // Before the restore is enqueued: a restored MAYBE_PARKED starts the altimeter from the
     // engine queue right away, and its first reading (the baseline) must not be dropped.
     altimeter.onEvent = { [weak self] event in self?.send(event) }
+    pedometer.onEvent = { [weak self] event in self?.send(event) }
 
     // 1. Restore first. Enqueued before any sensor can enqueue an event, so FIFO guarantees
     //    the wake event that relaunched us is reduced against the restored state.
@@ -150,7 +154,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
     motion.onEvent = { [weak self] event in self?.send(event) }
     motion.startIfAuthorized()
-    // The altimeter is started by the `startAltimeter` effect (MAYBE_PARKED only).
+    // The altimeter and the pedometer are started by the `startAltimeter` effect (MAYBE_PARKED only).
 
     carLink.onEvent = { [weak self] event in self?.send(event) }
     carLink.onRouteChange = { [weak self] snapshot in
@@ -192,7 +196,7 @@ public final class DetectionEngine: @unchecked Sendable {
       // Accepted car devices may not be loaded yet (database locked at launch).
       loadCarDevicesIfNeeded()
       syncCarLinkLevel(now: now)
-    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal:
+    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps:
       syncCarLinkLevel(now: now)
     default:
       break
@@ -550,8 +554,10 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.clearGeofence() }
       case .startAltimeter:
         altimeter.start()
+        pedometer.start()
       case .stopAltimeter:
         altimeter.stop()
+        pedometer.stop()
       }
     }
   }
@@ -697,6 +703,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.sessionDevices.removeAll()
       if old.isGPSState { self.onMain { $0.stopGPS() } }
       self.altimeter.stop() // no-op unless it was MAYBE_PARKED
+      self.pedometer.stop()
 
       // 2. Database.
       do { try self.store.deleteAllHistory() } catch { databaseFailed = true }

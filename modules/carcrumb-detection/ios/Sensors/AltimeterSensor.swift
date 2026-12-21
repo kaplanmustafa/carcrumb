@@ -3,7 +3,7 @@ import Foundation
 
 /// Barometric relative altitude for "GPS'siz park" (docs/DECISIONS.md, 21 Dec 2026): a floor
 /// change after leaving the car in an indoor car park. Runs only while the state is
-/// MAYBE_PARKED (`startAltimeter` / `stopAltimeter` effects).
+/// MAYBE_PARKED (`startAltimeter` / `stopAltimeter` effects, together with `PedometerSensor`).
 ///
 /// Threading: CMAltimeter calls the handler on `callbackQueue`, a private serial
 /// OperationQueue; the handler only maps the value and passes it to `onEvent`, which enqueues
@@ -19,9 +19,9 @@ import Foundation
 /// (so a level held after a floor change is read again within `maxInterval`: the reducer needs
 /// two readings 10 s apart).
 ///
-/// Each `start` begins a new generation; a handler call queued by an earlier session (stop →
-/// start before the queue drained) carries the old generation and is dropped, so it can never
-/// become the new session's baseline.
+/// Each `start` begins a new `SensorSession` generation; a handler call queued by an earlier
+/// session carries the old generation and is dropped, so it can never become the new
+/// session's baseline.
 final class AltimeterSensor: @unchecked Sendable {
   var onEvent: (@Sendable (DetectionEvent) -> Void)?
 
@@ -33,8 +33,7 @@ final class AltimeterSensor: @unchecked Sendable {
     return q
   }()
   private let lock = NSLock()
-  private var running = false
-  private var generation = 0
+  private var session = SensorSession()
   private var lastSent: (meters: Double, at: Date)?
 
   private let minChange: Double = 0.25
@@ -46,31 +45,26 @@ final class AltimeterSensor: @unchecked Sendable {
   func start() {
     guard Self.isAvailable, Self.isAuthorized else { return }
     lock.lock(); defer { lock.unlock() }
-    guard !running else { return }
-    running = true
+    guard let generation = session.start() else { return }
     lastSent = nil
-    generation &+= 1
-    let session = generation
     altimeter.startRelativeAltitudeUpdates(to: callbackQueue) { [weak self] data, error in
       guard let self, error == nil, let data else { return }
-      self.deliver(data.relativeAltitude.doubleValue, at: Date(), session: session)
+      self.deliver(data.relativeAltitude.doubleValue, at: Date(), session: generation)
     }
   }
 
   func stop() {
     lock.lock(); defer { lock.unlock() }
-    guard running else { return }
-    running = false
+    guard session.stop() else { return }
     lastSent = nil
-    generation &+= 1
     altimeter.stopRelativeAltitudeUpdates()
   }
 
-  private func deliver(_ meters: Double, at now: Date, session: Int) {
+  private func deliver(_ meters: Double, at now: Date, session generation: Int) {
     lock.lock()
     // A late callback after stop() (or from a previous session) must not reach the reducer as
     // a new baseline.
-    guard running, session == generation, meters.isFinite else { lock.unlock(); return }
+    guard session.accepts(generation), meters.isFinite else { lock.unlock(); return }
     let send: Bool
     if let last = lastSent {
       send = abs(meters - last.meters) >= minChange || now.timeIntervalSince(last.at) >= maxInterval

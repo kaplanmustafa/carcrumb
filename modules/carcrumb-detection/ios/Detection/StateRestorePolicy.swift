@@ -84,6 +84,7 @@ public enum StateRestorePolicy {
         if var evidence = trip.stopEvidence {
           evidence.altitudeBaseline = nil
           evidence.floorChangeSince = nil
+          evidence.lastStepCount = nil // the pedometer restarts from 0 as well
           trip.stopEvidence = evidence
         }
         return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter])

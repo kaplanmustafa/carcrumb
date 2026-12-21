@@ -113,6 +113,15 @@ describe('anonymize-trace: locationSignal events (21 Dec 2026)', () => {
   });
 });
 
+describe('anonymize-trace: steps events (21 Dec 2026)', () => {
+  it('copies count unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { count: 42, type: 'steps' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ count: 42, type: 'steps' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+  });
+});
+
 describe('anonymize-trace: altitude events (21 Dec 2026)', () => {
   it('copies relativeMeters unchanged and only shifts the time', () => {
     const line = JSON.stringify({ event: { relativeMeters: -3.25, type: 'altitude' }, t: T0 });

@@ -88,10 +88,17 @@ public struct DetectionConfig: Equatable, Sendable {
   /// low park at the stop point with car link, `uncertain` without; end = when the car stopped.
   /// Movement evidence is GPS speed > `maxWalkingSpeed` only (DECISIONS "Park noktası").
   public var drivingHardStationaryTimeout: TimeInterval = 60 * 60
-  /// "GPS'siz park" (21 Dec 2026): while GPS is weak in MAYBE_PARKED (no fix with accuracy
-  /// <= `goodAccuracy` and a known speed since the walking start), this much cumulative
-  /// Core Motion walking / running since the walking start confirms the park (low).
+  /// "GPS'siz park" (21 Dec 2026): while GPS is weak in MAYBE_PARKED (see `weakGpsWindow`),
+  /// this much cumulative walking / running since the walking start confirms the park (low).
   public var weakGpsWalkConfirm: TimeInterval = 30
+  /// "GPS'siz park" sliding window: GPS is weak when no fix with accuracy <= `goodAccuracy`
+  /// and a known speed was taken within this long, and there is positive evidence of poor GPS
+  /// (`StopEvidence.isGPSWeak`).
+  public var weakGpsWindow: TimeInterval = 30
+  /// Safety net ("GPS'siz park", 21 Dec 2026): an unlinked trip whose MAYBE_PARKED timeout is
+  /// reached with at least this much cumulative walking since the walking start writes a LOW
+  /// "Olası park" (uncertain trip, no geofence) instead of no park.
+  public var timeoutWalkPark: TimeInterval = 60
   /// "GPS'siz park": relative altitude change (CMAltimeter, metres) since the first reading in
   /// MAYBE_PARKED that counts as a floor change and confirms the park (low) while GPS is weak.
   public var floorChangeMeters: Double = 2.5
@@ -100,7 +107,7 @@ public struct DetectionConfig: Equatable, Sendable {
   /// door or the car park ventilation, does not count).
   public var floorChangeMinDuration: TimeInterval = 10
   /// "GPS'siz park": an open walking run counts at most this long past its latest walking
-  /// evidence (walking / running report, fix at walking speed).
+  /// evidence (walking / running report, fix at walking speed, rising pedometer step count).
   public var walkingEvidenceGrace: TimeInterval = 10
   /// "GPS'siz park": `maybeParkedTimeout` while GPS is weak.
   public var maybeParkedTimeoutWeakGps: TimeInterval = 5 * 60
@@ -245,62 +252,84 @@ extension Trip: Codable {
 }
 
 /// What MAYBE_PARKED has seen since the walking start (docs/DECISIONS.md "GPS'siz park",
-/// "Kısa durak"). No coordinates; relative altitude only.
+/// "Kısa durak"). No coordinates; relative altitude and step counts only.
 public struct StopEvidence: Equatable, Sendable {
   /// Walking / running time of runs that already ended (seconds).
   public var walkedBefore: TimeInterval
   /// Start of the walking / running run in progress; nil when the last activity was not walking.
   public var walkingRunSince: Date?
-  /// Latest evidence that the user is still walking (a walking / running report or a fix at
-  /// walking speed). An open run counts only up to this + `walkingEvidenceGrace`, so a run whose
-  /// end Core Motion never reported does not grow forever.
+  /// Latest evidence that the user is still walking (a walking / running report, a fix at
+  /// walking speed, a rising pedometer step count). An open run counts at most
+  /// `walkingEvidenceGrace` past this, so a run whose end Core Motion never reported does not
+  /// grow forever.
   public var lastWalkingEvidenceAt: Date?
-  /// A fix with accuracy in [0, `goodAccuracy`] and a known speed (>= 0), taken at or after the
-  /// walking start, was seen.
-  public var goodFixSinceWalking: Bool
-  /// Positive evidence of poor GPS since the walking start: the location sensor reported
-  /// "location unavailable" / "accuracy limited", or a fix came with poor accuracy or unknown
-  /// speed. Mere absence of fixes (liveUpdates paused while stationary) is not evidence.
-  public var gpsTroubleSinceWalking: Bool
+  /// Timestamp of the latest fix with accuracy in [0, `goodAccuracy`] and a known speed (>= 0)
+  /// (also from before the walking start, seeded from the buffer). "GPS zayıf" needs none
+  /// within `weakGpsWindow` (sliding window, 21 Dec 2026).
+  public var lastGoodFixAt: Date?
+  /// Latest positive evidence of poor GPS: a fix with poor accuracy or unknown speed, or a
+  /// `locationSignal(degraded: true)`. Counts only if it is not older than `lastGoodFixAt`.
+  /// Mere absence of fixes (liveUpdates paused while stationary) is never evidence.
+  public var lastTroubleAt: Date?
+  /// Restored from an older build without evidence: GPS is assumed good for this stop (no
+  /// weak-GPS park, normal timeout).
+  public var gpsAssumedGood: Bool
   /// First CMAltimeter reading after the altimeter started (relative metres). The altimeter
   /// restarts from 0 in a new process, so a restore clears it.
   public var altitudeBaseline: Double?
   /// Largest |altitude - baseline| seen (metres).
   public var maxAltitudeChange: Double
-  /// First reading of the current run of readings at least `floorChangeMeters` from the baseline.
+  /// First reading of the current run of readings at least `floorChangeMeters` from the
+  /// baseline, all taken while GPS was weak.
   public var floorChangeSince: Date?
-  /// A floor change persisted (readings ≥ `floorChangeMeters` spanning ≥ `floorChangeMinDuration`).
+  /// A floor change persisted while GPS was weak (readings ≥ `floorChangeMeters` spanning ≥
+  /// `floorChangeMinDuration`).
   public var floorChanged: Bool
   /// The car link was not connected at some point since the walking start (also: never had
   /// one). A stop with the link connected the whole time is never split ("Kısa durak").
   public var linkDroppedSinceWalking: Bool
+  /// Latest CMPedometer step count of the current pedometer session (counts from 0 at each
+  /// start; a restore clears it).
+  public var lastStepCount: Int?
 
   public init(
     walkedBefore: TimeInterval = 0,
     walkingRunSince: Date? = nil,
     lastWalkingEvidenceAt: Date? = nil,
-    goodFixSinceWalking: Bool = false,
-    gpsTroubleSinceWalking: Bool = false,
+    lastGoodFixAt: Date? = nil,
+    lastTroubleAt: Date? = nil,
+    gpsAssumedGood: Bool = false,
     altitudeBaseline: Double? = nil,
     maxAltitudeChange: Double = 0,
     floorChangeSince: Date? = nil,
     floorChanged: Bool = false,
-    linkDroppedSinceWalking: Bool = false
+    linkDroppedSinceWalking: Bool = false,
+    lastStepCount: Int? = nil
   ) {
     self.walkedBefore = walkedBefore
     self.walkingRunSince = walkingRunSince
     self.lastWalkingEvidenceAt = lastWalkingEvidenceAt
-    self.goodFixSinceWalking = goodFixSinceWalking
-    self.gpsTroubleSinceWalking = gpsTroubleSinceWalking
+    self.lastGoodFixAt = lastGoodFixAt
+    self.lastTroubleAt = lastTroubleAt
+    self.gpsAssumedGood = gpsAssumedGood
     self.altitudeBaseline = altitudeBaseline
     self.maxAltitudeChange = maxAltitudeChange
     self.floorChangeSince = floorChangeSince
     self.floorChanged = floorChanged
     self.linkDroppedSinceWalking = linkDroppedSinceWalking
+    self.lastStepCount = lastStepCount
   }
 
-  /// "GPS zayıf": no good fix since the walking start AND positive evidence of poor GPS.
-  public var isGPSWeak: Bool { !goodFixSinceWalking && gpsTroubleSinceWalking }
+  /// "GPS zayıf" at `now` (sliding window): no good fix within `window`, AND positive evidence
+  /// of poor GPS (the location signal is degraded now, or a poor fix / degraded report not
+  /// older than the last good fix).
+  public func isGPSWeak(at now: Date, window: TimeInterval, signalDegraded: Bool) -> Bool {
+    if gpsAssumedGood { return false }
+    if let good = lastGoodFixAt, now.timeIntervalSince(good) < window { return false }
+    if signalDegraded { return true }
+    guard let trouble = lastTroubleAt else { return false }
+    return lastGoodFixAt.map { trouble >= $0 } ?? true
+  }
 
   /// Cumulative walking / running up to `now`. The run in progress counts up to `now`, but at
   /// most `grace` past its latest walking evidence.
@@ -314,25 +343,32 @@ public struct StopEvidence: Equatable, Sendable {
 
 extension StopEvidence: Codable {
   private enum CodingKeys: String, CodingKey {
-    case walkedBefore, walkingRunSince, lastWalkingEvidenceAt, goodFixSinceWalking, gpsTroubleSinceWalking
-    case altitudeBaseline, maxAltitudeChange, floorChangeSince, floorChanged, linkDroppedSinceWalking
+    case walkedBefore, walkingRunSince, lastWalkingEvidenceAt, lastGoodFixAt, lastTroubleAt, gpsAssumedGood
+    case altitudeBaseline, maxAltitudeChange, floorChangeSince, floorChanged, linkDroppedSinceWalking, lastStepCount
+    // Written by an earlier build of this branch (sticky flags); read only.
+    case goodFixSinceWalking, gpsTroubleSinceWalking
   }
 
   /// Every field optional on decode, so later additions keep old `state.json` files readable.
-  /// Missing values take the conservative side (no park, no split).
+  /// Missing values take the conservative side (no park, no split). The sticky
+  /// `goodFixSinceWalking` of an earlier build maps to `gpsAssumedGood`.
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
+    let legacyGood = try c.decodeIfPresent(Bool.self, forKey: .goodFixSinceWalking) ?? false
+    let legacyTrouble = try c.decodeIfPresent(Bool.self, forKey: .gpsTroubleSinceWalking) ?? false
     self.init(
       walkedBefore: try c.decodeIfPresent(TimeInterval.self, forKey: .walkedBefore) ?? 0,
       walkingRunSince: try c.decodeIfPresent(Date.self, forKey: .walkingRunSince),
       lastWalkingEvidenceAt: try c.decodeIfPresent(Date.self, forKey: .lastWalkingEvidenceAt),
-      goodFixSinceWalking: try c.decodeIfPresent(Bool.self, forKey: .goodFixSinceWalking) ?? false,
-      gpsTroubleSinceWalking: try c.decodeIfPresent(Bool.self, forKey: .gpsTroubleSinceWalking) ?? false,
+      lastGoodFixAt: try c.decodeIfPresent(Date.self, forKey: .lastGoodFixAt),
+      lastTroubleAt: try c.decodeIfPresent(Date.self, forKey: .lastTroubleAt) ?? (legacyTrouble ? .distantPast : nil),
+      gpsAssumedGood: try c.decodeIfPresent(Bool.self, forKey: .gpsAssumedGood) ?? legacyGood,
       altitudeBaseline: try c.decodeIfPresent(Double.self, forKey: .altitudeBaseline),
       maxAltitudeChange: try c.decodeIfPresent(Double.self, forKey: .maxAltitudeChange) ?? 0,
       floorChangeSince: try c.decodeIfPresent(Date.self, forKey: .floorChangeSince),
       floorChanged: try c.decodeIfPresent(Bool.self, forKey: .floorChanged) ?? false,
-      linkDroppedSinceWalking: try c.decodeIfPresent(Bool.self, forKey: .linkDroppedSinceWalking) ?? false)
+      linkDroppedSinceWalking: try c.decodeIfPresent(Bool.self, forKey: .linkDroppedSinceWalking) ?? false,
+      lastStepCount: try c.decodeIfPresent(Int.self, forKey: .lastStepCount))
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -340,13 +376,15 @@ extension StopEvidence: Codable {
     try c.encode(walkedBefore, forKey: .walkedBefore)
     try c.encodeIfPresent(walkingRunSince, forKey: .walkingRunSince)
     try c.encodeIfPresent(lastWalkingEvidenceAt, forKey: .lastWalkingEvidenceAt)
-    try c.encode(goodFixSinceWalking, forKey: .goodFixSinceWalking)
-    try c.encode(gpsTroubleSinceWalking, forKey: .gpsTroubleSinceWalking)
+    try c.encodeIfPresent(lastGoodFixAt, forKey: .lastGoodFixAt)
+    try c.encodeIfPresent(lastTroubleAt, forKey: .lastTroubleAt)
+    try c.encode(gpsAssumedGood, forKey: .gpsAssumedGood)
     try c.encodeIfPresent(altitudeBaseline, forKey: .altitudeBaseline)
     try c.encode(maxAltitudeChange, forKey: .maxAltitudeChange)
     try c.encodeIfPresent(floorChangeSince, forKey: .floorChangeSince)
     try c.encode(floorChanged, forKey: .floorChanged)
     try c.encode(linkDroppedSinceWalking, forKey: .linkDroppedSinceWalking)
+    try c.encodeIfPresent(lastStepCount, forKey: .lastStepCount)
   }
 }
 
@@ -417,6 +455,9 @@ public enum DetectionEvent: Equatable, Sendable {
   /// "accuracy limited". Sent on change only. A `stationary` pause (no fixes while the device
   /// stands still) is NOT degraded: absence of fixes alone never makes GPS weak ("GPS'siz park").
   case locationSignal(degraded: Bool)
+  /// CMPedometer step count since the pedometer started (on only while MAYBE_PARKED, together
+  /// with the altimeter). A rising count is walking evidence ("GPS'siz park").
+  case steps(count: Int)
   /// Periodic tick so time-based transitions happen without new sensor data.
   case tick
 }
@@ -434,8 +475,9 @@ public enum Effect: Equatable, Codable, Sendable {
   /// Never emitted by the reducer (Karar D: the park geofence changes only with a new park).
   /// Kept for the "delete history" flow.
   case clearGeofence
-  /// CMAltimeter relative altitude updates on (entering MAYBE_PARKED) / off (leaving it, by any
-  /// path). The reducer takes the first reading after the start as the baseline.
+  /// MAYBE_PARKED sensors on (entering MAYBE_PARKED) / off (leaving it, by any path): the
+  /// CMAltimeter relative altitude AND the CMPedometer step count (the names predate the
+  /// pedometer). The reducer takes the first altitude reading after the start as the baseline.
   case startAltimeter
   case stopAltimeter
 }

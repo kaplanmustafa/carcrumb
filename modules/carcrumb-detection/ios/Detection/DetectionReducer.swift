@@ -10,17 +10,20 @@ import Foundation
 ///   `parkConfirmDistance` away from the stop point (minus the sample's accuracy), at walking
 ///   speed, with the car link disconnected. Duration alone never confirms a high-confidence park.
 /// - "GPS'siz park" (21 Dec 2026): GPS is "weak" in MAYBE_PARKED while no fix with accuracy in
-///   [0, `goodAccuracy`] and a known speed was taken since the walking start AND there is
+///   [0, `goodAccuracy`] and a known speed was taken in the last `weakGpsWindow` (sliding
+///   window: also when the user walks from an outdoor car into a building) AND there is
 ///   positive evidence of poor GPS (liveUpdates "location unavailable" / "accuracy limited",
 ///   or a poor / unknown-speed fix); no fixes because liveUpdates paused at standstill is not
 ///   weak. While weak, and with the car link not connected, either `weakGpsWalkConfirm` of
 ///   cumulative Core Motion walking / running since the walking start (an open run counts up
-///   to its latest walking evidence + `walkingEvidenceGrace`), or a relative altitude change of
-///   `floorChangeMeters` persisting `floorChangeMinDuration` (CMAltimeter, on only in
+///   to its latest walking evidence + `walkingEvidenceGrace`; evidence = walking reports,
+///   walking-speed fixes, rising CMPedometer step counts), or a relative altitude change of
+///   `floorChangeMeters` persisting `floorChangeMinDuration` while weak (CMAltimeter, on only in
 ///   MAYBE_PARKED) replaces the distance rule. A park confirmation wins over "Kısa durak".
 ///   Such a park is always LOW; for an unlinked trip "Bağlantısız park" applies. While weak the
 ///   MAYBE_PARKED timeout is `maybeParkedTimeoutWeakGps` instead of `maybeParkedTimeout`.
-///   With good GPS the distance rule above is unchanged.
+///   With good GPS the distance rule above is unchanged. Safety net: an unlinked trip whose
+///   MAYBE_PARKED timeout is reached with `timeoutWalkPark` of walking writes a LOW "Olası park".
 /// - "Kısa durak" (21 Dec 2026): when the car link was not connected at some point during the
 ///   stop, and the car is back at `drivingSpeed` after a stop of at least
 ///   `shortStopMin` (walking start → Core Motion `automotive`, or → the fast fix itself) with at
@@ -49,7 +52,7 @@ import Foundation
 ///   ("Olası park (araç bağlantısı yok)") but emits no `setGeofence`: it may have been a bus or
 ///   a taxi, so the next trip's wake-up stays at the previous park (docs/DECISIONS.md
 ///   "Bağlantısız park", 20 Dec 2026). Its timeout paths (Karar A/B, hard cap, stale restore)
-///   still write no park.
+///   still write no park, except the MAYBE_PARKED timeout safety net (`timeoutWalkPark`).
 /// - The geofence only changes with a new park of a car-linked trip (Karar D); the reducer
 ///   never clears it.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
@@ -162,10 +165,10 @@ public struct DetectionReducer: Sendable {
       }
       // `automotive` alone is not movement evidence (idling vibration flips it).
 
-    case .wake, .tick, .altitude:
+    case .wake, .tick, .altitude, .steps:
       // Wake is not movement evidence either (SLC/visit are coarse and fire at standstill);
-      // the engine re-syncs the car link level before reducing a wake instead. Altitude is
-      // only used in MAYBE_PARKED (the altimeter is off otherwise).
+      // the engine re-syncs the car link level before reducing a wake instead. Altitude and
+      // steps are only used in MAYBE_PARKED (altimeter and pedometer are off otherwise).
       break
     }
     return checkDrivingTimeout(trip, now: now)
@@ -264,16 +267,10 @@ public struct DetectionReducer: Sendable {
       }
 
     case let .location(sample):
-      if sample.timestamp >= walkingSince {
-        if isKnownSpeedGoodFix(sample) {
-          evidence.goodFixSinceWalking = true
-        } else {
-          // Poor accuracy or unknown speed: positive evidence of weak GPS.
-          evidence.gpsTroubleSinceWalking = true
-        }
-        if isWalkingSpeed(sample) {
-          evidence.lastWalkingEvidenceAt = max(evidence.lastWalkingEvidenceAt ?? now, now)
-        }
+      noteGPSQuality(sample, in: &evidence)
+      if sample.timestamp >= walkingSince, isWalkingSpeed(sample) {
+        // Extends an open run only: a creeping car (jam) moves at walking speed too.
+        noteWalkingEvidence(at: now, opensRun: false, in: &evidence)
       }
       // The user is walking: fixes may be pedestrian standstills, so they never update the
       // stop point here (only driving speed resets it).
@@ -317,14 +314,21 @@ public struct DetectionReducer: Sendable {
 
     case let .locationSignal(degraded):
       trip.gpsDegraded = degraded
-      if degraded { evidence.gpsTroubleSinceWalking = true }
+      if degraded { evidence.lastTroubleAt = max(evidence.lastTroubleAt ?? now, now) }
+
+    case let .steps(count):
+      // CMPedometer: a rising step count is walking evidence, like a walking report (opens a
+      // run if none is open). A lower count is a new pedometer session (restart): new reference.
+      if count > (evidence.lastStepCount ?? 0) { noteWalkingEvidence(at: now, opensRun: true, in: &evidence) }
+      evidence.lastStepCount = count
 
     case let .altitude(relativeMeters):
       // First reading after the altimeter started is the baseline (the car's floor).
       if let baseline = evidence.altitudeBaseline {
         let change = abs(relativeMeters - baseline)
         evidence.maxAltitudeChange = max(evidence.maxAltitudeChange, change)
-        if change >= config.floorChangeMeters {
+        // Counts only while GPS is weak (a ramp or hill walked with good GPS is not a floor).
+        if change >= config.floorChangeMeters, isWeak(evidence, trip: trip, now: now) {
           // Must persist: two or more readings at least `floorChangeMinDuration` apart.
           if let since = evidence.floorChangeSince {
             if now.timeIntervalSince(since) >= config.floorChangeMinDuration { evidence.floorChanged = true }
@@ -360,12 +364,20 @@ public struct DetectionReducer: Sendable {
     if let parked = weakGpsPark(trip, evidence: evidence, candidate: candidate, now: now) {
       return parked
     }
-    let timeout = evidence.isGPSWeak ? config.maybeParkedTimeoutWeakGps : config.maybeParkedTimeout
+    let timeout = isWeak(evidence, trip: trip, now: now) ? config.maybeParkedTimeoutWeakGps : config.maybeParkedTimeout
     if now.timeIntervalSince(walkingSince) >= timeout {
       // Car link still connected: no park (Karar C); back to the same trip in DRIVING.
       // Karar B and the hard cap bound GPS from there.
       if trip.carLinkConnected { return backToDriving(trip, walkingSince: walkingSince, proven: false, now: now) }
       trip.stopEvidence = nil
+      // Safety net ("GPS'siz park", 21 Dec 2026): an unlinked trip with enough walking since
+      // the walking start gets a LOW "Olası park" (uncertain, no geofence) instead of none.
+      // Ends at the walking start like every timeout. Linked trips: unchanged.
+      if !trip.hadCarLink,
+         evidence.walked(until: now, grace: config.walkingEvidenceGrace) >= config.timeoutWalkPark {
+        let (point, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: true)
+        return (.parked(point), [.stopGPS] + closing)
+      }
       return maybeParkedTimedOut(trip, candidate: candidate, walkingSince: walkingSince)
     }
     return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [])
@@ -377,7 +389,7 @@ public struct DetectionReducer: Sendable {
   private func weakGpsPark(
     _ trip: Trip, evidence: StopEvidence, candidate: LocationSample, now: Date
   ) -> (DetectionState, [Effect])? {
-    guard evidence.isGPSWeak, !trip.carLinkConnected else { return nil }
+    guard isWeak(evidence, trip: trip, now: now), !trip.carLinkConnected else { return nil }
     let walked = evidence.walked(until: now, grace: config.walkingEvidenceGrace)
     guard walked >= config.weakGpsWalkConfirm || evidence.floorChanged else { return nil }
     return finishTrip(trip, candidate: candidate, now: now, forceLow: true)
@@ -492,25 +504,46 @@ public struct DetectionReducer: Sendable {
   // MARK: Stop evidence
 
   /// Evidence at the walking start: a walking run open since then (evidence: this report);
-  /// GPS counts as good if the buffer already holds a good fix with known speed taken at or
-  /// after it (late report), and as troubled if the location signal is degraded or a poor fix
-  /// was taken at or after it.
+  /// GPS quality seeded from the buffer (latest good fix, latest poor fix, before or after the
+  /// walking start: the sliding window does not care) and the current location signal.
   private func startEvidence(_ trip: Trip, walkingSince: Date, now: Date) -> StopEvidence {
     let walking = trip.lastActivity == .walking || trip.lastActivity == .running
-    let since = trip.buffer.filter { $0.timestamp >= walkingSince }
-    return StopEvidence(
+    var evidence = StopEvidence(
       walkingRunSince: walking ? walkingSince : nil,
       lastWalkingEvidenceAt: walking ? max(walkingSince, now) : nil,
-      goodFixSinceWalking: since.contains(where: isKnownSpeedGoodFix),
-      gpsTroubleSinceWalking: trip.gpsDegraded || since.contains { !isKnownSpeedGoodFix($0) },
       linkDroppedSinceWalking: !trip.carLinkConnected)
+    for sample in trip.buffer { noteGPSQuality(sample, in: &evidence) }
+    if trip.gpsDegraded { evidence.lastTroubleAt = max(evidence.lastTroubleAt ?? now, now) }
+    return evidence
+  }
+
+  /// "GPS zayıf" now (sliding window, `StopEvidence.isGPSWeak`).
+  private func isWeak(_ evidence: StopEvidence, trip: Trip, now: Date) -> Bool {
+    evidence.isGPSWeak(at: now, window: config.weakGpsWindow, signalDegraded: trip.gpsDegraded)
+  }
+
+  /// A good fix with known speed moves `lastGoodFixAt`; any other fix (poor accuracy, unknown
+  /// speed) is positive evidence of weak GPS (`lastTroubleAt`). Dated by the fix.
+  private func noteGPSQuality(_ sample: LocationSample, in evidence: inout StopEvidence) {
+    if isKnownSpeedGoodFix(sample) {
+      evidence.lastGoodFixAt = max(evidence.lastGoodFixAt ?? sample.timestamp, sample.timestamp)
+    } else {
+      evidence.lastTroubleAt = max(evidence.lastTroubleAt ?? sample.timestamp, sample.timestamp)
+    }
+  }
+
+  /// Walking evidence at `at`: extends the open run (`walkingEvidenceGrace`); `opensRun`
+  /// (pedometer steps) also opens one when none is open, like a walking report.
+  private func noteWalkingEvidence(at: Date, opensRun: Bool, in evidence: inout StopEvidence) {
+    if opensRun, evidence.walkingRunSince == nil { evidence.walkingRunSince = at }
+    evidence.lastWalkingEvidenceAt = max(evidence.lastWalkingEvidenceAt ?? at, at)
   }
 
   /// MAYBE_PARKED restored without `stopEvidence` (older build): conservative, GPS assumed
   /// good so the weak-GPS rule cannot park on missing data.
   private func restoredEvidence(_ trip: Trip, walkingSince: Date, now: Date) -> StopEvidence {
     var evidence = startEvidence(trip, walkingSince: walkingSince, now: now)
-    evidence.goodFixSinceWalking = true
+    evidence.gpsAssumedGood = true
     return evidence
   }
 
