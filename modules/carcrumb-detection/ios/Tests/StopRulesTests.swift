@@ -296,41 +296,101 @@ final class GPSWeakParkTests: StopRulesTestCase {
     XCTAssertTrue(hasGeofence(effects))
   }
 
-  /// CMPedometer as the only continuing walking evidence (Core Motion reported walking once):
-  /// rising step counts extend the run, so 30 s of walking with weak GPS confirm.
-  func testPedometerStepsAloneConfirm() {
+  /// Pedometer steps extend an open Core Motion run up to the step-proven time, without the
+  /// +10 s grace: 1.8 steps per second, each update capped by the gap since the previous one.
+  func testPedometerStepsExtendOpenRunWithoutGrace() {
     let events = driveToStop() + [
       degraded(603),
-      (605, .motion(.walking)),
-      (612, .steps(count: 9)),
-      (622, .steps(count: 22)),
-      (632, .steps(count: 35)),
+      (605, .motion(.walking)), // report grace: up to 615
+      (612, .steps(count: 13)), // 7.2 s of steps, capped by the 7 s gap → run proven to 612
+      (622, .steps(count: 31)), // 10 s → 622
+      (632, .steps(count: 49)), // 10 s → 632
       (634, .tick),
+      (640, .tick),
     ]
-    XCTAssertEqual(run(events).0.name, "MAYBE_PARKED", "29 s")
-    XCTAssertEqual(run(events + [(636, .tick)]).0.name, "PARKED", "31 s")
+    let (state, _) = run(events)
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(trip.stopEvidence?.walked(until: at(640), grace: 10) ?? 0, 27, accuracy: 0.001, "no grace after the last step update")
+    XCTAssertEqual(run(events + [(642, .steps(count: 67))]).0.name, "PARKED", "37 s")
     // Without the steps the run counts only to 605 + 10 s.
     let (noSteps, _) = run(driveToStop() + [degraded(603), (605, .motion(.walking)), (636, .tick)])
     XCTAssertEqual(noSteps.name, "MAYBE_PARKED")
   }
 
-  /// Steps open a run after Core Motion said stationary; an unchanged or lower count (a new
-  /// pedometer session counting from 0) is not evidence, it only becomes the new reference.
-  func testStepCountsOpenRunsAndLowerCountIsANewReference() {
-    let base = driveToStop() + [
+  /// Pedometer only (Core Motion said stationary right after the walking start): 60 steps ≈
+  /// 33 s of walking confirm the 30 s rule with weak GPS.
+  func testPedometerOnly60StepsConfirm() {
+    let events = driveToStop() + [
       degraded(603),
       (605, .motion(.walking)),
-      (610, .motion(.stationary, startedAt: at(610))), // 5 s walked
-      (620, .steps(count: 40)), // opens a run at 620
-      (625, .steps(count: 40)), // unchanged: no evidence
+      (606, .motion(.stationary, startedAt: at(606))), // 1 s
+      (615, .steps(count: 20)), // 11.1 s of steps, capped by the 10 s gap since 605
+      (627, .steps(count: 40)), // 11.1 s
+      (638, .tick), // 22.1 s
     ]
-    guard case let .maybeParked(trip, _, _) = run(base).0 else { return XCTFail("not MAYBE_PARKED") }
-    XCTAssertEqual(trip.stopEvidence?.walkingRunSince, at(620))
-    XCTAssertEqual(trip.stopEvidence?.lastWalkingEvidenceAt, at(620))
-    let (lower, _) = run(base + [(628, .steps(count: 3))])
-    guard case let .maybeParked(lowerTrip, _, _) = lower else { return XCTFail("not MAYBE_PARKED") }
-    XCTAssertEqual(lowerTrip.stopEvidence?.lastStepCount, 3)
-    XCTAssertEqual(lowerTrip.stopEvidence?.lastWalkingEvidenceAt, at(620), "a lower count is no evidence")
+    XCTAssertEqual(run(events).0.name, "MAYBE_PARKED")
+    let (state, effects) = run(events + [(639, .steps(count: 60))]) // 33.2 s
+    XCTAssertEqual(state.name, "PARKED")
+    XCTAssertTrue(effects.contains(.endTrip(status: .confirmed, endedAt: at(639))))
+  }
+
+  /// Walk / stop cycles: a late update after a long pause adds only the time of its steps; an
+  /// unchanged count adds nothing; a lower count (new pedometer session) is only a reference.
+  func testWalkStopCyclesDoNotInflate() {
+    let events = driveToStop() + [
+      (605, .motion(.walking)),
+      (615, .motion(.stationary, startedAt: at(615))), // 10 s
+      (620, .steps(count: 18)), // 10 s (no run open)
+      (640, .steps(count: 18)), // unchanged
+      (700, .steps(count: 27)), // 9 steps = 5 s, not the 60 s gap
+      (710, .motion(.walking, startedAt: at(709))),
+      (716, .motion(.stationary, startedAt: at(715))), // 6 s
+      (760, .steps(count: 36)), // 5 s
+      (770, .steps(count: 3)), // new session: reference only
+      (800, .tick),
+    ]
+    let (state, _) = run(events)
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(trip.stopEvidence?.walked(until: at(800), grace: 10) ?? 0, 36, accuracy: 0.001)
+    XCTAssertEqual(trip.stopEvidence?.lastStepCount, 3)
+    XCTAssertNil(trip.stopEvidence?.walkingRunSince)
+  }
+
+  /// Re-review 1: a single false `walking` report in a jam / tunnel, then 40 s of 1.5 m/s fixes
+  /// with 80 m accuracy, no car link: the poor fixes are weakness evidence but not walking
+  /// evidence, so the run ends at 605 + 10 s and nothing parks; the car moving on returns to
+  /// DRIVING (Core Motion automotive or a fix at vehicle speed).
+  func testPoorWalkingSpeedFixesInJamDoNotPark() {
+    var events = driveToStop(linked: false) + [(605, .motion(.walking))]
+    for (i, s) in stride(from: 610.0, through: 650, by: 5).enumerated() {
+      events.append((s, .location(sample(41.0 + Double(i + 1) * 0.00007, 29.0, speed: 1.5, at: s, accuracy: 80))))
+    }
+    events.append((660, .tick))
+    let (state, effects) = run(events)
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(trip.stopEvidence?.walked(until: at(660), grace: 10) ?? 0, 10, accuracy: 0.001)
+    XCTAssertTrue(parks(effects).isEmpty)
+    XCTAssertEqual(run(events + [(665, .motion(.automotive))]).0.name, "DRIVING")
+    XCTAssertEqual(run(events + [(665, .location(sample(41.002, 29.0, speed: 8, at: 665)))]).0.name, "DRIVING")
+  }
+
+  /// Re-review 2: a stale restore (process dead past the resume age) of an unlinked
+  /// MAYBE_PARKED applies the same safety net as the live timeout: ≥ 60 s of walking up to the
+  /// save time → LOW "Olası park" (uncertain, no geofence); less → no park.
+  func testStaleRestoreOfUnlinkedMaybeParkedAppliesSafetyNet() {
+    func restored(walkedBefore: TimeInterval) -> (DetectionState, [Effect]) {
+      let trip = Trip(startedAt: t0, hadCarLink: false, buffer: [stop],
+                      stopEvidence: StopEvidence(walkedBefore: walkedBefore))
+      let mp = DetectionState.maybeParked(trip: trip, candidate: stop, walkingSince: at(605))
+      return StateRestorePolicy.restore(PersistedDetectionState(state: mp, savedAt: at(700)), now: at(700 + 3600))
+    }
+    let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
+    let (parked, parkedFx) = restored(walkedBefore: 70)
+    XCTAssertEqual(parked, .parked(point))
+    XCTAssertEqual(parkedFx, [.endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point)])
+    let (idle, idleFx) = restored(walkedBefore: 20)
+    XCTAssertEqual(idle, .idle)
+    XCTAssertEqual(idleFx, [.endTrip(status: .uncertain, endedAt: at(605))])
   }
 
   /// A fresh restore clears the step reference (the pedometer restarts from 0).

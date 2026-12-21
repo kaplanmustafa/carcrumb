@@ -85,11 +85,14 @@ public enum StateRestorePolicy {
           evidence.altitudeBaseline = nil
           evidence.floorChangeSince = nil
           evidence.lastStepCount = nil // the pedometer restarts from 0 as well
+          evidence.lastStepAt = nil
           trip.stopEvidence = evidence
         }
         return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter])
       }
-      return withoutStopGPS(reducer.maybeParkedTimedOut(trip, candidate: candidate, walkingSince: walkingSince))
+      // Same safety net as the live timeout; walking counted up to the save time.
+      return withoutStopGPS(reducer.maybeParkedTimedOut(
+        trip, candidate: candidate, walkingSince: walkingSince, walkedUntil: persisted.savedAt))
     }
   }
 

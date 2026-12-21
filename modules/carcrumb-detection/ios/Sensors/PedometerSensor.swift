@@ -7,8 +7,8 @@ import Foundation
 /// stopped with the altimeter (`startAltimeter` / `stopAltimeter` effects).
 ///
 /// Each update carries the cumulative step count since `start` (`startUpdates(from:)` with the
-/// start time); only an increase is sent (`.steps(count:)`), the reducer treats a rising count
-/// like a walking report. No location data; recorded in the sensor trace as is.
+/// start time); only an increase is sent (`.steps(count:)`); the reducer converts the new steps
+/// to walking time (`DetectionConfig.stepsPerSecond`). No location data; recorded in the sensor trace as is.
 ///
 /// Threading: CMPedometer calls the handler on a private queue; the handler only filters and
 /// passes the count to `onEvent`, which enqueues onto the engine queue. `start` / `stop` are

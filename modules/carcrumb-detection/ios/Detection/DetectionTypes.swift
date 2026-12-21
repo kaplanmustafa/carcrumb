@@ -99,6 +99,9 @@ public struct DetectionConfig: Equatable, Sendable {
   /// reached with at least this much cumulative walking since the walking start writes a LOW
   /// "Olası park" (uncertain trip, no geofence) instead of no park.
   public var timeoutWalkPark: TimeInterval = 60
+  /// CMPedometer steps → walking time ("GPS'siz park"): Δsteps / this, capped by the time since
+  /// the previous step update, so a late or bunched update never adds phantom time.
+  public var stepsPerSecond: Double = 1.8
   /// "GPS'siz park": relative altitude change (CMAltimeter, metres) since the first reading in
   /// MAYBE_PARKED that counts as a floor change and confirms the park (low) while GPS is weak.
   public var floorChangeMeters: Double = 2.5
@@ -107,7 +110,8 @@ public struct DetectionConfig: Equatable, Sendable {
   /// door or the car park ventilation, does not count).
   public var floorChangeMinDuration: TimeInterval = 10
   /// "GPS'siz park": an open walking run counts at most this long past its latest walking
-  /// evidence (walking / running report, fix at walking speed, rising pedometer step count).
+  /// evidence (walking / running report, good fix at walking speed). Pedometer steps never
+  /// add grace (`stepsPerSecond`).
   public var walkingEvidenceGrace: TimeInterval = 10
   /// "GPS'siz park": `maybeParkedTimeout` while GPS is weak.
   public var maybeParkedTimeoutWeakGps: TimeInterval = 5 * 60
@@ -258,11 +262,19 @@ public struct StopEvidence: Equatable, Sendable {
   public var walkedBefore: TimeInterval
   /// Start of the walking / running run in progress; nil when the last activity was not walking.
   public var walkingRunSince: Date?
-  /// Latest evidence that the user is still walking (a walking / running report, a fix at
-  /// walking speed, a rising pedometer step count). An open run counts at most
-  /// `walkingEvidenceGrace` past this, so a run whose end Core Motion never reported does not
-  /// grow forever.
+  /// Latest evidence that the user is still walking (a walking / running report, a GOOD fix at
+  /// walking speed). An open run counts at most `walkingEvidenceGrace` past this, so a run
+  /// whose end Core Motion never reported does not grow forever.
   public var lastWalkingEvidenceAt: Date?
+  /// End of the open run proven by pedometer steps (no grace added): previous step update (or
+  /// the run start) + the walking time of the new steps (`stepsPerSecond`), never later than
+  /// the update itself. nil when no run is open or no steps arrived during it.
+  public var runStepEnd: Date?
+  /// Walking time from pedometer steps taken while no Core Motion run was open: Δsteps /
+  /// `stepsPerSecond`, each update capped by the wall-clock gap since the previous one.
+  public var stepWalked: TimeInterval
+  /// Time of the latest pedometer update of the current session (nil: none yet / restored).
+  public var lastStepAt: Date?
   /// Timestamp of the latest fix with accuracy in [0, `goodAccuracy`] and a known speed (>= 0)
   /// (also from before the walking start, seeded from the buffer). "GPS zayıf" needs none
   /// within `weakGpsWindow` (sliding window, 21 Dec 2026).
@@ -296,6 +308,9 @@ public struct StopEvidence: Equatable, Sendable {
     walkedBefore: TimeInterval = 0,
     walkingRunSince: Date? = nil,
     lastWalkingEvidenceAt: Date? = nil,
+    runStepEnd: Date? = nil,
+    stepWalked: TimeInterval = 0,
+    lastStepAt: Date? = nil,
     lastGoodFixAt: Date? = nil,
     lastTroubleAt: Date? = nil,
     gpsAssumedGood: Bool = false,
@@ -309,6 +324,9 @@ public struct StopEvidence: Equatable, Sendable {
     self.walkedBefore = walkedBefore
     self.walkingRunSince = walkingRunSince
     self.lastWalkingEvidenceAt = lastWalkingEvidenceAt
+    self.runStepEnd = runStepEnd
+    self.stepWalked = stepWalked
+    self.lastStepAt = lastStepAt
     self.lastGoodFixAt = lastGoodFixAt
     self.lastTroubleAt = lastTroubleAt
     self.gpsAssumedGood = gpsAssumedGood
@@ -331,19 +349,21 @@ public struct StopEvidence: Equatable, Sendable {
     return lastGoodFixAt.map { trouble >= $0 } ?? true
   }
 
-  /// Cumulative walking / running up to `now`. The run in progress counts up to `now`, but at
-  /// most `grace` past its latest walking evidence.
+  /// Cumulative walking / running up to `now`: finished runs, step time outside runs, and the
+  /// run in progress up to `now`, but at most `grace` past its latest report / fix evidence or
+  /// up to its step-proven end (`runStepEnd`, no grace), whichever is later.
   public func walked(until now: Date, grace: TimeInterval) -> TimeInterval {
-    guard let run = walkingRunSince else { return walkedBefore }
-    let evidence = max(run, lastWalkingEvidenceAt ?? run)
-    let end = min(now, evidence.addingTimeInterval(grace))
-    return walkedBefore + max(0, end.timeIntervalSince(run))
+    let closed = walkedBefore + stepWalked
+    guard let run = walkingRunSince else { return closed }
+    let evidence = max(run, lastWalkingEvidenceAt ?? run).addingTimeInterval(grace)
+    let end = min(now, max(evidence, runStepEnd ?? run))
+    return closed + max(0, end.timeIntervalSince(run))
   }
 }
 
 extension StopEvidence: Codable {
   private enum CodingKeys: String, CodingKey {
-    case walkedBefore, walkingRunSince, lastWalkingEvidenceAt, lastGoodFixAt, lastTroubleAt, gpsAssumedGood
+    case walkedBefore, walkingRunSince, lastWalkingEvidenceAt, runStepEnd, stepWalked, lastStepAt, lastGoodFixAt, lastTroubleAt, gpsAssumedGood
     case altitudeBaseline, maxAltitudeChange, floorChangeSince, floorChanged, linkDroppedSinceWalking, lastStepCount
     // Written by an earlier build of this branch (sticky flags); read only.
     case goodFixSinceWalking, gpsTroubleSinceWalking
@@ -360,6 +380,9 @@ extension StopEvidence: Codable {
       walkedBefore: try c.decodeIfPresent(TimeInterval.self, forKey: .walkedBefore) ?? 0,
       walkingRunSince: try c.decodeIfPresent(Date.self, forKey: .walkingRunSince),
       lastWalkingEvidenceAt: try c.decodeIfPresent(Date.self, forKey: .lastWalkingEvidenceAt),
+      runStepEnd: try c.decodeIfPresent(Date.self, forKey: .runStepEnd),
+      stepWalked: try c.decodeIfPresent(TimeInterval.self, forKey: .stepWalked) ?? 0,
+      lastStepAt: try c.decodeIfPresent(Date.self, forKey: .lastStepAt),
       lastGoodFixAt: try c.decodeIfPresent(Date.self, forKey: .lastGoodFixAt),
       lastTroubleAt: try c.decodeIfPresent(Date.self, forKey: .lastTroubleAt) ?? (legacyTrouble ? .distantPast : nil),
       gpsAssumedGood: try c.decodeIfPresent(Bool.self, forKey: .gpsAssumedGood) ?? legacyGood,
@@ -376,6 +399,9 @@ extension StopEvidence: Codable {
     try c.encode(walkedBefore, forKey: .walkedBefore)
     try c.encodeIfPresent(walkingRunSince, forKey: .walkingRunSince)
     try c.encodeIfPresent(lastWalkingEvidenceAt, forKey: .lastWalkingEvidenceAt)
+    try c.encodeIfPresent(runStepEnd, forKey: .runStepEnd)
+    try c.encode(stepWalked, forKey: .stepWalked)
+    try c.encodeIfPresent(lastStepAt, forKey: .lastStepAt)
     try c.encodeIfPresent(lastGoodFixAt, forKey: .lastGoodFixAt)
     try c.encodeIfPresent(lastTroubleAt, forKey: .lastTroubleAt)
     try c.encode(gpsAssumedGood, forKey: .gpsAssumedGood)

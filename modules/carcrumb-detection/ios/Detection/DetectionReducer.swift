@@ -17,7 +17,7 @@ import Foundation
 ///   weak. While weak, and with the car link not connected, either `weakGpsWalkConfirm` of
 ///   cumulative Core Motion walking / running since the walking start (an open run counts up
 ///   to its latest walking evidence + `walkingEvidenceGrace`; evidence = walking reports,
-///   walking-speed fixes, rising CMPedometer step counts), or a relative altitude change of
+///   good fixes at walking speed, CMPedometer steps converted to time at `stepsPerSecond`), or a relative altitude change of
 ///   `floorChangeMeters` persisting `floorChangeMinDuration` while weak (CMAltimeter, on only in
 ///   MAYBE_PARKED) replaces the distance rule. A park confirmation wins over "Kısa durak".
 ///   Such a park is always LOW; for an unlinked trip "Bağlantısız park" applies. While weak the
@@ -268,9 +268,12 @@ public struct DetectionReducer: Sendable {
 
     case let .location(sample):
       noteGPSQuality(sample, in: &evidence)
-      if sample.timestamp >= walkingSince, isWalkingSpeed(sample) {
-        // Extends an open run only: a creeping car (jam) moves at walking speed too.
-        noteWalkingEvidence(at: now, opensRun: false, in: &evidence)
+      // Walking evidence only from a GOOD fix at walking speed, and it only extends an open run:
+      // a creeping car in a jam or tunnel moves at walking speed too, and poor fixes there must
+      // not keep a false walking report alive. While GPS is weak (no good fix), walking
+      // evidence is Core Motion reports and pedometer steps only.
+      if sample.timestamp >= walkingSince, isGoodFix(sample), isWalkingSpeed(sample) {
+        noteWalkingEvidence(at: now, in: &evidence)
       }
       // The user is walking: fixes may be pedestrian standstills, so they never update the
       // stop point here (only driving speed resets it).
@@ -317,10 +320,7 @@ public struct DetectionReducer: Sendable {
       if degraded { evidence.lastTroubleAt = max(evidence.lastTroubleAt ?? now, now) }
 
     case let .steps(count):
-      // CMPedometer: a rising step count is walking evidence, like a walking report (opens a
-      // run if none is open). A lower count is a new pedometer session (restart): new reference.
-      if count > (evidence.lastStepCount ?? 0) { noteWalkingEvidence(at: now, opensRun: true, in: &evidence) }
-      evidence.lastStepCount = count
+      noteSteps(count, at: now, walkingSince: walkingSince, in: &evidence)
 
     case let .altitude(relativeMeters):
       // First reading after the altimeter started is the baseline (the car's floor).
@@ -369,16 +369,7 @@ public struct DetectionReducer: Sendable {
       // Car link still connected: no park (Karar C); back to the same trip in DRIVING.
       // Karar B and the hard cap bound GPS from there.
       if trip.carLinkConnected { return backToDriving(trip, walkingSince: walkingSince, proven: false, now: now) }
-      trip.stopEvidence = nil
-      // Safety net ("GPS'siz park", 21 Dec 2026): an unlinked trip with enough walking since
-      // the walking start gets a LOW "Olası park" (uncertain, no geofence) instead of none.
-      // Ends at the walking start like every timeout. Linked trips: unchanged.
-      if !trip.hadCarLink,
-         evidence.walked(until: now, grace: config.walkingEvidenceGrace) >= config.timeoutWalkPark {
-        let (point, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: true)
-        return (.parked(point), [.stopGPS] + closing)
-      }
-      return maybeParkedTimedOut(trip, candidate: candidate, walkingSince: walkingSince)
+      return maybeParkedTimedOut(trip, candidate: candidate, walkingSince: walkingSince, walkedUntil: now)
     }
     return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [])
   }
@@ -432,10 +423,21 @@ public struct DetectionReducer: Sendable {
 
   /// Karar A: no confirmation within the MAYBE_PARKED timeout of the walking start (car link
   /// not connected; the reducer handles the connected case before calling this).
-  /// With car link: confirmed + low park at the candidate. Without: uncertain, no park (a
-  /// timeout is not a park confirmation; "Bağlantısız park" needs a park confirmation).
-  func maybeParkedTimedOut(_ trip: Trip, candidate: LocationSample, walkingSince: Date) -> (DetectionState, [Effect]) {
+  /// With car link: confirmed + low park at the candidate. Without: uncertain, and no park
+  /// unless the safety net applies ("GPS'siz park", 21 Dec 2026): at least `timeoutWalkPark`
+  /// of cumulative walking since the walking start, counted up to `walkedUntil` (the live
+  /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, no geofence).
+  /// A state without `stopEvidence` (older build) has no walking on record: no park.
+  /// Ends at the walking start either way. Used by the live timeout and the stale restore.
+  func maybeParkedTimedOut(
+    _ trip: Trip, candidate: LocationSample, walkingSince: Date, walkedUntil: Date
+  ) -> (DetectionState, [Effect]) {
     guard trip.hadCarLink else {
+      let walked = trip.stopEvidence?.walked(until: walkedUntil, grace: config.walkingEvidenceGrace) ?? 0
+      if walked >= config.timeoutWalkPark {
+        let (point, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: true)
+        return (.parked(point), [.stopGPS] + closing)
+      }
       return (.idle, [.stopGPS, .endTrip(status: .uncertain, endedAt: walkingSince)])
     }
     let point = ParkPoint(location: candidate, confidence: .low, parkedAt: candidate.timestamp)
@@ -532,11 +534,34 @@ public struct DetectionReducer: Sendable {
     }
   }
 
-  /// Walking evidence at `at`: extends the open run (`walkingEvidenceGrace`); `opensRun`
-  /// (pedometer steps) also opens one when none is open, like a walking report.
-  private func noteWalkingEvidence(at: Date, opensRun: Bool, in evidence: inout StopEvidence) {
-    if opensRun, evidence.walkingRunSince == nil { evidence.walkingRunSince = at }
+  /// Walking evidence at `at` (good fix at walking speed): extends an open run
+  /// (`walkingEvidenceGrace`); never opens one.
+  private func noteWalkingEvidence(at: Date, in evidence: inout StopEvidence) {
+    guard evidence.walkingRunSince != nil else { return }
     evidence.lastWalkingEvidenceAt = max(evidence.lastWalkingEvidenceAt ?? at, at)
+  }
+
+  /// CMPedometer update: the new steps are converted to walking time (Δsteps /
+  /// `stepsPerSecond`), capped by the wall-clock gap since the previous update (or the walking
+  /// start), so a late or bunched update adds no phantom time and no grace. With a Core Motion
+  /// run open, the time extends that run (`runStepEnd`, overlap is not counted twice); without
+  /// one it is added to `stepWalked`. A lower count is a new pedometer session (restart): it
+  /// only becomes the new reference.
+  private func noteSteps(_ count: Int, at now: Date, walkingSince: Date, in evidence: inout StopEvidence) {
+    let previousCount = evidence.lastStepCount ?? 0
+    let previousAt = max(evidence.lastStepAt ?? walkingSince, walkingSince)
+    evidence.lastStepCount = count
+    evidence.lastStepAt = now
+    guard count > previousCount, config.stepsPerSecond > 0 else { return }
+    let gap = max(0, now.timeIntervalSince(previousAt))
+    let time = min(Double(count - previousCount) / config.stepsPerSecond, gap)
+    guard time > 0 else { return }
+    if let run = evidence.walkingRunSince {
+      let from = max(evidence.runStepEnd ?? run, previousAt, run)
+      evidence.runStepEnd = min(now, from.addingTimeInterval(time))
+    } else {
+      evidence.stepWalked += time
+    }
   }
 
   /// MAYBE_PARKED restored without `stopEvidence` (older build): conservative, GPS assumed
@@ -551,11 +576,16 @@ public struct DetectionReducer: Sendable {
   /// closes it at the new activity's start on any other activity.
   private func noteActivity(_ activity: MotionActivity, at: Date, reportedAt: Date, in evidence: inout StopEvidence) {
     if activity == .walking || activity == .running {
-      if evidence.walkingRunSince == nil { evidence.walkingRunSince = at }
+      if evidence.walkingRunSince == nil {
+        evidence.walkingRunSince = at
+        evidence.runStepEnd = nil
+      }
       evidence.lastWalkingEvidenceAt = max(evidence.lastWalkingEvidenceAt ?? reportedAt, reportedAt)
     } else if let run = evidence.walkingRunSince {
+      // Core Motion dates the end of the run (step time inside it is not counted twice).
       evidence.walkedBefore += max(0, at.timeIntervalSince(run))
       evidence.walkingRunSince = nil
+      evidence.runStepEnd = nil
     }
   }
 
