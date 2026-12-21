@@ -10,10 +10,10 @@
 {"event":{"sample":{"accuracy":6,"latitude":41.00515,"longitude":-39.995,"speed":1,"timestamp":1800000330},"type":"location"},"t":1800000330}
 {"event":{"sample":{"accuracy":6,"latitude":41.00518,"longitude":-39.995,"speed":0.3,"timestamp":1800000400},"type":"location"},"t":1800000400}
 {"event":{"type":"tick"},"t":1800000415}
-{"event":{"sample":{"accuracy":6,"latitude":41.00503,"longitude":-39.995,"speed":1,"timestamp":1800000540},"type":"location"},"t":1800000540}
-{"event":{"connected":true,"type":"carLink"},"t":1800000560}
-{"event":{"activity":"automotive","type":"motion"},"t":1800000565}
-{"event":{"sample":{"accuracy":6,"latitude":41.0048,"longitude":-39.9952,"speed":8,"timestamp":1800000580},"type":"location"},"t":1800000580}
+{"event":{"sample":{"accuracy":6,"latitude":41.00503,"longitude":-39.995,"speed":1,"timestamp":1800000450},"type":"location"},"t":1800000450}
+{"event":{"connected":true,"type":"carLink"},"t":1800000460}
+{"event":{"activity":"automotive","type":"motion"},"t":1800000470}
+{"event":{"sample":{"accuracy":6,"latitude":41.0048,"longitude":-39.9952,"speed":8,"timestamp":1800000480},"type":"location"},"t":1800000480}
 {"event":{"sample":{"accuracy":5,"latitude":41.0,"longitude":-39.9999,"speed":2,"timestamp":1800000898},"type":"location"},"t":1800000898}
 {"event":{"sample":{"accuracy":5,"latitude":41.0,"longitude":-40.0,"speed":0,"timestamp":1800000900},"type":"location"},"t":1800000900}
 {"event":{"connected":false,"type":"carLink"},"t":1800000902}

@@ -75,8 +75,9 @@ jobs:
         working-directory: ios
         # One retry: React Native artifact downloads occasionally reset mid-transfer.
         run: pod install || { echo "pod install failed, retrying once"; pod install; }
-      - name: Debug trace recording is compiled out of Release
-        # TraceRecorder is guarded by `#if DEBUG`; the Release pod target must not define DEBUG.
+      - name: DEBUG is defined only in the Debug configuration
+        # The Release pod target must not define DEBUG. (Sensor trace recording is no longer
+        # compiled out: it is a runtime switch, off by default; see TraceRecorder.swift.)
         run: |
           WORKSPACE=$(ls -d ios/*.xcworkspace | head -1)
           # The pod target has an SPM dependency (GRDB), so query it through the workspace

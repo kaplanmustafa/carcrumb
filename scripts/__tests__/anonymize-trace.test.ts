@@ -104,6 +104,43 @@ describe('anonymize-trace', () => {
   });
 });
 
+describe('anonymize-trace: locationSignal events (21 Dec 2026)', () => {
+  it('copies degraded unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { degraded: true, type: 'locationSignal' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ degraded: true, type: 'locationSignal' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+  });
+});
+
+describe('anonymize-trace: steps events (21 Dec 2026)', () => {
+  it('copies count unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { count: 42, type: 'steps' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ count: 42, type: 'steps' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+  });
+});
+
+describe('anonymize-trace: pedometerAvailability events (21 Dec 2026)', () => {
+  it('copies available unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { available: true, type: 'pedometerAvailability' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ available: true, type: 'pedometerAvailability' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+  });
+});
+
+describe('anonymize-trace: altitude events (21 Dec 2026)', () => {
+  it('copies relativeMeters unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { relativeMeters: -3.25, type: 'altitude' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ relativeMeters: -3.25, type: 'altitude' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+    expect(out.t).toBeLessThan(T0);
+  });
+});
+
 describe('anonymize-trace: audio route records (Bluetooth device names / ids)', () => {
   const route = (ports: object[], t: number) =>
     JSON.stringify({ route: { carLink: false, knownCarConnected: false, ports, reason: 'change' }, t });

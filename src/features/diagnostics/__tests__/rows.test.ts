@@ -1,5 +1,5 @@
-import type { Diagnostics } from '../../../../modules/carcrumb-detection';
-import { diagnosticsGroups } from '../rows';
+import type { AudioPortKind, Diagnostics } from '../../../../modules/carcrumb-detection';
+import { carAudioProbeRows, diagnosticsGroups } from '../rows';
 
 const base: Diagnostics = {
   engine: {
@@ -97,5 +97,46 @@ describe('diagnosticsGroups', () => {
   it('never contains coordinates (only labels and Turkish values)', () => {
     const text = JSON.stringify(diagnosticsGroups(base));
     expect(text).not.toMatch(/-?\d+\.\d{3,}/);
+  });
+});
+
+describe('carAudioProbeRows', () => {
+  const values = (current: string[], ambient: string[] | null, inputs: string[] | null) =>
+    carAudioProbeRows({ current, ambient, inputs }).map((r) => r.value);
+
+  it('three labelled rows in order, never a warning', () => {
+    const rows = carAudioProbeRows({ current: ['speaker'], ambient: ['speaker'], inputs: ['other'] });
+    expect(rows.map((r) => r.label)).toEqual(['Şu anki çıkış', 'Sessiz oturumla çıkış', 'Ses girişleri']);
+    expect(rows.some((r) => r.warn)).toBe(false);
+  });
+
+  it('null → "Okunamadı", [] → "Yok"', () => {
+    expect(values([], null, null)).toEqual(['Yok', 'Okunamadı', 'Okunamadı']);
+    expect(values([], [], [])).toEqual(['Yok', 'Yok', 'Yok']);
+  });
+
+  it('unknown kind (bridge newer than the app) → "Diğer"', () => {
+    expect(values(['someFuturePort'], ['carPlay', 'mystery'], null)).toEqual(['Diğer', 'CarPlay, Diğer', 'Okunamadı']);
+  });
+
+  const labels: readonly (readonly [AudioPortKind, string])[] = [
+    ['carPlay', 'CarPlay'],
+    ['bluetoothA2DP', 'Bluetooth (ses)'],
+    ['bluetoothHFP', 'Bluetooth (telefon)'],
+    ['bluetoothLE', 'Bluetooth LE'],
+    ['speaker', 'Hoparlör'],
+    ['receiver', 'Ahize'],
+    ['headphones', 'Kulaklık'],
+    ['usb', 'USB'],
+    ['airPlay', 'AirPlay'],
+    ['hdmi', 'HDMI'],
+    ['other', 'Diğer'],
+  ];
+  it.each(labels)('%s → %s', (kind, label) => {
+    expect(values([kind], null, null)[0]).toBe(label);
+  });
+
+  it('several ports are joined in the given order', () => {
+    expect(values(['bluetoothHFP', 'carPlay'], null, null)[0]).toBe('Bluetooth (telefon), CarPlay');
   });
 });

@@ -27,7 +27,7 @@ export function HistoryPage({ trips, loaded }: { trips: TripRecord[]; loaded: bo
           description="Araç kullandığında yolculukların burada kendiliğinden listelenir."
         />
       ) : (
-        <Section footer="Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; park yeri yazmaz.">
+        <Section footer="Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; parkları “Olası park” olarak yazılır.">
           {trips.map((t) => (
             <NavRow key={t.id} value={tripValue(t.id)}>
               <DetailRow

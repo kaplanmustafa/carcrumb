@@ -53,7 +53,7 @@ jest.mock('../../home/HomeScreen', () => mockStubs(['HomeScreen']));
 jest.mock('../../permissions/OnboardingScreen', () => mockStubs(['OnboardingScreen']));
 jest.mock('../../preview/DesignPreview', () => ({ ...mockStubs(['DesignPreview']), requestedPreview: () => null }));
 jest.mock('../../diagnostics/DiagnosticsPage', () => ({ ...mockStubs(['DiagnosticsPage']), DIAGNOSTICS: 'diagnostics' }));
-jest.mock('../../diagnostics/useDiagnostics', () => ({ useDiagnostics: jest.fn(), shareTrace: jest.fn() }));
+jest.mock('../../diagnostics/useDiagnostics', () => ({ useDiagnostics: jest.fn(), useDiagnosticsTools: jest.fn(), shareTrace: jest.fn() }));
 jest.mock('../../settings/SettingsPage', () => ({ ...mockStubs(['SettingsPage']), SETTINGS: 'settings' }));
 
 const mockHome = {

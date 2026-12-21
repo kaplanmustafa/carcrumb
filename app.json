@@ -15,7 +15,7 @@
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "CarCrumb, aracını park ettiğin yeri ve yolculuklarını kaydetmek için konumunu kullanır. Veriler yalnızca bu cihazda kalır.",
         "NSLocationAlwaysAndWhenInUseUsageDescription": "CarCrumb, uygulama kapalıyken de yolculuklarını ve park yerini otomatik kaydedebilmek için konumunu her zaman kullanır. Veriler yalnızca bu cihazda kalır.",
-        "NSMotionUsageDescription": "CarCrumb, sürüşü ve araçtan inip yürümeye başladığını ayırt etmek için hareket verilerini kullanır.",
+        "NSMotionUsageDescription": "CarCrumb, sürüşü ve araçtan inip yürümeye başladığını ayırt etmek için hareket verilerini kullanır; kapalı otoparkta kat değiştirdiğini anlamak için de bu verilerden yararlanır.",
         "UIBackgroundModes": [
           "location"
         ],

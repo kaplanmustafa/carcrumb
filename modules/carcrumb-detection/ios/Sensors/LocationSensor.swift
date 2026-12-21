@@ -34,6 +34,8 @@ final class LocationSensor: NSObject {
   private var gpsWanted = false
   /// Identifies the current loop so a stale loop ending cannot clear a newer one.
   private var liveGeneration = 0
+  /// Last `.locationSignal` level sent (change-only reporting).
+  private var signalDegraded = false
   private var restartTask: Task<Void, Never>?
   private var restartAttempts = 0
 
@@ -215,7 +217,9 @@ final class LocationSensor: NSObject {
         for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
           if Task.isCancelled { break }
           guard let self else { break }
-          self.lastLiveFlags = LiveUpdateFlags(update)
+          let flags = LiveUpdateFlags(update)
+          self.lastLiveFlags = flags
+          self.reportSignal(flags)
           if let location = update.location {
             self.restartAttempts = 0
             self.onEvent?(.location(LocationSample(location)))
@@ -274,9 +278,20 @@ final class LocationSensor: NSObject {
     }
   }
 
+  /// "GPS'siz park": feeds `.locationSignal` on change. Degraded = location unavailable or
+  /// accuracy limited; `stationary` (updates paused at standstill) is deliberately not degraded,
+  /// so a traffic jam without fixes never counts as weak GPS.
+  private func reportSignal(_ flags: LiveUpdateFlags) {
+    let degraded = flags.locationUnavailable || flags.accuracyLimited
+    guard degraded != signalDegraded else { return }
+    signalDegraded = degraded
+    onEvent?(.locationSignal(degraded: degraded))
+  }
+
   /// Effect `.stopGPS`. Idempotent.
   func stopGPS() {
     gpsWanted = false
+    signalDegraded = false // the next trip starts undegraded (Trip.gpsDegraded = false)
     liveGeneration += 1 // the cancelled loop's end is now stale
     restartTask?.cancel()
     restartTask = nil

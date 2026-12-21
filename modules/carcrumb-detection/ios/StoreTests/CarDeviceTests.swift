@@ -15,14 +15,16 @@ enum CarDeviceFixtures {
   static let headphones = BluetoothAudioDevice(uid: "02:00:00:00:00:02", name: "Synthetic Headphones")
   static let speaker = BluetoothAudioDevice(uid: "02:00:00:00:00:03", name: "Synthetic Speaker")
 
-  /// A closed trip (600 s) with these devices recorded.
+  /// A closed trip (60 s by default) with these devices recorded. Trips here start ≥ 1000 s
+  /// apart, so they are separate drives (`CarDevices.sameDriveGap`, 10 min).
   @discardableResult
   static func trip(
-    _ store: DetectionStore, at start: TimeInterval, devices: [BluetoothAudioDevice], status: TripStatus = .uncertain
+    _ store: DetectionStore, at start: TimeInterval, devices: [BluetoothAudioDevice], status: TripStatus = .uncertain,
+    duration: TimeInterval = 60
   ) throws -> Int64 {
     let id = try store.beginTrip(startedAt: StoreFixtures.date(start))
     try store.recordTripBluetoothDevices(devices, tripID: id)
-    try store.endTrip(tripID: id, status: status, endedAt: StoreFixtures.date(start + 600))
+    try store.endTrip(tripID: id, status: status, endedAt: StoreFixtures.date(start + duration))
     return id
   }
 }
@@ -64,6 +66,17 @@ enum CarDeviceScenarios {
     try F.trip(store, at: 3000, devices: [F.headphones])
     XCTAssertEqual(try store.carDeviceSuggestion()?.uid, F.headphones.uid, file: file, line: line)
     XCTAssertEqual(try store.carDeviceSuggestion()?.trips, 3, file: file, line: line)
+  }
+
+  /// A short-stop split (two trips < 10 min apart) is one drive: it alone never triggers the
+  /// suggestion; another drive later does, and `trips` counts drives.
+  static func splitTripsCountAsOneDrive(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    try F.trip(store, at: 0, devices: [F.adapter], duration: 600) // ends at 600
+    try F.trip(store, at: 600 + 599, devices: [F.adapter], duration: 600) // 9 min 59 s later
+    XCTAssertNil(try store.carDeviceSuggestion(), "split by a short stop: one drive", file: file, line: line)
+    try F.trip(store, at: 1799 + 600, devices: [F.adapter]) // exactly 10 min later: a new drive
+    XCTAssertEqual(try store.carDeviceSuggestion(), CarDeviceSuggestion(uid: F.adapter.uid, name: F.adapter.name, trips: 2),
+                   file: file, line: line)
   }
 
   /// Equal trip counts: the device of the most recent trip; its name from its latest trip.
@@ -189,6 +202,7 @@ enum CarDeviceScenarios {
     try recordsDevicesPerTrip(make())
     try suggestionNeedsTwoClosedTrips(make())
     try suggestionTieMostRecent(make())
+    try splitTripsCountAsOneDrive(make())
     try decidedNotSuggestedAndRemoval(make())
     try answerNameAndValidation(make())
     try sightingsFollowTripEdits(make())
@@ -374,6 +388,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
   func testRecordsDevicesPerTrip() throws { try CarDeviceScenarios.recordsDevicesPerTrip(fresh()) }
   func testSuggestionNeedsTwoClosedTrips() throws { try CarDeviceScenarios.suggestionNeedsTwoClosedTrips(fresh()) }
   func testSuggestionTieMostRecent() throws { try CarDeviceScenarios.suggestionTieMostRecent(fresh()) }
+  func testSplitTripsCountAsOneDrive() throws { try CarDeviceScenarios.splitTripsCountAsOneDrive(fresh()) }
   func testDecidedNotSuggestedAndRemoval() throws { try CarDeviceScenarios.decidedNotSuggestedAndRemoval(fresh()) }
   func testAnswerNameAndValidation() throws { try CarDeviceScenarios.answerNameAndValidation(fresh()) }
   func testSightingsFollowTripEdits() throws { try CarDeviceScenarios.sightingsFollowTripEdits(fresh()) }
@@ -400,7 +415,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
     try old.write { db in
       XCTAssertFalse(try db.tableExists("car_devices"))
       // 1: confirmed with a high park, 2: uncertain (no park possible before v5).
-      for (start, status) in [(0.0, "confirmed"), (1000.0, "uncertain")] {
+      for (start, status) in [(0.0, "confirmed"), (2000.0, "uncertain")] { // separate drives (> 10 min apart)
         try db.execute(
           sql: "INSERT INTO trips (startedAt, detectedAt, endedAt, status, distanceMeters) VALUES (?, ?, ?, ?, 100)",
           arguments: [StoreFixtures.date(start), StoreFixtures.date(start), StoreFixtures.date(start + 600), status])
@@ -417,7 +432,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
           INSERT INTO parkings (tripId, latitude, longitude, accuracy, confidence, parkedAt, fixAt)
           VALUES (2, 41.03, -39.97, 6, 'low', ?, ?)
           """,
-        arguments: [StoreFixtures.date(1600), StoreFixtures.date(1595)]))
+        arguments: [StoreFixtures.date(2600), StoreFixtures.date(2595)]))
     }
     try old.close()
 
@@ -433,7 +448,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
       XCTAssertTrue(try db.tableExists("trip_bt_ports"))
       XCTAssertTrue(try db.tableExists("car_devices"))
     }
-    XCTAssertEqual(try store.saveParking(StoreFixtures.park(1600, .low, lat: 41.03), tripID: 2), .inserted)
+    XCTAssertEqual(try store.saveParking(StoreFixtures.park(2600, .low, lat: 41.03), tripID: 2), .inserted)
     XCTAssertEqual(try store.lastParking()?.unlinked, true)
     XCTAssertEqual(try store.geofenceParking()?.tripID, 1)
     try store.recordTripBluetoothDevices([CarDeviceFixtures.adapter], tripID: 1)

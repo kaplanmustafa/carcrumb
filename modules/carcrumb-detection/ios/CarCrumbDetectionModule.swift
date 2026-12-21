@@ -282,13 +282,69 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
-    // Debug sensor traces. Release builds: empty list / null.
+    // MARK: Sensor traces (docs/DECISIONS.md "Saha sensör kaydı"), any build.
+    //
+    // Traces contain raw coordinates and Bluetooth device names: only the file names and a
+    // path for the share sheet cross the bridge; nothing here logs them.
+
+    /// File names, newest first ([] when none). Lists existing traces also after the switch
+    /// went off (expired), until they are deleted.
     Function("listTraces") { () -> [String] in
       TraceRecorder.listTraces()
     }
 
+    /// Absolute path of a name from listTraces(), else null.
     Function("getTracePath") { (name: String) -> String? in
       TraceRecorder.path(of: name)
+    }
+
+    /// { enabled, until }: `until` = ms since 1970 when recording switches itself off, null
+    /// while off. An expired switch reads as off.
+    Function("getTraceRecording") { () -> [String: Any] in
+      let status = TraceRecorder.status(now: Date())
+      return [
+        "enabled": status.enabled,
+        "until": status.until.map { BridgeValues.ms($0) as Any } ?? NSNull(),
+      ]
+    }
+
+    /// true: record for 7 days from now (again: restarts the 7 days). false: stop and delete
+    /// every trace. Rejects with ERR_TRACE_DELETE when the deletion failed (recording is off
+    /// anyway).
+    AsyncFunction("setTraceRecording") { (enabled: Bool, promise: Promise) in
+      DetectionEngine.shared.setTraceRecording(enabled) { result in
+        switch result {
+        case .success: promise.resolve(NSNull())
+        case .failure: promise.reject("ERR_TRACE_DELETE", "Sensor traces could not be deleted.")
+        }
+      }
+    }
+
+    /// Deletes every trace file (the `traces/` directory) without changing the switch; works
+    /// while recording is off. Rejects with ERR_TRACE_DELETE when the deletion failed.
+    AsyncFunction("deleteTraces") { (promise: Promise) in
+      DetectionEngine.shared.deleteTraces { result in
+        switch result {
+        case .success: promise.resolve(NSNull())
+        case .failure: promise.reject("ERR_TRACE_DELETE", "Sensor traces could not be deleted.")
+        }
+      }
+    }
+
+    // MARK: Car audio probe (docs/DECISIONS.md "CarPlay denemesi")
+
+    /// { current, ambient, inputs }: audio port kinds only (see CarAudioProbe): the route now,
+    /// the route while a short mixing ambient session is active (null if it could not be
+    /// activated), the available inputs under the current category (null if iOS gives none).
+    /// Does not interrupt other audio, never asks for the microphone.
+    AsyncFunction("probeCarAudio") { (promise: Promise) in
+      DetectionEngine.shared.probeCarAudio { result in
+        promise.resolve([
+          "current": result.current,
+          "ambient": result.ambient.map { $0 as Any } ?? NSNull(),
+          "inputs": result.inputs.map { $0 as Any } ?? NSNull(),
+        ] as [String: Any])
+      }
     }
   }
 }

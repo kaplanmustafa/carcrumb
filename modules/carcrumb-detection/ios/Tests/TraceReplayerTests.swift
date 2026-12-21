@@ -32,6 +32,8 @@ final class TraceReplayerTests: XCTestCase {
     XCTAssertEqual(result.effects, [
       .startGPS,
       .beginTrip(startedAt: t0),
+      .startAltimeter(since: t0.addingTimeInterval(604)), // entering MAYBE_PARKED
+      .stopAltimeter, // leaving it, before the park effects
       .stopGPS,
       .endTrip(status: .confirmed, endedAt: t0.addingTimeInterval(660)),
       .saveParking(point),
@@ -49,6 +51,7 @@ final class TraceReplayerTests: XCTestCase {
       TraceRecord(time: t0.addingTimeInterval(2), event: .location(sample)),
       TraceRecord(time: t0.addingTimeInterval(3), event: .carLink(connected: true)),
       TraceRecord(time: t0.addingTimeInterval(4), event: .tick),
+      TraceRecord(time: t0.addingTimeInterval(4.5), event: .altitude(relativeMeters: -3.25)),
       TraceRecord(time: t0.addingTimeInterval(5), event: .motion(.walking, startedAt: t0.addingTimeInterval(-20))),
       TraceRecord(time: t0.addingTimeInterval(6), restore: PersistedDetectionState(
         state: .maybeDriving(since: t0, carLink: true), savedAt: t0, tripID: 3, lastTripEndedAt: t0)),
@@ -96,6 +99,13 @@ final class TraceReplayerTests: XCTestCase {
     let text = "{\"event\":{\"activity\":\"walking\",\"type\":\"motion\"},\"t\":1800000605}\n"
     let records = try TraceFormat.decodeLines(Data(text.utf8))
     XCTAssertEqual(records.first?.event, .motion(.walking, startedAt: nil))
+  }
+
+  /// Altitude records (21 Dec 2026) have a stable wire format.
+  func testAltitudeWireFormat() throws {
+    let line = String(decoding: try TraceFormat.encodeLine(TraceRecord(time: t0, event: .altitude(relativeMeters: 2.75))), as: UTF8.self)
+    XCTAssertEqual(line, "{\"event\":{\"relativeMeters\":2.75,\"type\":\"altitude\"},\"t\":1800000000}\n")
+    XCTAssertEqual(TraceRecord(time: t0, event: .altitude(relativeMeters: 1)).typeName, "altitude")
   }
 
   func testMotionStartedAtIsWrittenOnlyWhenPresent() throws {
@@ -232,6 +242,22 @@ final class StateRestorePolicyTests: XCTestCase {
     XCTAssertTrue(fx.contains(.saveParking(point)))
     XCTAssertTrue(fx.contains(.endTrip(status: .confirmed, endedAt: t0.addingTimeInterval(5))))
     XCTAssertFalse(fx.contains(.stopGPS))
+  }
+
+  /// A fresh MAYBE_PARKED restore restarts GPS and the altimeter; the altitude baseline is
+  /// cleared (a new process counts from 0), the largest change and the walking time stay.
+  func testFreshMaybeParkedRestartsAltimeterAndResetsBaseline() {
+    let c = LocationSample(latitude: 41, longitude: 29, accuracy: 5, speed: 0, timestamp: t0)
+    let evidence = StopEvidence(walkedBefore: 20, altitudeBaseline: 1.2, maxAltitudeChange: 1.0)
+    let mp = DetectionState.maybeParked(trip: Trip(startedAt: t0, hadCarLink: true, buffer: [c], stopEvidence: evidence),
+                                        candidate: c, walkingSince: t0.addingTimeInterval(5))
+    let (state, fx) = StateRestorePolicy.restore(
+      PersistedDetectionState(state: mp, savedAt: t0.addingTimeInterval(10)), now: t0.addingTimeInterval(60))
+    XCTAssertEqual(fx, [.startGPS, .startAltimeter(since: t0.addingTimeInterval(5))])
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertNil(trip.stopEvidence?.altitudeBaseline)
+    XCTAssertEqual(trip.stopEvidence?.maxAltitudeChange, 1.0)
+    XCTAssertEqual(trip.stopEvidence?.walkedBefore, 20)
   }
 
   func testStaleMaybeParkedWithoutCarLinkIsUncertain() {

@@ -1,6 +1,7 @@
 import { NativeModule, requireNativeModule } from 'expo';
 
 import type {
+  CarAudioProbeResult,
   CarCrumbDetectionModuleEvents,
   CarDeviceRecord,
   CarDeviceSuggestion,
@@ -12,6 +13,7 @@ import type {
   ParkingRecord,
   RoutePoint,
   RouteRetention,
+  TraceRecordingStatus,
   TripRecord,
 } from './CarCrumbDetection.types';
 
@@ -54,7 +56,8 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   /**
    * Deletes all history: database rows (+ VACUUM, WAL truncate), engine state (back to IDLE),
    * the park geofence (resolves only after its removal is confirmed; without location
-   * permission there is no monitor and this step succeeds) and debug traces.
+   * permission there is no monitor and this step succeeds) and sensor traces (the
+   * recording switch itself stays as it is).
    * Rejects with code ERR_DELETE_HISTORY on failure.
    */
   deleteAllHistory(): Promise<void>;
@@ -145,10 +148,33 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * Rejects with `CarDeviceErrorCode`.
    */
   removeCarDevice(uid: string): Promise<void>;
-  /** Debug builds: trace file names, newest first. Release: always []. */
+  // Sensor traces (docs/DECISIONS.md "Saha sensör kaydı"), any build. Traces hold raw
+  // coordinates and Bluetooth device names: share them only through the share sheet, never log
+  // paths or contents; anything handed on goes through scripts/anonymize-trace.js first.
+  /** Trace file names, newest first; [] when there are none (also after recording expired, until deleted). */
   listTraces(): string[];
-  /** Debug builds: absolute path of a trace from listTraces(). Release: always null. */
+  /** Absolute path of a trace from listTraces() (for the share sheet), else null. Never log it. */
   getTracePath(name: string): string | null;
+  /** "Sensör kaydı" switch. Off by default; switches itself off 7 days after it was turned on. */
+  getTraceRecording(): TraceRecordingStatus;
+  /**
+   * true: record for 7 days from now (turning it on again restarts the 7 days).
+   * false: stop recording and delete every trace. Rejects with ERR_TRACE_DELETE when the
+   * deletion failed (recording is off anyway).
+   */
+  setTraceRecording(enabled: boolean): Promise<void>;
+  /**
+   * Deletes every sensor trace file without changing the recording switch (works while it is
+   * off; while on, the next event starts a new file). Rejects with ERR_TRACE_DELETE
+   * (`TraceRecordingErrorCode`) when the deletion failed.
+   */
+  deleteTraces(): Promise<void>;
+  /**
+   * "Araç sesini dene" (docs/DECISIONS.md "CarPlay denemesi"): audio output kinds now, while a
+   * short mixing ambient session is active, and the available inputs. Port kinds only (no
+   * names / ids); does not interrupt other audio and never asks for the microphone.
+   */
+  probeCarAudio(): Promise<CarAudioProbeResult>;
 }
 
 export default requireNativeModule<CarCrumbDetectionModule>('CarCrumbDetection');

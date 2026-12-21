@@ -1,5 +1,6 @@
 /**
- * useDiagnostics (5 s polling only while mounted) and shareTrace, with the native module and
+ * useDiagnostics (5 s polling only while mounted), shareTrace, readRecording and
+ * useDiagnosticsTools (car audio probe + sensor recording switch), with the native module and
  * Share mocked and React hooks replaced by the test harness (src/__testutils__/hookHarness.ts).
  */
 import type { Diagnostics } from '../../../../modules/carcrumb-detection';
@@ -12,6 +13,10 @@ const mockModule = {
   listTraces: jest.fn(),
   getTracePath: jest.fn(),
   addListener: jest.fn(),
+  getTraceRecording: jest.fn(),
+  setTraceRecording: jest.fn(),
+  deleteTraces: jest.fn(),
+  probeCarAudio: jest.fn(),
 };
 jest.mock('../../../../modules/carcrumb-detection', () => ({
   __esModule: true,
@@ -34,7 +39,7 @@ jest.mock('react-native', () => ({
   },
 }));
 
-import { shareTrace, useDiagnostics } from '../useDiagnostics';
+import { readRecording, shareTrace, useDiagnostics, useDiagnosticsTools } from '../useDiagnostics';
 
 /** Promise callbacks only (fake timers are on: no setTimeout-based flush). */
 const settle = async () => {
@@ -186,5 +191,205 @@ describe('shareTrace', () => {
     mockModule.getTracePath.mockReturnValue('/var/mobile/Library/Application Support/traces/a.jsonl');
     await shareTrace('a.jsonl');
     expect(mockShare.share).toHaveBeenCalledWith({ url: 'file:///var/mobile/Library/Application%20Support/traces/a.jsonl' });
+  });
+});
+
+describe('readRecording', () => {
+  it('off → { enabled: false }', () => {
+    mockModule.getTraceRecording.mockReturnValue({ enabled: false, until: null });
+    expect(readRecording()).toEqual({ enabled: false });
+  });
+
+  it('on → until as a Date (ms since 1970)', () => {
+    const until = Date.UTC(2026, 11, 28, 9);
+    mockModule.getTraceRecording.mockReturnValue({ enabled: true, until });
+    expect(readRecording()).toEqual({ enabled: true, until: new Date(until) });
+  });
+
+  it('on without an end date → until null', () => {
+    mockModule.getTraceRecording.mockReturnValue({ enabled: true, until: null });
+    expect(readRecording()).toEqual({ enabled: true, until: null });
+  });
+
+  it('bridge throws → null (unknown), does not throw', () => {
+    mockModule.getTraceRecording.mockImplementation(() => {
+      throw new Error('module missing');
+    });
+    expect(readRecording()).toBeNull();
+  });
+});
+
+describe('useDiagnosticsTools', () => {
+  const onTracesChanged = jest.fn();
+  const tools = () => harness.render(() => useDiagnosticsTools(onTracesChanged));
+  const probeResult = { current: ['carPlay'], ambient: ['carPlay'], inputs: ['carPlay'] };
+
+  beforeEach(() => {
+    mockModule.getTraceRecording.mockReturnValue({ enabled: false, until: null });
+  });
+
+  it('starts idle with the recording state read once', () => {
+    expect(tools()).toMatchObject({ probe: 'idle', recording: { enabled: false } });
+    tools();
+    expect(mockModule.getTraceRecording).toHaveBeenCalledTimes(1);
+  });
+
+  it('unreadable recording state on mount → null', () => {
+    mockModule.getTraceRecording.mockImplementation(() => {
+      throw new Error('x');
+    });
+    expect(tools().recording).toBeNull();
+  });
+
+  it('probe: running, then the result', async () => {
+    const pending = deferred<typeof probeResult>();
+    mockModule.probeCarAudio.mockReturnValue(pending.promise);
+    tools().runProbe();
+    expect(tools().probe).toBe('running');
+    pending.resolve(probeResult);
+    await settle();
+    expect(tools().probe).toEqual(probeResult);
+    expect(mockModule.probeCarAudio).toHaveBeenCalledTimes(1);
+  });
+
+  it('probe rejection → failed (no throw)', async () => {
+    mockModule.probeCarAudio.mockRejectedValue(new Error('session'));
+    tools().runProbe();
+    await settle();
+    expect(tools().probe).toBe('failed');
+  });
+
+  it('probe finishing after unmount sets no state', async () => {
+    const pending = deferred<typeof probeResult>();
+    mockModule.probeCarAudio.mockReturnValue(pending.promise);
+    tools().runProbe();
+    harness.unmount();
+    pending.resolve(probeResult);
+    await settle();
+    expect(harness.setCallsAfterUnmount).toBe(0);
+  });
+
+  it('turning recording on → setTraceRecording(true), state re-read, traces refreshed', async () => {
+    mockModule.setTraceRecording.mockResolvedValue(undefined);
+    tools().setRecording(true);
+    expect(mockModule.setTraceRecording).toHaveBeenCalledWith(true);
+    expect(onTracesChanged).not.toHaveBeenCalled();
+    const until = Date.UTC(2026, 11, 28);
+    mockModule.getTraceRecording.mockReturnValue({ enabled: true, until });
+    await settle();
+    expect(tools().recording).toEqual({ enabled: true, until: new Date(until) });
+    expect(onTracesChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('turning off with a rejection (ERR_TRACE_DELETE) still re-reads and refreshes traces', async () => {
+    mockModule.getTraceRecording.mockReturnValue({ enabled: true, until: Date.UTC(2026, 11, 28) });
+    tools();
+    mockModule.setTraceRecording.mockRejectedValue(Object.assign(new Error('delete'), { code: 'ERR_TRACE_DELETE' }));
+    mockModule.getTraceRecording.mockReturnValue({ enabled: false, until: null });
+    tools().setRecording(false);
+    await settle();
+    expect(mockModule.setTraceRecording).toHaveBeenCalledWith(false);
+    expect(tools().recording).toEqual({ enabled: false });
+    expect(onTracesChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it('switch finishing after unmount sets no state and does not refresh', async () => {
+    const pending = deferred<void>();
+    mockModule.setTraceRecording.mockReturnValue(pending.promise);
+    tools().setRecording(true);
+    harness.unmount();
+    pending.resolve();
+    await settle();
+    expect(harness.setCallsAfterUnmount).toBe(0);
+    expect(onTracesChanged).not.toHaveBeenCalled();
+  });
+
+  describe('deleteFailed / deleteTraces / refreshRecording', () => {
+    const deleteError = () => Object.assign(new Error('delete'), { code: 'ERR_TRACE_DELETE' });
+
+    it('starts with deleteFailed false', () => {
+      expect(tools().deleteFailed).toBe(false);
+    });
+
+    it('turning off rejected → deleteFailed true; a later successful switch-off resets it', async () => {
+      mockModule.setTraceRecording.mockRejectedValueOnce(deleteError());
+      tools().setRecording(false);
+      await settle();
+      expect(tools().deleteFailed).toBe(true);
+
+      mockModule.setTraceRecording.mockResolvedValueOnce(undefined);
+      tools().setRecording(false);
+      await settle();
+      expect(tools().deleteFailed).toBe(false);
+    });
+
+    it('turning on rejected → deleteFailed stays false, state re-read, traces refreshed', async () => {
+      mockModule.setTraceRecording.mockRejectedValue(new Error('x'));
+      tools().setRecording(true);
+      await settle();
+      expect(mockModule.setTraceRecording).toHaveBeenCalledWith(true);
+      expect(tools()).toMatchObject({ deleteFailed: false, recording: { enabled: false } });
+      expect(onTracesChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it('deleteTraces → bridge deleteTraces(), state re-read, traces refreshed, deleteFailed false', async () => {
+      const pending = deferred<void>();
+      mockModule.deleteTraces.mockReturnValue(pending.promise);
+      tools().deleteTraces();
+      expect(mockModule.deleteTraces).toHaveBeenCalledTimes(1);
+      expect(mockModule.setTraceRecording).not.toHaveBeenCalled();
+      expect(onTracesChanged).not.toHaveBeenCalled();
+      const reads = mockModule.getTraceRecording.mock.calls.length;
+      pending.resolve();
+      await settle();
+      expect(mockModule.getTraceRecording.mock.calls.length).toBe(reads + 1);
+      expect(onTracesChanged).toHaveBeenCalledTimes(1);
+      expect(tools().deleteFailed).toBe(false);
+    });
+
+    it('deleteTraces rejected → deleteFailed true (traces still refreshed); retry success resets it', async () => {
+      mockModule.deleteTraces.mockRejectedValueOnce(deleteError());
+      tools().deleteTraces();
+      await settle();
+      expect(tools().deleteFailed).toBe(true);
+      expect(onTracesChanged).toHaveBeenCalledTimes(1);
+
+      mockModule.deleteTraces.mockResolvedValueOnce(undefined);
+      tools().deleteTraces();
+      await settle();
+      expect(tools().deleteFailed).toBe(false);
+      expect(onTracesChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it('deleteTraces finishing after unmount sets no state and does not refresh', async () => {
+      const pending = deferred<void>();
+      mockModule.deleteTraces.mockReturnValue(pending.promise);
+      tools().deleteTraces();
+      harness.unmount();
+      pending.resolve();
+      await settle();
+      expect(harness.setCallsAfterUnmount).toBe(0);
+      expect(onTracesChanged).not.toHaveBeenCalled();
+    });
+
+    it('refreshRecording re-reads the switch (7-day expiry) without touching deleteFailed', async () => {
+      mockModule.getTraceRecording.mockReturnValue({ enabled: true, until: Date.UTC(2026, 11, 28) });
+      tools();
+      mockModule.deleteTraces.mockRejectedValueOnce(deleteError());
+      tools().deleteTraces();
+      await settle();
+      mockModule.getTraceRecording.mockReturnValue({ enabled: false, until: null });
+      tools().refreshRecording();
+      expect(tools()).toMatchObject({ recording: { enabled: false }, deleteFailed: true });
+    });
+
+    it('refreshRecording: bridge throws → recording null, no throw', () => {
+      tools();
+      mockModule.getTraceRecording.mockImplementation(() => {
+        throw new Error('x');
+      });
+      expect(() => tools().refreshRecording()).not.toThrow();
+      expect(tools().recording).toBeNull();
+    });
   });
 });

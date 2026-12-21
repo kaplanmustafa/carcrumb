@@ -60,7 +60,9 @@ describe('HistoryPage', () => {
     const els = flatten(HistoryPage({ trips, loaded: true }));
     expect(all(els, 'NavRow').map((e) => e.props.value)).toEqual(['trip:1', 'trip:2', 'trip:3']);
     expect(all(els, 'DetailRow').map((e) => e.props.note)).toEqual([undefined, 'Belirsiz', 'Devam ediyor']);
-    expect(all(els, 'Section')[0].props.footer).toEqual(expect.stringContaining('Belirsiz yolculuklar'));
+    expect(all(els, 'Section')[0].props.footer).toBe(
+      'Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; parkları “Olası park” olarak yazılır.',
+    );
   });
 });
 

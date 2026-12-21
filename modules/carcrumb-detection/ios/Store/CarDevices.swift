@@ -48,16 +48,21 @@ public struct CarDeviceSuggestion: Equatable, Sendable {
   }
 }
 
-/// One row of `trip_bt_ports`: the device was connected during that trip.
+/// One row of `trip_bt_ports`: the device was connected during that trip (with the trip's
+/// times, so trips split by a short stop count as one drive).
 public struct TripDeviceSighting: Equatable, Sendable {
   public var tripID: Int64
   public var uid: String
   public var name: String
+  public var tripStartedAt: Date?
+  public var tripEndedAt: Date?
 
-  public init(tripID: Int64, uid: String, name: String) {
+  public init(tripID: Int64, uid: String, name: String, tripStartedAt: Date? = nil, tripEndedAt: Date? = nil) {
     self.tripID = tripID
     self.uid = uid
     self.name = name
+    self.tripStartedAt = tripStartedAt
+    self.tripEndedAt = tripEndedAt
   }
 }
 
@@ -71,8 +76,12 @@ public enum CarDeviceError: String, Error, Equatable, Sendable {
 }
 
 public enum CarDevices {
-  /// Distinct trips a device must have been connected in before it is suggested.
+  /// Distinct drives a device must have been connected in before it is suggested.
   public static let minTripsForSuggestion = 2
+  /// Trips less than this apart (end → next start) count as one drive for the suggestion: a
+  /// short stop ("Kısa durak") splits one outing into two trips, which must not satisfy the
+  /// 2-drive rule on its own.
+  public static let sameDriveGap: TimeInterval = 10 * 60
   /// Bound for ids and names (schema CHECK constraints, bridge validation).
   public static let maxUIDLength = 256
   public static let maxNameLength = 256
@@ -115,31 +124,52 @@ public enum CarDevices {
   }
 
   /// The suggestion rule: among devices seen in at least `minTripsForSuggestion` distinct
-  /// CLOSED trips and not decided yet (neither accepted nor rejected), the one seen in the most
+  /// drives (CLOSED trips, those less than `sameDriveGap` apart merged; `trips` reports drives) and not decided yet (neither accepted nor rejected), the one seen in the most
   /// trips; ties: the one seen in the most recent trip (highest trip id = latest write, the
   /// same order as the trip list; never the device clock). Name: from its most recent trip.
   /// - Parameters:
   ///   - sightings: `trip_bt_ports` rows of closed trips only.
   ///   - decided: ids with an answer (accepted or rejected).
   public static func suggestion(sightings: [TripDeviceSighting], decided: Set<String>) -> CarDeviceSuggestion? {
-    struct Stats { var trips = Set<Int64>(); var lastTrip: Int64 = .min; var name = "" }
+    struct Stats { var trips: [Int64: (start: Date?, end: Date?)] = [:]; var lastTrip: Int64 = .min; var name = "" }
     var stats: [String: Stats] = [:]
     for s in sightings where !decided.contains(s.uid) {
       var entry = stats[s.uid] ?? Stats()
-      entry.trips.insert(s.tripID)
+      entry.trips[s.tripID] = (s.tripStartedAt, s.tripEndedAt)
       if s.tripID >= entry.lastTrip {
         entry.lastTrip = s.tripID
         entry.name = s.name
       }
       stats[s.uid] = entry
     }
+    let drives = stats.mapValues { driveCount(Array($0.trips.values)) }
     let best = stats
-      .filter { $0.value.trips.count >= minTripsForSuggestion }
+      .filter { drives[$0.key, default: 0] >= minTripsForSuggestion }
       .max { a, b in
-        (a.value.trips.count, a.value.lastTrip, a.key) < (b.value.trips.count, b.value.lastTrip, b.key)
+        (drives[a.key, default: 0], a.value.lastTrip, a.key) < (drives[b.key, default: 0], b.value.lastTrip, b.key)
       }
     guard let best else { return nil }
-    return CarDeviceSuggestion(uid: best.key, name: best.value.name, trips: best.value.trips.count)
+    return CarDeviceSuggestion(uid: best.key, name: best.value.name, trips: drives[best.key, default: 0])
+  }
+
+  /// Number of drives among trips: sorted by start, a trip starting less than `sameDriveGap`
+  /// after the previous one ended continues that drive. Trips without times count alone.
+  static func driveCount(_ trips: [(start: Date?, end: Date?)]) -> Int {
+    let timed = trips.compactMap { t -> (start: Date, end: Date)? in
+      guard let start = t.start else { return nil }
+      return (start, t.end ?? start)
+    }.sorted { $0.start < $1.start }
+    var count = trips.count - timed.count
+    var driveEnd: Date?
+    for t in timed {
+      if let end = driveEnd, t.start.timeIntervalSince(end) < sameDriveGap {
+        driveEnd = max(end, t.end)
+      } else {
+        count += 1
+        driveEnd = t.end
+      }
+    }
+    return count
   }
 
   /// Name to store with an answer: the one from the device's most recent trip, else the one

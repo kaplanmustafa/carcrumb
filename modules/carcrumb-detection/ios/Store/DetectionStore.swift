@@ -527,10 +527,14 @@ public final class InMemoryDetectionStore: DetectionStore {
   }
 
   public func carDeviceSuggestion() throws -> CarDeviceSuggestion? {
-    let closed = Set(tripRows.filter { $0.status != nil }.map(\.id))
+    let closed = Dictionary(tripRows.filter { $0.status != nil }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
     var sightings: [TripDeviceSighting] = []
-    for (trip, devices) in tripDevices where closed.contains(trip) {
-      for (uid, name) in devices { sightings.append(TripDeviceSighting(tripID: trip, uid: uid, name: name)) }
+    for (trip, devices) in tripDevices {
+      guard let row = closed[trip] else { continue }
+      for (uid, name) in devices {
+        sightings.append(TripDeviceSighting(tripID: trip, uid: uid, name: name,
+                                            tripStartedAt: row.startedAt, tripEndedAt: row.endedAt))
+      }
     }
     return CarDevices.suggestion(sightings: sightings, decided: Set(carDeviceRows.keys))
   }

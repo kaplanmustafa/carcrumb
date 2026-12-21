@@ -44,10 +44,10 @@ Pod::Spec.new do |s|
     t.source_files = 'Tests/**/*.swift'
   end
 
-  # DEBUG gates the sensor trace recorder (raw coordinates on disk). Set explicitly per
-  # configuration instead of relying on the CocoaPods project default: Debug gets DEBUG,
-  # Release gets no condition at all, so a release build can never record traces.
-  # Verify on device via getDiagnostics().engine.traceRecording (false in release).
+  # DEBUG is set explicitly per configuration instead of relying on the CocoaPods project
+  # default: Debug gets DEBUG (dispatchPrecondition checks), Release gets no condition at all.
+  # It no longer gates the sensor trace recorder: recording is a runtime switch in every build
+  # (off by default, 7 days; docs/DECISIONS.md "Saha sensör kaydı", TraceRecorder.swift).
   # CARCRUMB_SPM is defined only by Package.swift (separate modules there); here all sources
   # form one module, so Store/ files do not import CarCrumbDetection.
   s.pod_target_xcconfig = {

@@ -1,7 +1,7 @@
 import XCTest
 @testable import CarCrumbDetection
 
-// Car link definition (docs/DECISIONS.md "Araç Bluetooth'u", 20 Dec 2026) and the debug trace
+// Car link definition (docs/DECISIONS.md "Araç Bluetooth'u", 20 Dec 2026) and the sensor trace
 // `route` record. Pure; runs on macOS CI (`swift test`). Device ids are made-up addresses.
 final class CarLinkRuleTests: XCTestCase {
   let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -82,7 +82,7 @@ final class CarLinkRuleTests: XCTestCase {
     XCTAssertEqual(CarLinkRule.routeKind([]), .other)
   }
 
-  // MARK: Debug trace `route` record
+  // MARK: Sensor trace `route` record
 
   func testRouteTraceKeepsIdentifiersOnlyForBluetoothPorts() {
     let trace = AudioRouteTrace(reason: .change, ports: [adapterA2DP, carAudio, micIn], acceptedDeviceIDs: accepted)

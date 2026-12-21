@@ -5,7 +5,7 @@ import Foundation
 // `swift test`. `Sensors/CarLinkSensor.swift` converts `AVAudioSession.currentRoute` into
 // `AudioPort`s using the canonical type names below.
 //
-// Privacy: `uid` and `name` identify a personal device. They stay on the device (SQLite, debug
+// Privacy: `uid` and `name` identify a personal device. They stay on the device (SQLite, sensor
 // trace) and are never logged (os_log) or sent over the network.
 
 /// One port of the current audio route.

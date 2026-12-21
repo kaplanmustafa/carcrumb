@@ -111,6 +111,7 @@ export const icon = {
   edit: 'mappin.and.ellipse',
   confirm: 'checkmark.circle.fill',
   addTrip: 'plus.circle.fill',
+  record: 'record.circle',
 } as const satisfies Record<string, SFSymbol>;
 
 export type IconName = keyof typeof icon;
