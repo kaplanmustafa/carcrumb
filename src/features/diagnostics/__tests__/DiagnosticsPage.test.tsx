@@ -47,10 +47,12 @@ function render(over: Partial<Props> = {}) {
     traces: [] as string[],
     probe: 'idle' as Props['probe'],
     recording: { enabled: false } as Props['recording'],
+    deleteFailed: false,
     onRefresh: jest.fn(),
     onShareTrace: jest.fn(),
     onProbe: jest.fn(),
     onSetRecording: jest.fn(),
+    onDeleteTraces: jest.fn(),
     ...over,
   };
   const els = flatten(DiagnosticsPage(props));
@@ -203,6 +205,56 @@ describe('DiagnosticsPage', () => {
       const s = render().sections.find((x) => x.props.title === RECORDING_TITLE)!;
       expect(s.props.footer).toEqual(expect.stringContaining('gerçek konum'));
       expect(s.props.footer).toEqual(expect.stringContaining('Kapatınca kayıtlar silinir'));
+    });
+
+    it('footer says trips deleted from the history stay in the trace files until they are deleted', () => {
+      const s = render().sections.find((x) => x.props.title === RECORDING_TITLE)!;
+      expect(s.props.footer).toEqual(
+        expect.stringContaining('Geçmişten sildiğin yolculuklar da kayıt silinene kadar bu dosyalarda kalır.'),
+      );
+    });
+
+    it('off with traces → "Kayıtları sil" (confirm "Sil"); confirming calls onDeleteTraces only', () => {
+      const r = render({ recording: { enabled: false }, traces: ['20261126-1.jsonl'] });
+      const els = r.section(RECORDING_TITLE);
+      expect(all(els, 'SecondaryButton').map((b) => b.props.label)).toEqual(['Kaydı aç (7 gün)']);
+      const buttons = all(els, 'DestructiveButton');
+      expect(buttons).toHaveLength(1);
+      expect(buttons[0].props).toMatchObject({
+        label: 'Kayıtları sil',
+        confirmTitle: 'Sensör kayıtları silinsin mi?',
+        confirmLabel: 'Sil',
+      });
+      expect(r.props.onDeleteTraces).not.toHaveBeenCalled();
+      (buttons[0].props.onConfirm as () => void)();
+      expect(r.props.onDeleteTraces).toHaveBeenCalledTimes(1);
+      expect(r.props.onSetRecording).not.toHaveBeenCalled();
+    });
+
+    it('on with traces → only "Kaydı kapat", no separate "Kayıtları sil"', () => {
+      const els = render({ recording: { enabled: true, until: null }, traces: ['a.jsonl'] }).section(RECORDING_TITLE);
+      expect(all(els, 'DestructiveButton').map((b) => b.props.label)).toEqual(['Kaydı kapat']);
+    });
+
+    it('unreadable state with traces → no delete button', () => {
+      const els = render({ recording: null, traces: ['a.jsonl'] }).section(RECORDING_TITLE);
+      expect(all(els, 'DestructiveButton')).toHaveLength(0);
+    });
+
+    it('deleteFailed with traces (off) → "Kayıtlar silinemedi. Tekrar dene." and the delete button stays for a retry', () => {
+      const els = render({ deleteFailed: true, traces: ['a.jsonl'] }).section(RECORDING_TITLE);
+      expect(texts(els)).toEqual(['Kayıtlar silinemedi. Tekrar dene.']);
+      expect(all(els, 'DestructiveButton').map((b) => b.props.label)).toEqual(['Kayıtları sil']);
+    });
+
+    it.each([
+      ['off', { enabled: false } as const],
+      ['on', { enabled: true, until: null } as const],
+      ['unreadable', null],
+    ])('deleteFailed is shown when recording is %s; false → no message', (_, recording) => {
+      const msg = 'Kayıtlar silinemedi. Tekrar dene.';
+      expect(texts(render({ deleteFailed: true, recording }).section(RECORDING_TITLE))).toContain(msg);
+      expect(texts(render({ deleteFailed: false, recording }).section(RECORDING_TITLE))).not.toContain(msg);
     });
   });
 });

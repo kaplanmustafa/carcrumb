@@ -119,7 +119,8 @@ export function useDiagnosticsTools(onTracesChanged: () => void): {
         .then(() => false, () => deletes)
         .then((failed) => {
           if (!mounted.current) return;
-          setDeleteFailed(failed);
+          // Only calls that delete files may change the delete-failure note.
+          if (deletes) setDeleteFailed(failed);
           setRecordingState(readRecording());
           onTracesChanged();
         });
