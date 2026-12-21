@@ -314,7 +314,7 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
     // (No fix after the walking start but no evidence of poor GPS either: not "weak", the
     // 10 min timeout applies.)
-    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: t0), .startAltimeter, .stopAltimeter],
+    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: t0), .startAltimeter(since: t0.addingTimeInterval(605)), .stopAltimeter],
                    "no stopGPS, no endTrip, no new trip; the altimeter ran only in MAYBE_PARKED")
 
     let (later, laterFx) = run(events + [(598 + 3600, .tick)])

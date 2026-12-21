@@ -308,7 +308,7 @@ final class ScenarioTraceTests: XCTestCase {
     XCTAssertEqual(before.finalState.name, "MAYBE_PARKED")
 
     let (restored, restoreFx) = try restoreAfterKill(before.finalState, savedAt: at(620), relaunchAt: at(650))
-    XCTAssertEqual(restoreFx, [.startGPS, .startAltimeter])
+    XCTAssertEqual(restoreFx, [.startGPS, .startAltimeter(since: at(604))])
 
     let rest = all[killIndex...].filter { $0.time >= at(650) }
     let after = TraceReplayer().replay(
@@ -366,9 +366,9 @@ final class ScenarioTraceTests: XCTestCase {
 
     let result = try TraceReplayer().replay(jsonLines: trace)
     XCTAssertEqual(result.finalState, full.finalState)
-    let resumed: [Effect] = [.startGPS, .startAltimeter]
-    XCTAssertEqual(result.effects.filter { !resumed.contains($0) }, full.effects.filter { !resumed.contains($0) })
+    let resumed: (Effect) -> Bool = { $0 == .startGPS || $0.isStartAltimeter }
+    XCTAssertEqual(result.effects.filter { !resumed($0) }, full.effects.filter { !resumed($0) })
     XCTAssertEqual(result.effects.filter { $0 == .startGPS }.count, 2, "restore re-emits startGPS")
-    XCTAssertEqual(result.effects.filter { $0 == .startAltimeter }.count, 2, "restore re-emits startAltimeter (MAYBE_PARKED)")
+    XCTAssertEqual(result.effects.filter(\.isStartAltimeter).count, 2, "restore re-emits startAltimeter (MAYBE_PARKED)")
   }
 }

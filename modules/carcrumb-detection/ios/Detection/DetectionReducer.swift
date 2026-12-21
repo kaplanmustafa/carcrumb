@@ -71,7 +71,9 @@ public struct DetectionReducer: Sendable {
   public func reduce(_ state: DetectionState, _ event: DetectionEvent, now: Date) -> (DetectionState, [Effect]) {
     let (next, effects) = reduceCore(state, event, now: now)
     switch (state.isMaybeParkedState, next.isMaybeParkedState) {
-    case (false, true): return (next, effects + [.startAltimeter])
+    case (false, true):
+      guard case let .maybeParked(_, _, walkingSince) = next else { return (next, effects) }
+      return (next, effects + [.startAltimeter(since: walkingSince)])
     case (true, false): return (next, [.stopAltimeter] + effects)
     default: return (next, effects)
     }
@@ -579,15 +581,16 @@ public struct DetectionReducer: Sendable {
   /// `stepsPerSecond`), capped by the wall-clock gap since the previous update (or the walking
   /// start), so a late or bunched update adds no phantom time and no grace. With a Core Motion
   /// run open, the time extends that run (`runStepEnd`, overlap is not counted twice); without
-  /// one it is added to `stepWalked`. A lower count is a new pedometer session (restart): it
-  /// only becomes the new reference.
+  /// one it is added to `stepWalked`. Counts are cumulative since the walking start (every
+  /// session starts there): a lower or unchanged count adds nothing and keeps the reference.
   private func noteSteps(_ count: Int, at now: Date, walkingSince: Date, in evidence: inout StopEvidence) {
     let previousCount = evidence.lastStepCount ?? 0
+    guard count > previousCount else { return }
     let previousAt = max(evidence.lastStepAt ?? walkingSince, walkingSince)
     evidence.lastStepCount = count
     evidence.lastStepAt = now
-    if count > previousCount { evidence.stepsSinceWalking += count - previousCount }
-    guard count > previousCount, config.stepsPerSecond > 0 else { return }
+    evidence.stepsSinceWalking = max(evidence.stepsSinceWalking, count)
+    guard config.stepsPerSecond > 0 else { return }
     let gap = max(0, now.timeIntervalSince(previousAt))
     let time = min(Double(count - previousCount) / config.stepsPerSecond, gap)
     guard time > 0 else { return }
@@ -612,7 +615,10 @@ public struct DetectionReducer: Sendable {
   private func noteActivity(_ activity: MotionActivity, at: Date, reportedAt: Date, in evidence: inout StopEvidence) {
     if activity == .walking || activity == .running {
       if evidence.walkingRunSince == nil {
-        evidence.walkingRunSince = at
+        // A late report may date the run before the latest step update: step time up to
+        // `lastStepAt` is already in `stepWalked` / `walkedBefore`, so the run starts after it
+        // (never counted twice).
+        evidence.walkingRunSince = max(at, evidence.lastStepAt ?? at)
         evidence.runStepEnd = nil
       }
       evidence.lastWalkingEvidenceAt = max(evidence.lastWalkingEvidenceAt ?? reportedAt, reportedAt)

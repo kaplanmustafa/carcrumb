@@ -84,11 +84,10 @@ public enum StateRestorePolicy {
         if var evidence = trip.stopEvidence {
           evidence.altitudeBaseline = nil
           evidence.floorChangeSince = nil
-          evidence.lastStepCount = nil // the pedometer restarts from 0 as well
-          evidence.lastStepAt = nil
+          // The step reference stays: the pedometer restarts from the same walking start.
           trip.stopEvidence = evidence
         }
-        return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter])
+        return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter(since: walkingSince)])
       }
       // Same safety net as the live timeout; walking counted up to the save time.
       return withoutStopGPS(reducer.maybeParkedTimedOut(

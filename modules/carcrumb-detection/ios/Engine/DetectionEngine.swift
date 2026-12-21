@@ -466,6 +466,9 @@ public final class DetectionEngine: @unchecked Sendable {
     // retried at wake / tick).
     loadCarDevicesIfNeeded()
     if effects.contains(.startGPS) { syncCarLinkLevel(now: now, traceReason: .gpsStart) }
+    // A restored open trip (older state: availability unknown) learns it before the first
+    // park decision ("Adım şartı").
+    syncPedometerAvailability(now: now)
   }
 
   // MARK: Effects
@@ -570,9 +573,9 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.setGeofence(center: center, radius: radius) }
       case .clearGeofence:
         onMain { $0.clearGeofence() }
-      case .startAltimeter:
+      case let .startAltimeter(since):
         altimeter.start()
-        pedometer.start()
+        pedometer.start(from: since)
       case .stopAltimeter:
         altimeter.stop()
         pedometer.stop()

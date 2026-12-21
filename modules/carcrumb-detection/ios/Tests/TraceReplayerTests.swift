@@ -32,7 +32,7 @@ final class TraceReplayerTests: XCTestCase {
     XCTAssertEqual(result.effects, [
       .startGPS,
       .beginTrip(startedAt: t0),
-      .startAltimeter, // entering MAYBE_PARKED
+      .startAltimeter(since: t0.addingTimeInterval(604)), // entering MAYBE_PARKED
       .stopAltimeter, // leaving it, before the park effects
       .stopGPS,
       .endTrip(status: .confirmed, endedAt: t0.addingTimeInterval(660)),
@@ -253,7 +253,7 @@ final class StateRestorePolicyTests: XCTestCase {
                                         candidate: c, walkingSince: t0.addingTimeInterval(5))
     let (state, fx) = StateRestorePolicy.restore(
       PersistedDetectionState(state: mp, savedAt: t0.addingTimeInterval(10)), now: t0.addingTimeInterval(60))
-    XCTAssertEqual(fx, [.startGPS, .startAltimeter])
+    XCTAssertEqual(fx, [.startGPS, .startAltimeter(since: t0.addingTimeInterval(5))])
     guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
     XCTAssertNil(trip.stopEvidence?.altitudeBaseline)
     XCTAssertEqual(trip.stopEvidence?.maxAltitudeChange, 1.0)

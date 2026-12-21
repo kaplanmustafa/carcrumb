@@ -335,7 +335,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   }
 
   /// Walk / stop cycles: a late update after a long pause adds only the time of its steps; an
-  /// unchanged count adds nothing; a lower count (new pedometer session) is only a reference.
+  /// unchanged or lower (stale) count adds nothing and keeps the reference.
   func testWalkStopCyclesDoNotInflate() {
     let events = driveToStop() + [
       (605, .motion(.walking)),
@@ -346,14 +346,38 @@ final class GPSWeakParkTests: StopRulesTestCase {
       (710, .motion(.walking, startedAt: at(709))),
       (716, .motion(.stationary, startedAt: at(715))), // 6 s
       (760, .steps(count: 36)), // 5 s
-      (770, .steps(count: 3)), // new session: reference only
+      (770, .steps(count: 3)), // stale: ignored
       (800, .tick),
     ]
     let (state, _) = run(events)
     guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
     XCTAssertEqual(trip.stopEvidence?.walked(until: at(800), grace: 10) ?? 0, 36, accuracy: 0.001)
-    XCTAssertEqual(trip.stopEvidence?.lastStepCount, 3)
+    XCTAssertEqual(trip.stopEvidence?.lastStepCount, 36)
+    XCTAssertEqual(trip.stopEvidence?.stepsSinceWalking, 36)
     XCTAssertNil(trip.stopEvidence?.walkingRunSince)
+  }
+
+  /// Review: a late walking report dating its run before the latest step update does not
+  /// count the step time again (the run starts at `lastStepAt`).
+  func testLateWalkingRunDoesNotDoubleCountStepTime() {
+    let events = driveToStop() + [
+      (605, .motion(.walking)),
+      (606, .motion(.stationary, startedAt: at(606))), // 1 s
+      (630, .steps(count: 36)), // 20 s of steps (no run open)
+      (632, .motion(.walking, startedAt: at(610))), // run dated 610, starts at 630
+    ]
+    let (state, _) = run(events)
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(trip.stopEvidence?.walkingRunSince, at(630))
+    XCTAssertEqual(trip.stopEvidence?.walked(until: at(632), grace: 10) ?? 0, 23, accuracy: 0.001, "1 + 20 + 2, not 1 + 20 + 22")
+  }
+
+  /// Review: the pedometer counts from the walking start, also for a late walking report
+  /// (steps already walked are not lost).
+  func testPedometerStartsAtWalkingStart() {
+    let (state, effects) = run(driveToStop() + [(642, .motion(.walking, startedAt: at(605)))])
+    XCTAssertEqual(state.name, "MAYBE_PARKED")
+    XCTAssertEqual(effects.last, .startAltimeter(since: at(605)))
   }
 
   /// Re-review 1: a single false `walking` report in a jam / tunnel, then 40 s of 1.5 m/s fixes
@@ -393,14 +417,16 @@ final class GPSWeakParkTests: StopRulesTestCase {
     XCTAssertEqual(idleFx, [.endTrip(status: .uncertain, endedAt: at(605))])
   }
 
-  /// A fresh restore clears the step reference (the pedometer restarts from 0).
-  func testFreshRestoreClearsStepReference() {
+  /// A fresh restore keeps the step reference: the pedometer restarts from the same walking
+  /// start (`startAltimeter(since:)`), so its counts continue the old ones.
+  func testFreshRestoreKeepsStepReference() {
     let trip = Trip(startedAt: t0, hadCarLink: true, buffer: [stop],
                     stopEvidence: StopEvidence(walkedBefore: 20, lastStepCount: 40))
     let mp = DetectionState.maybeParked(trip: trip, candidate: stop, walkingSince: at(605))
-    let (state, _) = StateRestorePolicy.restore(PersistedDetectionState(state: mp, savedAt: at(610)), now: at(650))
+    let (state, fx) = StateRestorePolicy.restore(PersistedDetectionState(state: mp, savedAt: at(610)), now: at(650))
+    XCTAssertEqual(fx, [.startGPS, .startAltimeter(since: at(605))])
     guard case let .maybeParked(restored, _, _) = state else { return XCTFail("got \(state.name)") }
-    XCTAssertNil(restored.stopEvidence?.lastStepCount)
+    XCTAssertEqual(restored.stopEvidence?.lastStepCount, 40)
     XCTAssertEqual(restored.stopEvidence?.walkedBefore, 20)
   }
 
@@ -510,8 +536,8 @@ final class AltimeterEffectTests: StopRulesTestCase {
       (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))), // GPS good: stays
     ])
     XCTAssertEqual(mp.name, "MAYBE_PARKED")
-    XCTAssertEqual(enter.filter(\.isAltimeter), [.startAltimeter])
-    XCTAssertEqual(enter.last, .startAltimeter, "appended after the entering reduction's effects")
+    XCTAssertEqual(enter.filter(\.isAltimeter), [.startAltimeter(since: at(605))])
+    XCTAssertEqual(enter.last, .startAltimeter(since: at(605)), "appended after the entering reduction's effects")
 
     // Back to DRIVING (automotive), by a fast fix, by a park, by a timeout: stopAltimeter first.
     let exits: [(TimeInterval, DetectionEvent)] = [
@@ -894,12 +920,14 @@ final class StepRequirementTests: StopRulesTestCase {
   func testMinimumStepsBoundary() {
     XCTAssertEqual(run(walkAway(available: true, steps: [(630, 9)])).0.name, "MAYBE_PARKED")
     XCTAssertEqual(run(walkAway(available: true, steps: [(630, 10)])).0.name, "PARKED")
-    // Increases add up; a lower count (new pedometer session) is only a new reference.
+    // Counts are cumulative since the walking start: the highest one counts, a lower (stale)
+    // count changes nothing.
     let (state, _) = run(walkAway(available: true, steps: [(625, 30), (630, 5), (635, 12)]))
     XCTAssertEqual(state.name, "PARKED")
     let (pending, _) = run(walkAway(available: true, steps: [(625, 4), (630, 2), (635, 5)]))
     guard case let .maybeParked(trip, _, _) = pending else { return XCTFail("got \(pending.name)") }
-    XCTAssertEqual(trip.stopEvidence?.stepsSinceWalking, 7)
+    XCTAssertEqual(trip.stopEvidence?.stepsSinceWalking, 5)
+    XCTAssertEqual(trip.stopEvidence?.lastStepCount, 5)
   }
 
   /// Pedometer unavailable / not authorized, or availability unknown (older state): old
@@ -1091,7 +1119,7 @@ final class StopScenarioTraceTests: XCTestCase {
     XCTAssertEqual(result.effects, [
       .startGPS,
       .beginTrip(startedAt: t0),
-      .startAltimeter,
+      .startAltimeter(since: at(700)),
       .stopAltimeter,
       .stopGPS,
       .endTrip(status: .confirmed, endedAt: at(730)),

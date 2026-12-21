@@ -313,10 +313,11 @@ public struct StopEvidence: Equatable, Sendable {
   /// The car link was not connected at some point since the walking start (also: never had
   /// one). A stop with the link connected the whole time is never split ("Kısa durak").
   public var linkDroppedSinceWalking: Bool
-  /// Latest CMPedometer step count of the current pedometer session (counts from 0 at each
-  /// start; a restore clears it).
+  /// Latest (highest) CMPedometer step count. Every pedometer session of a stop counts from the
+  /// walking start (`startAltimeter(since:)`), also after a relaunch, so the reference is kept
+  /// across a restore and a lower count (late / stale update) is ignored.
   public var lastStepCount: Int?
-  /// Pedometer steps counted since MAYBE_PARKED started (sum of the increases). "Adım şartı".
+  /// Pedometer steps counted since the walking start (MAYBE_PARKED start). "Adım şartı".
   public var stepsSinceWalking: Int
 
   public init(
@@ -526,12 +527,20 @@ public enum Effect: Equatable, Codable, Sendable {
   /// MAYBE_PARKED sensors on (entering MAYBE_PARKED) / off (leaving it, by any path): the
   /// CMAltimeter relative altitude AND the CMPedometer step count (the names predate the
   /// pedometer). The reducer takes the first altitude reading after the start as the baseline.
-  case startAltimeter
+  /// `since`: the walking start (MAYBE_PARKED `walkingSince`); the pedometer counts from it, so
+  /// steps walked before a late Core Motion walking report (or before a relaunch) are not lost,
+  /// and every session of the same stop counts from the same origin.
+  case startAltimeter(since: Date)
   case stopAltimeter
 }
 
 extension Effect {
-  public var isAltimeter: Bool { self == .startAltimeter || self == .stopAltimeter }
+  public var isAltimeter: Bool { isStartAltimeter || self == .stopAltimeter }
+
+  public var isStartAltimeter: Bool {
+    if case .startAltimeter = self { return true }
+    return false
+  }
 
   public var isEndTrip: Bool {
     if case .endTrip = self { return true }

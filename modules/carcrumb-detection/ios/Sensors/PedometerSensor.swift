@@ -6,8 +6,10 @@ import Foundation
 /// while the user walks into a building. Runs only while the state is MAYBE_PARKED, started and
 /// stopped with the altimeter (`startAltimeter` / `stopAltimeter` effects).
 ///
-/// Each update carries the cumulative step count since `start` (`startUpdates(from:)` with the
-/// start time); only an increase is sent (`.steps(count:)`); the reducer converts the new steps
+/// Each update carries the cumulative step count since `from`: the walking start of the stop
+/// (`startAltimeter(since:)`; Core Motion keeps step history, so steps before a late walking
+/// report or a relaunch are included and every session of a stop shares the origin); only an
+/// increase is sent (`.steps(count:)`); the reducer converts the new steps
 /// to walking time (`DetectionConfig.stepsPerSecond`). No location data; recorded in the sensor trace as is.
 ///
 /// Threading: CMPedometer calls the handler on a private queue; the handler only filters and
@@ -30,12 +32,13 @@ final class PedometerSensor: @unchecked Sendable {
   static var isAvailable: Bool { CMPedometer.isStepCountingAvailable() }
   static var isAuthorized: Bool { CMPedometer.authorizationStatus() == .authorized }
 
-  func start() {
+  func start(from walkingStart: Date) {
     guard Self.isAvailable, Self.isAuthorized else { return }
     lock.lock(); defer { lock.unlock() }
     guard let generation = session.start() else { return }
     lastSent = 0
-    pedometer.startUpdates(from: Date()) { [weak self] data, error in
+    // Never in the future (clock skew); the reducer caps step time by elapsed time.
+    pedometer.startUpdates(from: min(walkingStart, Date())) { [weak self] data, error in
       guard let self, error == nil, let data else { return }
       self.deliver(data.numberOfSteps.intValue, session: generation)
     }
