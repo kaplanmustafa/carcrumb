@@ -678,7 +678,7 @@ public final class DetectionEngine: @unchecked Sendable {
   /// 4. CLMonitor park condition (`lastPark`) removed, awaited and verified: the completion
   ///    is called only after the monitor answered; without a monitor (no location
   ///    permission) the step succeeds (`GeofenceClearPolicy`),
-  /// 5. sensor trace directory `traces/` deleted (the "Sensör kaydı" switch itself stays as it is).
+  /// 5. the "Sensör kaydı" switch is turned off too (security review S5), which deletes `traces/`.
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
