@@ -1,7 +1,8 @@
 import Foundation
 
-// Debug sensor trace format (JSON Lines), shared by the on-device recorder
-// (Engine/TraceRecorder.swift, DEBUG builds only) and the pure `TraceReplayer`.
+// Sensor trace format (JSON Lines), shared by the on-device recorder
+// (Engine/TraceRecorder.swift; off by default, switched on for 7 days from the diagnostics
+// screen in any build, docs/DECISIONS.md "Saha sensör kaydı") and the pure `TraceReplayer`.
 //
 // One record per line, UTF-8, dates as seconds since 1970 (Double):
 //
@@ -10,6 +11,7 @@ import Foundation
 //   {"event":{"sample":{"accuracy":5,"latitude":41,"longitude":29,"speed":0,"timestamp":1800000600},"type":"location"},"t":1800000600}
 //   {"event":{"connected":true,"type":"carLink"},"t":1800000001}
 //   {"event":{"type":"tick"},"t":1800000140}
+//   {"event":{"relativeMeters":-3.1,"type":"altitude"},"t":1800000650}
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
 //   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
@@ -33,6 +35,11 @@ import Foundation
 //   reaches the reducer as a `carLink` event); replay ignores it. It shows on a field trace
 //   what the phone saw in the car (e.g. CarAudio vs. a Bluetooth adapter).
 //   `scripts/anonymize-trace.js` deletes `name` and replaces `uid` with a per-file hash.
+// - `altitude` events (21 Dec 2026, docs/DECISIONS.md "GPS'siz park"): CMAltimeter relative
+//   altitude in metres since the altimeter started (on only in MAYBE_PARKED). A reducer input.
+//   Not identifying (relative to an unknown start); the anonymiser copies it unchanged. Older
+//   readers do not know this type; this reader still reads every older trace.
+// - `restore` records may carry the trip's `stopEvidence` / `pendingStop` (optional keys).
 //
 // Blank lines are ignored. Traces contain raw coordinates: they stay on the device
 // (Application Support/traces, excluded from backup) and are never logged or uploaded.
@@ -45,7 +52,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case restore(PersistedDetectionState)
     /// IDLE / PARKED restored: name + save time only, no coordinates.
     case restoreResting(stateName: String, savedAt: Date)
-    /// Audio route snapshot (debug analysis only; not a reducer input).
+    /// Audio route snapshot (trace analysis only; not a reducer input).
     case route(AudioRouteTrace)
   }
 
@@ -130,8 +137,8 @@ public struct TraceRecord: Equatable, Codable, Sendable {
   }
 }
 
-/// Audio route as written to the debug trace (`route` records). Built from the sensor's
-/// `AudioPort`s; only Bluetooth ports carry `uid` / `name` (personal identifiers: debug trace
+/// Audio route as written to the sensor trace (`route` records). Built from the sensor's
+/// `AudioPort`s; only Bluetooth ports carry `uid` / `name` (personal identifiers: sensor trace
 /// only, never logged; the anonymization script removes them).
 public struct AudioRouteTrace: Equatable, Codable, Sendable {
   public enum Reason: String, Codable, Sendable {
@@ -235,7 +242,7 @@ public enum TraceFormat {
 
 extension DetectionEvent: Codable {
   private enum CodingKeys: String, CodingKey {
-    case type, source, activity, startedAt, sample, connected
+    case type, source, activity, startedAt, sample, connected, relativeMeters
   }
 
   /// Stable event type name; also safe to log (no payload).
@@ -245,6 +252,7 @@ extension DetectionEvent: Codable {
     case .motion: return "motion"
     case .location: return "location"
     case .carLink: return "carLink"
+    case .altitude: return "altitude"
     case .tick: return "tick"
     }
   }
@@ -259,6 +267,7 @@ extension DetectionEvent: Codable {
                      startedAt: try c.decodeIfPresent(Date.self, forKey: .startedAt))
     case "location": self = .location(try c.decode(LocationSample.self, forKey: .sample))
     case "carLink": self = .carLink(connected: try c.decode(Bool.self, forKey: .connected))
+    case "altitude": self = .altitude(relativeMeters: try c.decode(Double.self, forKey: .relativeMeters))
     case "tick": self = .tick
     default:
       throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown event type \(type)")
@@ -275,6 +284,7 @@ extension DetectionEvent: Codable {
       try c.encodeIfPresent(startedAt, forKey: .startedAt)
     case let .location(sample): try c.encode(sample, forKey: .sample)
     case let .carLink(connected): try c.encode(connected, forKey: .connected)
+    case let .altitude(relativeMeters): try c.encode(relativeMeters, forKey: .relativeMeters)
     case .tick: break
     }
   }

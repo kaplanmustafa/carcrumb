@@ -13,7 +13,9 @@ import Foundation
 ///
 /// We never activate or configure the audio session (no `setActive`, no category change):
 /// reading `currentRoute` and receiving route-change notifications does not need it, and
-/// touching the session would interrupt the user's music.
+/// touching the session would interrupt the user's music. The one exception is the user-run
+/// `CarAudioProbe` (a mixing ambient session for a moment); the engine pauses this sensor
+/// around it (`pause` / `resume`) so the temporary route never becomes a car link event.
 ///
 /// Privacy: port uids and names are personal identifiers; nothing here logs them.
 final class CarLinkSensor: @unchecked Sendable {
@@ -21,7 +23,7 @@ final class CarLinkSensor: @unchecked Sendable {
   /// re-reads the level with `refresh()` after a wake / GPS start (edge-only is not enough).
   var onEvent: (@Sendable (DetectionEvent) -> Void)?
   /// Every route-change notification with the new snapshot (also when the level did not
-  /// change), for the per-trip Bluetooth record and the debug trace. Only enqueues.
+  /// change), for the per-trip Bluetooth record and the sensor trace. Only enqueues.
   var onRouteChange: (@Sendable (AudioRouteSnapshot) -> Void)?
 
   private var observer: NSObjectProtocol?
@@ -29,6 +31,23 @@ final class CarLinkSensor: @unchecked Sendable {
   private var lastConnected: Bool?
   private var acceptedDeviceIDs: Set<String> = []
   private(set) var lastSnapshot: AudioRouteSnapshot?
+  /// While true (CarAudioProbe running), route changes are ignored and `refresh` returns the
+  /// last snapshot taken before the pause.
+  private var paused = false
+
+  /// Ignore route changes until `resume` (the probe changes the session on purpose).
+  func pause() {
+    lock.lock(); defer { lock.unlock() }
+    paused = true
+  }
+
+  /// Re-reads the route once: a real change during the pause is reported now.
+  func resume() {
+    lock.lock()
+    paused = false
+    lock.unlock()
+    evaluate(notify: true)
+  }
 
   func start() {
     lock.lock()
@@ -77,6 +96,7 @@ final class CarLinkSensor: @unchecked Sendable {
   /// The callbacks only enqueue onto the engine queue and never call back into this sensor.
   private func evaluate(notify: Bool) {
     lock.lock(); defer { lock.unlock() }
+    guard !paused else { return }
     let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute, accepted: acceptedDeviceIDs)
     lastSnapshot = snapshot
     let changed = lastConnected != snapshot.connected
@@ -90,6 +110,7 @@ final class CarLinkSensor: @unchecked Sendable {
   /// notification from re-sending the same value.
   func refresh() -> AudioRouteSnapshot {
     lock.lock(); defer { lock.unlock() }
+    if paused, let lastSnapshot { return lastSnapshot }
     let snapshot = AudioRouteSnapshot(route: AVAudioSession.sharedInstance().currentRoute, accepted: acceptedDeviceIDs)
     lastSnapshot = snapshot
     lastConnected = snapshot.connected

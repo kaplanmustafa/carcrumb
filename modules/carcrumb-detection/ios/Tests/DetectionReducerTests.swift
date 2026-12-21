@@ -281,9 +281,13 @@ final class DetectionReducerTests: XCTestCase {
 
   // MARK: Karar A – MAYBE_PARKED timeout
 
+  /// Behaviour change ("GPS'siz park", 21 Dec 2026): a good fix near the car after the walking
+  /// start keeps GPS "good", so the 10 min rule still applies; without it the weak-GPS rule
+  /// would confirm after 30 s of walking (see GPSWeakParkTests).
   func testMaybeParkedTimeoutWithCarLinkParksLow() {
     let (state, effects) = run(driveToStop() + [
       (605, .motion(.walking)),
+      (620, .location(sample(41.00005, 29.0, speed: 0.8, at: 620))), // ~6 m: GPS works, too close
       (900, .tick),
       (1205, .tick),
     ])
@@ -308,7 +312,9 @@ final class DetectionReducerTests: XCTestCase {
     let (state, effects) = run(events)
     XCTAssertEqual(state.name, "DRIVING")
     XCTAssertTrue(parks(effects).isEmpty)
-    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: t0)], "no stopGPS, no endTrip, no new trip")
+    // (GPS weak here: the 5 min timeout applies, the result at t+1205 is the same.)
+    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: t0), .startAltimeter, .stopAltimeter],
+                   "no stopGPS, no endTrip, no new trip; the altimeter ran only in MAYBE_PARKED")
 
     let (later, laterFx) = run(events + [(598 + 3600, .tick)])
     XCTAssertEqual(later.name, "PARKED")
@@ -325,11 +331,13 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
   }
 
+  /// (Good GPS after the walking start, see testMaybeParkedTimeoutWithCarLinkParksLow.)
   func testMaybeParkedTimeoutWithoutCarLinkIsUncertain() {
     let (state, effects) = run([
       (0, .wake(.significantLocationChange)),
       (10, .location(sample(41.0, 29.0, speed: 10, at: 10))),
       (20, .motion(.walking)),
+      (30, .location(sample(41.00005, 29.0, speed: 0.8, at: 30))),
       (620, .tick),
     ])
     XCTAssertEqual(state, .idle)
@@ -579,5 +587,22 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertEqual(trip.lastMovingAt, at(100))
     XCTAssertNil(trip.lastActivity)
     XCTAssertNil(trip.anchor)
+    XCTAssertNil(trip.stopEvidence)
+    XCTAssertNil(trip.pendingStop)
+  }
+
+  /// Trip fields added on 21 Dec 2026 round-trip, and an older `stopEvidence` without some keys decodes.
+  func testTripStopFieldsRoundTripAndDecodePartially() throws {
+    let c = sample(41.0, 29.0, speed: 0, at: 600)
+    let trip = Trip(startedAt: t0, hadCarLink: true, buffer: [c],
+                    stopEvidence: StopEvidence(walkedBefore: 12, walkingRunSince: at(620), goodFixSinceWalking: true,
+                                               altitudeBaseline: 1.5, maxAltitudeChange: 0.4),
+                    pendingStop: PendingStop(candidate: c, walkingSince: at(604), endedAt: at(900)))
+    let data = try TraceFormat.makeEncoder().encode(trip)
+    XCTAssertEqual(try TraceFormat.makeDecoder().decode(Trip.self, from: data), trip)
+
+    let json = #"{"startedAt":1800000000,"hadCarLink":true,"stopEvidence":{"walkedBefore":5}}"#
+    let partial = try TraceFormat.makeDecoder().decode(Trip.self, from: Data(json.utf8))
+    XCTAssertEqual(partial.stopEvidence, StopEvidence(walkedBefore: 5))
   }
 }

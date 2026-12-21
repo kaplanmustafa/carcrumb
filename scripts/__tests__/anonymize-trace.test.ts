@@ -104,6 +104,16 @@ describe('anonymize-trace', () => {
   });
 });
 
+describe('anonymize-trace: altitude events (21 Dec 2026)', () => {
+  it('copies relativeMeters unchanged and only shifts the time', () => {
+    const line = JSON.stringify({ event: { relativeMeters: -3.25, type: 'altitude' }, t: T0 });
+    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(out.event).toEqual({ relativeMeters: -3.25, type: 'altitude' });
+    expect((T0 - out.t) % 86_400).toBe(0);
+    expect(out.t).toBeLessThan(T0);
+  });
+});
+
 describe('anonymize-trace: audio route records (Bluetooth device names / ids)', () => {
   const route = (ports: object[], t: number) =>
     JSON.stringify({ route: { carLink: false, knownCarConnected: false, ports, reason: 'change' }, t });

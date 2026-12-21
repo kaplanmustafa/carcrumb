@@ -60,7 +60,7 @@ export type Diagnostics = {
     geofenceActive: boolean;
     /** Car link level: CarPlay (`.carAudio`) or an accepted car Bluetooth device in the route. */
     carLinkConnected: boolean;
-    /** True only in debug builds. */
+    /** "Sensör kaydı" switch is on right now (any build; see getTraceRecording()). */
     traceRecording: boolean;
   };
   /** Current audio route (no device names / ids). Mirrors `DetectionEngine.diagnostics()`. */
@@ -92,6 +92,53 @@ export type Diagnostics = {
 
 /** Mirrors `AudioRouteKind` in Swift (ios/Detection/CarLinkRule.swift). */
 export type AudioRouteKind = 'carPlay' | 'bluetooth' | 'speaker' | 'other';
+
+/**
+ * Sensor recording switch (docs/DECISIONS.md "Saha sensör kaydı"). Mirrors the
+ * getTraceRecording bridge value (ios/CarCrumbDetectionModule.swift).
+ */
+export type TraceRecordingStatus = {
+  enabled: boolean;
+  /** Milliseconds since 1970 when recording switches itself off; null while off. */
+  until: number | null;
+};
+
+/**
+ * Audio port kind. Mirrors `CarAudioProbe.kind(of:)` (ios/Sensors/CarAudioProbe.swift):
+ * 'carPlay' = CarAudio (CarPlay / car head unit), 'headphones' = wired headphones or headset mic,
+ * 'other' = anything else (built-in mic, line in/out, unknown).
+ */
+export type AudioPortKind =
+  | 'carPlay'
+  | 'bluetoothA2DP'
+  | 'bluetoothHFP'
+  | 'bluetoothLE'
+  | 'speaker'
+  | 'receiver'
+  | 'headphones'
+  | 'usb'
+  | 'airPlay'
+  | 'hdmi'
+  | 'other';
+
+/**
+ * Result of probeCarAudio() ("Araç sesini dene", docs/DECISIONS.md "CarPlay denemesi").
+ * Port kinds only: no device names or ids.
+ */
+export type CarAudioProbeResult = {
+  /** Audio outputs right now (current route, nothing changed). */
+  current: AudioPortKind[];
+  /** Outputs while a short ambient, mix-with-others session was active; null if it could not be activated. */
+  ambient: AudioPortKind[] | null;
+  /** Available inputs under the current audio category (no microphone prompt); null if iOS reports none. */
+  inputs: AudioPortKind[] | null;
+};
+
+/**
+ * Rejection code of setTraceRecording(false) (`error.code`): ERR_TRACE_DELETE = the traces could
+ * not be deleted; recording is off anyway.
+ */
+export type TraceRecordingErrorCode = 'ERR_TRACE_DELETE';
 
 /** Mirrors `Confidence` in Swift. */
 export type ParkingConfidence = 'low' | 'high';

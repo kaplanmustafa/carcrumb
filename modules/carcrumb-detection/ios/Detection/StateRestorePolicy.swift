@@ -37,7 +37,8 @@ public struct PersistedDetectionState: Equatable, Codable, Sendable {
 /// - IDLE / PARKED: restore as-is (geofence is persisted by CLMonitor itself).
 /// - GPS states saved recently (< `maxResumeAge`): restore and re-emit `.startGPS`, because
 ///   a fresh process has no live location stream / background activity session. A resumed
-///   MAYBE_PARKED is still bounded by the reducer's 10 min timeout (Karar A).
+///   MAYBE_PARKED also re-emits `.startAltimeter` (its altitude baseline is reset) and is
+///   still bounded by the reducer's timeout (Karar A; 5 min with weak GPS).
 /// - MAYBE_DRIVING too old: back to IDLE (the confirmation window has long passed).
 /// - MAYBE_PARKED too old (Karar E): with car link → closed as `confirmed` with a
 ///   low-confidence park at the candidate, whatever the age; without → `uncertain`, no park.
@@ -75,13 +76,23 @@ public enum StateRestorePolicy {
       }
       return (.idle, [.endTrip(status: .uncertain, endedAt: persisted.savedAt)])
     case let .maybeParked(trip, candidate, walkingSince):
-      if fresh { return (persisted.state, [.startGPS]) }
+      if fresh {
+        // A new process restarts CMAltimeter from 0: the old baseline is meaningless, the
+        // first reading after the restart becomes the new one (the largest change seen so
+        // far is kept).
+        var trip = trip
+        if var evidence = trip.stopEvidence {
+          evidence.altitudeBaseline = nil
+          trip.stopEvidence = evidence
+        }
+        return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter])
+      }
       return withoutStopGPS(reducer.maybeParkedTimedOut(trip, candidate: candidate, walkingSince: walkingSince))
     }
   }
 
-  /// A relaunched process has no GPS session to stop.
+  /// A relaunched process has no GPS session (and no altimeter) to stop.
   private static func withoutStopGPS(_ result: (DetectionState, [Effect])) -> (DetectionState, [Effect]) {
-    (result.0, result.1.filter { $0 != .stopGPS })
+    (result.0, result.1.filter { $0 != .stopGPS && $0 != .stopAltimeter })
   }
 }

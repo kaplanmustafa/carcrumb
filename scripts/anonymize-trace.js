@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Anonymises a CarCrumb debug sensor trace (JSON Lines) BEFORE it leaves your computer —
+ * Anonymises a CarCrumb sensor trace (JSON Lines) BEFORE it leaves your computer —
  * e.g. before giving it to an AI assistant or turning it into a test fixture.
  * Runs locally, makes no network calls.
  *
@@ -22,7 +22,9 @@
  *   address ("-tacl", "-tsco", …) is kept: it tells A2DP and HFP apart and identifies nobody.
  *   Port types (CarAudio, BluetoothA2DPOutput, BluetoothHFP, Speaker, …) stay.
  *   `deviceName` fields are deleted the same way.
- * - Everything else (speed, accuracy, motion activity, car link, port types) is copied unchanged.
+ * - Everything else (speed, accuracy, motion activity, car link, port types, `altitude` events
+ *   with `relativeMeters`: barometric height relative to an unknown start, not identifying) is
+ *   copied unchanged.
  * - Safety check: if a `name` / `deviceName` key or a MAC-like address
  *   (`xx:xx:xx:xx:xx:xx` / `xx-xx-…`) is still anywhere in the result (e.g. a new trace field
  *   this script does not know yet), it fails with exit code 1, writes nothing and prints only

@@ -3,7 +3,7 @@ import XCTest
 
 // Mandatory QA scenario set replayed through `TraceReplayer` (macOS CI, `swift test`).
 // All fixtures here are synthetic (file name prefix `synthetic_`); real field traces from the
-// DEBUG trace recorder should be added next to them and replayed with the same assertions.
+// on-device sensor recorder (anonymised first) should be added next to them and replayed with the same assertions.
 //
 // Tests wrapped in `knownGap` document behaviour the reducer does not implement yet. They use
 // strict `XCTExpectFailure`, so CI stays green while the gap exists and turns red as soon as the
@@ -44,6 +44,11 @@ final class ScenarioTraceTests: XCTestCase {
     fx.compactMap { if case let .endTrip(s, _) = $0 { return s } else { return nil } }
   }
 
+  /// Altimeter on/off (MAYBE_PARKED only) is covered by its own tests; scenarios compare the rest.
+  func withoutAltimeter(_ fx: [Effect]) -> [Effect] {
+    fx.filter { !$0.isAltimeter }
+  }
+
   func geofences(_ fx: [Effect]) -> Int {
     fx.filter { if case .setGeofence = $0 { return true } else { return false } }.count
   }
@@ -65,7 +70,7 @@ final class ScenarioTraceTests: XCTestCase {
     let stop = LocationSample(latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(600))
     let point = ParkPoint(location: stop, confidence: .high, parkedAt: at(600))
     XCTAssertEqual(result.finalState, .parked(point))
-    XCTAssertEqual(result.effects, [
+    XCTAssertEqual(withoutAltimeter(result.effects), [
       .startGPS,
       .beginTrip(startedAt: t0),
       .stopGPS,
@@ -88,7 +93,9 @@ final class ScenarioTraceTests: XCTestCase {
     XCTAssertEqual(parks.first?.location.longitude, -40.0)
   }
 
-  // MARK: Fuel stop, ~5 min, get out and back in → one trip
+  // MARK: Fuel stop, under 3 min, get out and back in → one trip
+  // (Fixture shortened on 21 Dec 2026: a stop of 3 min or more with 60 s of walking is now a
+  // short stop that splits the trip, docs/DECISIONS.md "Kısa durak"; see ShortStopTests.)
 
   func testFuelStopGetOutAndBackInIsOneTrip() throws {
     let result = try replay("synthetic_fuel_stop_get_out.jsonl")
@@ -98,7 +105,7 @@ final class ScenarioTraceTests: XCTestCase {
     let stop = LocationSample(latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(900))
     let point = ParkPoint(location: stop, confidence: .high, parkedAt: at(900))
     XCTAssertEqual(result.finalState, .parked(point))
-    XCTAssertEqual(result.effects, [
+    XCTAssertEqual(withoutAltimeter(result.effects), [
       .startGPS,
       .beginTrip(startedAt: t0),
       .stopGPS,
@@ -119,7 +126,7 @@ final class ScenarioTraceTests: XCTestCase {
     let stop = LocationSample(latitude: 41.0, longitude: -40.0, accuracy: 12, speed: 0, timestamp: at(900))
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(900))
     XCTAssertEqual(result.finalState, .parked(point))
-    XCTAssertEqual(result.effects, [
+    XCTAssertEqual(withoutAltimeter(result.effects), [
       .startGPS,
       .beginTrip(startedAt: t0),
       .stopGPS,
@@ -206,7 +213,7 @@ final class ScenarioTraceTests: XCTestCase {
     let point = ParkPoint(location: stop, confidence: .high, parkedAt: at(600))
     XCTAssertEqual(result.finalState, .parked(point))
     XCTAssertEqual(result.transitions.map(\.to), ["MAYBE_DRIVING", "DRIVING", "MAYBE_PARKED", "PARKED"])
-    XCTAssertEqual(result.effects, [
+    XCTAssertEqual(withoutAltimeter(result.effects), [
       .startGPS,
       .beginTrip(startedAt: t0),
       .stopGPS,
@@ -301,7 +308,7 @@ final class ScenarioTraceTests: XCTestCase {
     XCTAssertEqual(before.finalState.name, "MAYBE_PARKED")
 
     let (restored, restoreFx) = try restoreAfterKill(before.finalState, savedAt: at(620), relaunchAt: at(650))
-    XCTAssertEqual(restoreFx, [.startGPS])
+    XCTAssertEqual(restoreFx, [.startGPS, .startAltimeter])
 
     let rest = all[killIndex...].filter { $0.time >= at(650) }
     let after = TraceReplayer().replay(
@@ -359,7 +366,9 @@ final class ScenarioTraceTests: XCTestCase {
 
     let result = try TraceReplayer().replay(jsonLines: trace)
     XCTAssertEqual(result.finalState, full.finalState)
-    XCTAssertEqual(result.effects.filter { $0 != .startGPS }, full.effects.filter { $0 != .startGPS })
+    let resumed: [Effect] = [.startGPS, .startAltimeter]
+    XCTAssertEqual(result.effects.filter { !resumed.contains($0) }, full.effects.filter { !resumed.contains($0) })
     XCTAssertEqual(result.effects.filter { $0 == .startGPS }.count, 2, "restore re-emits startGPS")
+    XCTAssertEqual(result.effects.filter { $0 == .startAltimeter }.count, 2, "restore re-emits startAltimeter (MAYBE_PARKED)")
   }
 }

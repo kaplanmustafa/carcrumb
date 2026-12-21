@@ -15,7 +15,10 @@ import os
 /// - Main thread / main actor: `LocationSensor` (CLLocationManager needs a run-loop thread;
 ///   CLMonitor + liveUpdates loops are main-actor Tasks). Effects that touch it are sent with
 ///   `DispatchQueue.main.async`, which is FIFO, so startGPS/stopGPS/setGeofence keep order.
-/// - Core Motion handlers: private OperationQueue "carcrumb.motion"; they only enqueue here.
+/// - Core Motion handlers: private OperationQueues "carcrumb.motion" / "carcrumb.altimeter";
+///   they only enqueue here.
+/// - `probeCarAudio`: its own serial queue (blocking AVAudioSession calls), never main or
+///   `queue`; the car link sensor is paused around it.
 /// - Audio route notifications: AVAudioSession's posting thread; they only enqueue here.
 /// - JS bridge: reads `stateName` through a lock (never blocks on `queue`), and receives
 ///   state changes through observers invoked on `queue`.
@@ -82,7 +85,11 @@ public final class DetectionEngine: @unchecked Sendable {
 
   // MARK: Thread-safe
   private let motion = MotionSensor()
+  /// On only while MAYBE_PARKED (reducer effects `startAltimeter` / `stopAltimeter`).
+  private let altimeter = AltimeterSensor()
   private let carLink = CarLinkSensor()
+  /// Serial queue of `probeCarAudio` (one probe at a time; blocking audio session calls).
+  private let probeQueue = DispatchQueue(label: "app.carcrumb.carAudioProbe", qos: .userInitiated)
   private let snapshotLock = NSLock()
   private var _stateName = "IDLE"
   private var _started = false
@@ -112,9 +119,14 @@ public final class DetectionEngine: @unchecked Sendable {
     _started = true
     snapshotLock.unlock()
 
+    // Before the restore is enqueued: a restored MAYBE_PARKED starts the altimeter from the
+    // engine queue right away, and its first reading (the baseline) must not be dropped.
+    altimeter.onEvent = { [weak self] event in self?.send(event) }
+
     // 1. Restore first. Enqueued before any sensor can enqueue an event, so FIFO guarantees
     //    the wake event that relaunched us is reduced against the restored state.
-    //    Trace housekeeping goes first: release builds delete any traces/ left on disk.
+    //    Trace housekeeping goes first: loads the recording switch (expired → off) and deletes
+    //    trace files past retention, so the restore record below is written only when on.
     queue.async {
       self.recorder.prepare(now: Date())
       self.restore()
@@ -132,6 +144,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
     motion.onEvent = { [weak self] event in self?.send(event) }
     motion.startIfAuthorized()
+    // The altimeter is started by the `startAltimeter` effect (MAYBE_PARKED only).
 
     carLink.onEvent = { [weak self] event in self?.send(event) }
     carLink.onRouteChange = { [weak self] snapshot in
@@ -166,13 +179,14 @@ public final class DetectionEngine: @unchecked Sendable {
     // run on a stale level. (Chosen over treating wake as movement evidence: SLC / visit are
     // coarse, also fire at standstill, and would reset the stationary clock while idling.)
     // A walking report may confirm a park right away (late report, Karar C needs the level),
-    // so it is synced before reducing as well.
+    // and so may an altitude reading ("GPS'siz park": floor change), so they are synced
+    // before reducing as well.
     switch event {
     case .wake, .tick:
       // Accepted car devices may not be loaded yet (database locked at launch).
       loadCarDevicesIfNeeded()
       syncCarLinkLevel(now: now)
-    case .motion(.walking, _), .motion(.running, _):
+    case .motion(.walking, _), .motion(.running, _), .altitude:
       syncCarLinkLevel(now: now)
     default:
       break
@@ -181,7 +195,7 @@ public final class DetectionEngine: @unchecked Sendable {
     if case .tick = event { purgeExpiredRoutes(now: now, force: false) }
     // After reducing: only a GPS start (IDLE/PARKED → MAYBE_DRIVING creates the state with
     // carLink=false, so the level is unknown until it exists). The route read here is also
-    // written to the debug trace (`route`, reason gpsStart).
+    // written to the sensor trace (`route`, reason gpsStart).
     if effects.contains(.startGPS) {
       syncCarLinkLevel(now: now, traceReason: .gpsStart)
     }
@@ -189,7 +203,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
   @discardableResult
   private func reduceAndApply(_ event: DetectionEvent, now: Date) -> [Effect] {
-    recorder.record(event, at: now) // DEBUG only; no-op in release
+    recorder.record(event, at: now) // only while the "Sensör kaydı" switch is on
     let old = state
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
@@ -197,7 +211,11 @@ public final class DetectionEngine: @unchecked Sendable {
     // The GPS session is over (trip ended or never confirmed): its devices are written.
     if !state.isGPSState { sessionDevices.removeAll() }
     recordRoute(event, now: now)
-    didUpdateState(from: old, cause: event.typeName, now: now)
+    // A short stop ("Kısa durak") ends one trip and begins the next while the state name stays
+    // DRIVING: persist right away (state.json must not keep the closed trip's id) and notify
+    // observers so the history refreshes.
+    let tripChanged = effects.contains { $0.isEndTrip || $0.isBeginTrip }
+    didUpdateState(from: old, cause: event.typeName, now: now, forceNotify: tripChanged)
     return effects
   }
 
@@ -263,7 +281,7 @@ public final class DetectionEngine: @unchecked Sendable {
   /// reduced or recorded when the level is unchanged, or in IDLE / PARKED (route changes there
   /// still arrive through the sensor's own change events).
   /// The level is `CarLinkRule.isConnected`: `.carAudio` or an accepted car device.
-  /// `traceReason`: also write the route to the debug trace (GPS start).
+  /// `traceReason`: also write the route to the sensor trace (GPS start).
   private func syncCarLinkLevel(now: Date, traceReason: AudioRouteTrace.Reason? = nil) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let known = state.knownCarLinkLevel else { return }
@@ -276,10 +294,10 @@ public final class DetectionEngine: @unchecked Sendable {
   }
 
   /// Every route-change notification (the level itself arrives separately as a `.carLink`
-  /// event from the sensor). Debug trace + the trip's Bluetooth devices.
+  /// event from the sensor). Sensor trace + the trip's Bluetooth devices.
   private func routeChanged(_ snapshot: AudioRouteSnapshot, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
-    recorder.recordRoute(snapshot.trace(.change), at: now) // DEBUG only
+    recorder.recordRoute(snapshot.trace(.change), at: now) // only while recording is on
     noteDevices(snapshot)
   }
 
@@ -411,6 +429,11 @@ public final class DetectionEngine: @unchecked Sendable {
     dispatchPrecondition(condition: .onQueue(queue))
     // endTrip and saveParking come together (reducer: stopGPS, endTrip, saveParking,
     // setGeofence); saveParking must still see the trip that endTrip just closed.
+    // A short stop ("Kısa durak") appends beginTrip to the same list (GPS stays on):
+    // endTrip flushes and closes the old route, saveParking / setGeofence use `closedTripID`
+    // (beginTrip comes after them), then beginTrip opens the new row and route, so the fix that
+    // caused the split is recorded into the new trip (`recordRoute` runs after `apply`).
+    // `lastTripEndedAt` (set by endTrip) bounds the new trip's Core Motion start refinement.
     var closedTripID: Int64?
     var closedTripStatus: TripStatus?
     // Karar D: the park geofence moves only when a new park is written. When the store keeps
@@ -428,6 +451,11 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.stopGPS() }
       case let .beginTrip(startedAt):
         pendingTripStart = nil
+        // After a short-stop split the session list was handed to the closed trip and
+        // cleared; the devices in the route right now belong to the new trip.
+        if let devices = carLink.snapshot?.bluetoothDevices {
+          for device in devices where sessionDevices[device.uid] == nil { sessionDevices[device.uid] = device.name }
+        }
         do {
           let id = try store.beginTrip(startedAt: startedAt)
           tripID = id
@@ -463,6 +491,8 @@ public final class DetectionEngine: @unchecked Sendable {
         // Devices of the whole GPS session (insert or ignore: the ones already written while
         // driving are skipped). Not for a provisional id (database locked).
         if let closedTripID { writeTripDevices(sessionDeviceList, tripID: closedTripID) }
+        // Written: a trip that begins in the same effect list (short stop) starts a new list.
+        sessionDevices.removeAll()
         pendingTripStart = nil
         tripID = nil
         route.reset()
@@ -490,6 +520,10 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.setGeofence(center: center, radius: radius) }
       case .clearGeofence:
         onMain { $0.clearGeofence() }
+      case .startAltimeter:
+        altimeter.start()
+      case .stopAltimeter:
+        altimeter.stop()
       }
     }
   }
@@ -610,7 +644,7 @@ public final class DetectionEngine: @unchecked Sendable {
   /// 4. CLMonitor park condition (`lastPark`) removed, awaited and verified: the completion
   ///    is called only after the monitor answered; without a monitor (no location
   ///    permission) the step succeeds (`GeofenceClearPolicy`),
-  /// 5. debug trace directory `traces/` deleted.
+  /// 5. sensor trace directory `traces/` deleted (the "Sensör kaydı" switch itself stays as it is).
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
@@ -633,6 +667,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.lastPersistAt = nil
       self.sessionDevices.removeAll()
       if old.isGPSState { self.onMain { $0.stopGPS() } }
+      self.altimeter.stop() // no-op unless it was MAYBE_PARKED
 
       // 2. Database.
       do { try self.store.deleteAllHistory() } catch { databaseFailed = true }
@@ -677,6 +712,41 @@ public final class DetectionEngine: @unchecked Sendable {
           }
         }
       }
+    }
+  }
+
+  // MARK: Sensor recording (docs/DECISIONS.md "Saha sensör kaydı")
+
+  /// "Sensör kaydı" switch, on the engine queue (ordered with recording). On: records for 7
+  /// days and writes the current state as a `restore` record first, so a trace begun mid-trip
+  /// replays from the right state (IDLE / PARKED: name only, no coordinates). Off: stops and
+  /// deletes `traces/`; `.failure` only when that deletion failed (the switch is off anyway).
+  /// `completion` runs on the engine queue. Never logs paths.
+  public func setTraceRecording(_ enabled: Bool, completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+    queue.async {
+      let now = Date()
+      let result = Result<Void, Error> { try self.recorder.setEnabled(enabled, now: now) }
+      if case .failure = result { self.log.error("trace deletion failed") }
+      if enabled {
+        self.recorder.recordRestore(
+          PersistedDetectionState(state: self.state, savedAt: now, tripID: self.tripID, lastTripEndedAt: self.lastTripEndedAt),
+          at: now)
+      }
+      completion(result)
+    }
+  }
+
+  // MARK: Car audio probe (docs/DECISIONS.md "CarPlay denemesi")
+
+  /// "Araç sesini dene": see `CarAudioProbe`. Runs on `probeQueue`; the car link sensor is
+  /// paused meanwhile and re-reads the route afterwards (a real change during the probe is then
+  /// reported normally). `completion` runs on `probeQueue`. Port kinds only, nothing logged.
+  func probeCarAudio(completion: @escaping @Sendable (CarAudioProbe.Result) -> Void) {
+    probeQueue.async {
+      self.carLink.pause()
+      let result = CarAudioProbe.run()
+      self.carLink.resume()
+      completion(result)
     }
   }
 
@@ -863,7 +933,7 @@ public final class DetectionEngine: @unchecked Sendable {
         "gpsRequested": gpsRequested,
         "geofenceActive": geofenceActive,
         "carLinkConnected": carLink.isConnected,
-        "traceRecording": TraceRecorder.isEnabled,
+        "traceRecording": TraceRecorder.status(now: Date()).enabled,
       ] as [String: Any],
       "carLink": [
         "route": (audioRoute?.routeKind ?? .other).rawValue,
@@ -936,6 +1006,11 @@ extension Effect {
     return false
   }
 
+  var isBeginTrip: Bool {
+    if case .beginTrip = self { return true }
+    return false
+  }
+
   var logName: String {
     switch self {
     case .startGPS: return "startGPS"
@@ -945,6 +1020,8 @@ extension Effect {
     case .saveParking(let p): return "saveParking(\(p.confidence.rawValue))"
     case .setGeofence: return "setGeofence"
     case .clearGeofence: return "clearGeofence"
+    case .startAltimeter: return "startAltimeter"
+    case .stopAltimeter: return "stopAltimeter"
     }
   }
 }
