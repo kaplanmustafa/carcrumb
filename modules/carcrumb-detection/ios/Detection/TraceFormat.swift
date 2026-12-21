@@ -12,6 +12,7 @@ import Foundation
 //   {"event":{"connected":true,"type":"carLink"},"t":1800000001}
 //   {"event":{"type":"tick"},"t":1800000140}
 //   {"event":{"relativeMeters":-3.1,"type":"altitude"},"t":1800000650}
+//   {"event":{"degraded":true,"type":"locationSignal"},"t":1800000640}
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
 //   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
@@ -39,7 +40,11 @@ import Foundation
 //   altitude in metres since the altimeter started (on only in MAYBE_PARKED). A reducer input.
 //   Not identifying (relative to an unknown start); the anonymiser copies it unchanged. Older
 //   readers do not know this type; this reader still reads every older trace.
-// - `restore` records may carry the trip's `stopEvidence` / `pendingStop` (optional keys).
+// - `locationSignal` events (21 Dec 2026, "GPS'siz park"): liveUpdates reported "location
+//   unavailable" / "accuracy limited" (`degraded: true`) or that it cleared (false). A reducer
+//   input; no location data, the anonymiser copies it unchanged.
+// - `restore` records may carry the trip's `stopEvidence` / `pendingStop` / `gpsDegraded` /
+//   `candidateExcludedSince` (optional keys).
 //
 // Blank lines are ignored. Traces contain raw coordinates: they stay on the device
 // (Application Support/traces, excluded from backup) and are never logged or uploaded.
@@ -242,7 +247,7 @@ public enum TraceFormat {
 
 extension DetectionEvent: Codable {
   private enum CodingKeys: String, CodingKey {
-    case type, source, activity, startedAt, sample, connected, relativeMeters
+    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded
   }
 
   /// Stable event type name; also safe to log (no payload).
@@ -253,6 +258,7 @@ extension DetectionEvent: Codable {
     case .location: return "location"
     case .carLink: return "carLink"
     case .altitude: return "altitude"
+    case .locationSignal: return "locationSignal"
     case .tick: return "tick"
     }
   }
@@ -268,6 +274,7 @@ extension DetectionEvent: Codable {
     case "location": self = .location(try c.decode(LocationSample.self, forKey: .sample))
     case "carLink": self = .carLink(connected: try c.decode(Bool.self, forKey: .connected))
     case "altitude": self = .altitude(relativeMeters: try c.decode(Double.self, forKey: .relativeMeters))
+    case "locationSignal": self = .locationSignal(degraded: try c.decode(Bool.self, forKey: .degraded))
     case "tick": self = .tick
     default:
       throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown event type \(type)")
@@ -285,6 +292,7 @@ extension DetectionEvent: Codable {
     case let .location(sample): try c.encode(sample, forKey: .sample)
     case let .carLink(connected): try c.encode(connected, forKey: .connected)
     case let .altitude(relativeMeters): try c.encode(relativeMeters, forKey: .relativeMeters)
+    case let .locationSignal(degraded): try c.encode(degraded, forKey: .degraded)
     case .tick: break
     }
   }

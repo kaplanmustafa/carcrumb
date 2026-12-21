@@ -23,20 +23,25 @@ export function DiagnosticsPage({
   traces,
   probe,
   recording,
+  deleteFailed,
   onRefresh,
   onShareTrace,
   onProbe,
   onSetRecording,
+  onDeleteTraces,
 }: {
   diagnostics: Diagnostics | null;
   /** Trace file names, newest first; empty while recording has never been on. */
   traces: string[];
   probe: ProbeState;
   recording: RecordingState;
+  /** The last switch-off / delete could not remove the files. */
+  deleteFailed: boolean;
   onRefresh: () => void;
   onShareTrace: (name: string) => void;
   onProbe: () => void;
   onSetRecording: (enabled: boolean) => void;
+  onDeleteTraces: () => void;
 }) {
   const probeRows: DiagRow[] | null = typeof probe === 'object' ? carAudioProbeRows(probe) : null;
   return (
@@ -75,7 +80,7 @@ export function DiagnosticsPage({
 
       <Section
         title="Sensör kaydı"
-        footer="Kayıt gerçek konum ve rota içerir; yalnızca bu telefonda tutulur, hiçbir yere gönderilmez. 7 gün sonra kendiliğinden kapanır. Kapatınca kayıtlar silinir.">
+        footer="Kayıt gerçek konum ve rota içerir; yalnızca bu telefonda tutulur, hiçbir yere gönderilmez. 7 gün sonra kendiliğinden kapanır. Kapatınca kayıtlar silinir. Geçmişten sildiğin yolculuklar da kayıt silinene kadar bu dosyalarda kalır.">
         {recording === null ? (
           <Txt tone="secondary">Kayıt durumu okunamadı.</Txt>
         ) : recording.enabled ? (
@@ -90,8 +95,20 @@ export function DiagnosticsPage({
             />
           </>
         ) : (
-          <SecondaryButton label="Kaydı aç (7 gün)" iconName="record" onPress={() => onSetRecording(true)} />
+          <>
+            <SecondaryButton label="Kaydı aç (7 gün)" iconName="record" onPress={() => onSetRecording(true)} />
+            {traces.length > 0 ? (
+              <DestructiveButton
+                label="Kayıtları sil"
+                confirmTitle="Sensör kayıtları silinsin mi?"
+                confirmMessage="Telefondaki tüm sensör kayıtları silinir. Bu geri alınamaz."
+                confirmLabel="Sil"
+                onConfirm={onDeleteTraces}
+              />
+            ) : null}
+          </>
         )}
+        {deleteFailed ? <Txt tone="secondary">Kayıtlar silinemedi. Tekrar dene.</Txt> : null}
       </Section>
 
       {traces.length > 0 ? (

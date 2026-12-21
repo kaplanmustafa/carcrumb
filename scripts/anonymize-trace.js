@@ -23,8 +23,9 @@
  *   Port types (CarAudio, BluetoothA2DPOutput, BluetoothHFP, Speaker, …) stay.
  *   `deviceName` fields are deleted the same way.
  * - Everything else (speed, accuracy, motion activity, car link, port types, `altitude` events
- *   with `relativeMeters`: barometric height relative to an unknown start, not identifying) is
- *   copied unchanged.
+ *   with `relativeMeters`: barometric height relative to an unknown start, not identifying;
+ *   `locationSignal` events with `degraded`: GPS unavailable / accuracy limited) is copied
+ *   unchanged.
  * - Safety check: if a `name` / `deviceName` key or a MAC-like address
  *   (`xx:xx:xx:xx:xx:xx` / `xx-xx-…`) is still anywhere in the result (e.g. a new trace field
  *   this script does not know yet), it fails with exit code 1, writes nothing and prints only

@@ -72,6 +72,12 @@ public final class DetectionEngine: @unchecked Sendable {
   /// as the trip row exists, and once more at `endTrip` (insert or ignore). Cleared whenever
   /// the state leaves the GPS states. Device ids / names: never logged.
   private var sessionDevices: [String: String] = [:]
+  /// Fixes of a DRIVING state with a pending short stop ("Kısa durak"): the car may already be
+  /// on the next trip, so they are held instead of recorded into the trip that the split will
+  /// close at the walking start. A split gives them to the new trip; any other end of the trip
+  /// records them into it before it closes. Bounded (`maxHeldRouteFixes`, oldest dropped).
+  private var heldRouteFixes: [LocationSample] = []
+  private static let maxHeldRouteFixes = 3600
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -186,7 +192,7 @@ public final class DetectionEngine: @unchecked Sendable {
       // Accepted car devices may not be loaded yet (database locked at launch).
       loadCarDevicesIfNeeded()
       syncCarLinkLevel(now: now)
-    case .motion(.walking, _), .motion(.running, _), .altitude:
+    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal:
       syncCarLinkLevel(now: now)
     default:
       break
@@ -224,10 +230,24 @@ public final class DetectionEngine: @unchecked Sendable {
   /// DRIVING are offered: walking / MAYBE_PARKED fixes never become route points (park point
   /// consistency, see `RouteSampler`). The reducer is not affected in any way.
   private func recordRoute(_ event: DetectionEvent, now: Date) {
-    if case let .location(sample) = event, case .driving = state {
-      route.offer(sample, driving: true)
+    if case let .location(sample) = event, case let .driving(trip) = state {
+      if trip.pendingStop != nil {
+        heldRouteFixes.append(sample)
+        if heldRouteFixes.count > Self.maxHeldRouteFixes { heldRouteFixes.removeFirst() }
+      } else {
+        // After a split: the held fixes belong to the new trip (route begun in `apply`).
+        releaseHeldRouteFixes()
+        route.offer(sample, driving: true)
+      }
     }
     if route.shouldFlush(now: now) { flushRoute() }
+  }
+
+  /// Offers the held fixes (pending short stop) to the current route, oldest first.
+  private func releaseHeldRouteFixes() {
+    guard !heldRouteFixes.isEmpty else { return }
+    for fix in heldRouteFixes { route.offer(fix, driving: true) }
+    heldRouteFixes.removeAll()
   }
 
   /// Writes the pending route points in one transaction. A failed batch is dropped (no
@@ -253,10 +273,13 @@ public final class DetectionEngine: @unchecked Sendable {
   /// (after restore) and on a setting change with `force`, otherwise from the tick path at
   /// most once a day (`RoutePurgeSchedule`). "forever" deletes nothing. The last run is only
   /// recorded on success, so a locked database (before the first unlock) is retried at the
-  /// next tick / start. Logs counts only.
+  /// next tick / start. Logs counts only. Also runs the sensor trace retention.
   private func purgeExpiredRoutes(now: Date, force: Bool) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard force || RoutePurgeSchedule.isDue(lastRun: retentionSettings.lastPurgeAt, now: now) else { return }
+    // Sensor trace retention (14 days) and switch expiry run on the same daily schedule, so a
+    // process that lives for weeks without a restart still prunes (security review). No database.
+    recorder.prepare(now: now)
     let retention = retentionSettings.retention
     // Clock-forward guard: a device clock set months ahead must not wipe recent routes for
     // good. The limit is measured from the earlier of `now` and the end of the last trip, so
@@ -442,6 +465,8 @@ public final class DetectionEngine: @unchecked Sendable {
     // An unlinked park (uncertain trip, "Bağlantısız park") comes without setGeofence from
     // the reducer, so it never moves the geofence.
     var parkingRejected = false
+    // A short-stop split ends and begins a trip in one list: held fixes go to the new trip.
+    let splitting = effects.contains { $0.isBeginTrip }
     for effect in effects {
       log.debug("effect \(effect.logName, privacy: .public)")
       switch effect {
@@ -481,6 +506,8 @@ public final class DetectionEngine: @unchecked Sendable {
           }
         } else {
           // Last route points first: endTrip computes the distance from the stored route.
+          // Fixes held for a pending short stop that never split belong to this trip.
+          if !splitting { releaseHeldRouteFixes() }
           flushRoute()
           do { try store.endTrip(tripID: tripID, status: status, endedAt: endedAt) } catch {
             log.error("store.endTrip failed (\(Self.storeErrorName(error), privacy: .public))")
@@ -496,6 +523,7 @@ public final class DetectionEngine: @unchecked Sendable {
         pendingTripStart = nil
         tripID = nil
         route.reset()
+        if !splitting { heldRouteFixes.removeAll() }
         lastTripEndedAt = endedAt
       case let .saveParking(point):
         if closedTripStatus == .uncertain, (closedTripID ?? tripID) == nil {
@@ -662,6 +690,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.state = .idle
       self.tripID = nil
       self.route.reset() // pending route points are dropped, never written after the deletion
+      self.heldRouteFixes.removeAll()
       self.pendingTripStart = nil
       self.lastTripEndedAt = nil
       self.lastPersistAt = nil
@@ -675,8 +704,9 @@ public final class DetectionEngine: @unchecked Sendable {
       // 3. state.json.
       do { try self.stateFile.delete() } catch { stateFileFailed = true }
 
-      // 5. Traces (before the asynchronous step 4).
-      do { try self.recorder.deleteAll() } catch { tracesFailed = true }
+      // 5. Traces (before the asynchronous step 4): the recording switch goes off too
+      //    (security review S5), which deletes `traces/`.
+      do { try self.recorder.setEnabled(false, now: Date()) } catch { tracesFailed = true }
 
       if old.name != self.state.name {
         self.updateTickTimer()
@@ -732,6 +762,17 @@ public final class DetectionEngine: @unchecked Sendable {
           PersistedDetectionState(state: self.state, savedAt: now, tripID: self.tripID, lastTripEndedAt: self.lastTripEndedAt),
           at: now)
       }
+      completion(result)
+    }
+  }
+
+  /// "Kayıtları sil": deletes `traces/` without touching the switch (if recording is on, the
+  /// next event starts a new file). `.failure` when the directory could not be removed.
+  /// `completion` runs on the engine queue. Never logs paths.
+  public func deleteTraces(completion: @escaping @Sendable (Result<Void, Error>) -> Void) {
+    queue.async {
+      let result = Result<Void, Error> { try self.recorder.deleteAll() }
+      if case .failure = result { self.log.error("trace deletion failed") }
       completion(result)
     }
   }
@@ -1001,16 +1042,6 @@ extension DetectionState {
 }
 
 extension Effect {
-  var isEndTrip: Bool {
-    if case .endTrip = self { return true }
-    return false
-  }
-
-  var isBeginTrip: Bool {
-    if case .beginTrip = self { return true }
-    return false
-  }
-
   var logName: String {
     switch self {
     case .startGPS: return "startGPS"

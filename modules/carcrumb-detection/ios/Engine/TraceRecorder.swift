@@ -7,15 +7,15 @@ import os
 /// across launches so a relaunch mid-drive stays in the same file).
 ///
 /// Any build (debug and release), but only while switched on from the diagnostics screen
-/// ("Sensör kaydı"): off by default; switching it on records for `TraceRecordingSettings.duration`
+/// ("Sensör kaydı"): off by default; switching it on records for `TraceRecordingSwitch.duration`
 /// (7 days) and then it switches itself off. The switch lives in UserDefaults
-/// (`TraceRecordingSettings`), so it also works in a background relaunch without JS.
-/// Switching it off deletes the whole `traces/` directory; so does "Geçmişi sil"
-/// (`deleteAll`). `TraceRecorder.status` is exposed to JS (`getTraceRecording`,
+/// (`TraceRecordingSwitch.enabledUntilKey`), so it also works in a background relaunch without JS.
+/// Switching it off deletes the whole `traces/` directory; "Geçmişi sil" switches it off too
+/// (security review S5); `deleteAll` (bridge `deleteTraces`) deletes without switching off. `TraceRecorder.status` is exposed to JS (`getTraceRecording`,
 /// `diagnostics.engine.traceRecording`).
 ///
-/// Retention (`prepare`, called when the engine starts): files older than `retention`
-/// (14 days) are deleted, whether recording is on or not (an expired recording's files are
+/// Retention (`prepare`, called when the engine starts and once a day from the tick path):
+/// files older than `TraceRecordingSwitch.retention` (14 days) are deleted, whether recording is on or not (an expired recording's files are
 /// kept for sharing until then).
 ///
 /// Privacy: traces contain raw coordinates and (route records) Bluetooth device ids and
@@ -28,10 +28,45 @@ import os
 /// called from any thread.
 final class TraceRecorder {
   static let directoryName = "traces"
-  static let retention: TimeInterval = 14 * 24 * 3600
 
-  private let settings = TraceRecordingSettings()
-  /// Engine-queue copy of the switch (UserDefaults is the source of truth across launches).
+  /// The pure switch / retention rules (Detection/TraceRecordingSwitch.swift, unit-tested)
+  /// wired to UserDefaults and Application Support/traces.
+  static func makeSwitch(defaults: UserDefaults = .standard) -> TraceRecordingSwitch {
+    TraceRecordingSwitch(
+      store: TraceRecordingSwitch.Store(
+        read: { defaults.object(forKey: TraceRecordingSwitch.enabledUntilKey) as? Double },
+        write: { value in
+          if let value {
+            defaults.set(value, forKey: TraceRecordingSwitch.enabledUntilKey)
+          } else {
+            defaults.removeObject(forKey: TraceRecordingSwitch.enabledUntilKey)
+          }
+        }),
+      files: TraceRecordingSwitch.Files(
+        list: {
+          guard let dir = existingDirectory(),
+                let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path)
+          else { return [] }
+          return names.map { name in
+            let url = dir.appendingPathComponent(name)
+            let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            return (name: name, modified: modified)
+          }
+        },
+        remove: { name in
+          guard let dir = existingDirectory() else { return }
+          try FileManager.default.removeItem(at: dir.appendingPathComponent(name))
+        },
+        removeAll: {
+          guard let dir = existingDirectory() else { return }
+          try FileManager.default.removeItem(at: dir)
+        }))
+  }
+
+  private let recordingSwitch = TraceRecorder.makeSwitch()
+  /// Engine-queue copy of the switch, so a recorded event does not read UserDefaults
+  /// (UserDefaults is the source of truth across launches; the bridge writes it only through
+  /// `setEnabled` on the engine queue).
   private var enabledUntil: Date?
   private let encoder = TraceFormat.makeEncoder()
   private var handle: FileHandle?
@@ -48,42 +83,26 @@ final class TraceRecorder {
 
   /// Switch state for the bridge / diagnostics (any thread). An expired switch reads as off.
   static func status(now: Date) -> (enabled: Bool, until: Date?) {
-    let until = TraceRecordingSettings().enabledUntil
-    guard let until, until > now else { return (false, nil) }
-    return (true, until)
+    makeSwitch().status(now: now)
   }
 
   /// Loads the switch and runs retention; see the type comment. Never creates the directory.
+  /// Called when the engine starts and from the daily tick path (with the route purge).
   func prepare(now: Date) {
-    enabledUntil = settings.enabledUntil
+    enabledUntil = recordingSwitch.enabledUntil
     _ = isRecording(now: now) // switches an expired recording off
-    guard let dir = Self.existingDirectory() else { return }
-    let fm = FileManager.default
-    guard let names = try? fm.contentsOfDirectory(atPath: dir.path) else { return }
-    for name in names {
-      let url = dir.appendingPathComponent(name)
-      let modified = (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
-      if let modified, now.timeIntervalSince(modified) > Self.retention {
-        try? fm.removeItem(at: url)
-      }
-    }
+    let removed = recordingSwitch.prune(now: now)
+    if !removed.isEmpty { Self.log.info("trace retention: \(removed.count, privacy: .public) files deleted") }
   }
 
   /// On: records until now + 7 days (switching on again restarts the 7 days). Off: stops and
   /// deletes every trace; throws if the directory could not be removed (the switch is off
   /// anyway).
   func setEnabled(_ enabled: Bool, now: Date) throws {
-    if enabled {
-      let until = now.addingTimeInterval(TraceRecordingSettings.duration)
-      settings.enabledUntil = until
-      enabledUntil = until
-      Self.log.info("trace recording on (7 days)")
-    } else {
-      settings.enabledUntil = nil
-      enabledUntil = nil
-      Self.log.info("trace recording off")
-      try deleteAll()
-    }
+    if !enabled { close() }
+    defer { enabledUntil = recordingSwitch.enabledUntil }
+    if enabled { Self.log.info("trace recording on (7 days)") } else { Self.log.info("trace recording off") }
+    try recordingSwitch.setEnabled(enabled, now: now)
   }
 
   /// true while switched on and not expired. Expiry switches it off (files are kept).
@@ -91,7 +110,7 @@ final class TraceRecorder {
     guard let until = enabledUntil else { return false }
     if until > now { return true }
     enabledUntil = nil
-    settings.enabledUntil = nil
+    recordingSwitch.isRecording(now: now) // removes the expired key
     close()
     Self.log.info("trace recording expired")
     return false
@@ -117,7 +136,7 @@ final class TraceRecorder {
   }
 
   /// Application Support/traces if it exists (no creation).
-  private static func existingDirectory() -> URL? {
+  static func existingDirectory() -> URL? {
     guard let base = try? FileManager.default.url(
       for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
     else { return nil }
@@ -131,9 +150,9 @@ final class TraceRecorder {
     currentDay = nil
   }
 
-  /// History deletion (docs/DECISIONS.md checklist) and switching recording off: closes the
-  /// open file and removes the whole `traces/` directory. If recording is still on, the next
-  /// recorded event recreates it.
+  /// "Kayıtları sil" (bridge `deleteTraces`): closes the open file and removes the whole
+  /// `traces/` directory without changing the switch. If recording is still on, the next
+  /// recorded event recreates it. (Switching off and "Geçmişi sil" go through `setEnabled(false)`.)
   func deleteAll() throws {
     close()
     guard let dir = Self.existingDirectory() else { return }
@@ -192,28 +211,3 @@ final class TraceRecorder {
   }
 }
 
-/// The recording switch in UserDefaults: the end of the recording window, or nothing (off).
-struct TraceRecordingSettings {
-  static let enabledUntilKey = "carcrumb.traceRecording.enabledUntil"
-  static let duration: TimeInterval = 7 * 24 * 3600
-
-  private let defaults: UserDefaults
-
-  init(defaults: UserDefaults = .standard) {
-    self.defaults = defaults
-  }
-
-  var enabledUntil: Date? {
-    get {
-      guard let seconds = defaults.object(forKey: Self.enabledUntilKey) as? Double, seconds.isFinite else { return nil }
-      return Date(timeIntervalSince1970: seconds)
-    }
-    nonmutating set {
-      if let newValue {
-        defaults.set(newValue.timeIntervalSince1970, forKey: Self.enabledUntilKey)
-      } else {
-        defaults.removeObject(forKey: Self.enabledUntilKey)
-      }
-    }
-  }
-}

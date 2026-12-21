@@ -312,7 +312,8 @@ final class DetectionReducerTests: XCTestCase {
     let (state, effects) = run(events)
     XCTAssertEqual(state.name, "DRIVING")
     XCTAssertTrue(parks(effects).isEmpty)
-    // (GPS weak here: the 5 min timeout applies, the result at t+1205 is the same.)
+    // (No fix after the walking start but no evidence of poor GPS either: not "weak", the
+    // 10 min timeout applies.)
     XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: t0), .startAltimeter, .stopAltimeter],
                    "no stopGPS, no endTrip, no new trip; the altimeter ran only in MAYBE_PARKED")
 
@@ -589,15 +590,20 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertNil(trip.anchor)
     XCTAssertNil(trip.stopEvidence)
     XCTAssertNil(trip.pendingStop)
+    XCTAssertFalse(trip.gpsDegraded)
+    XCTAssertNil(trip.candidateExcludedSince)
   }
 
   /// Trip fields added on 21 Dec 2026 round-trip, and an older `stopEvidence` without some keys decodes.
   func testTripStopFieldsRoundTripAndDecodePartially() throws {
     let c = sample(41.0, 29.0, speed: 0, at: 600)
     let trip = Trip(startedAt: t0, hadCarLink: true, buffer: [c],
-                    stopEvidence: StopEvidence(walkedBefore: 12, walkingRunSince: at(620), goodFixSinceWalking: true,
-                                               altitudeBaseline: 1.5, maxAltitudeChange: 0.4),
-                    pendingStop: PendingStop(candidate: c, walkingSince: at(604), endedAt: at(900)))
+                    stopEvidence: StopEvidence(walkedBefore: 12, walkingRunSince: at(620), lastWalkingEvidenceAt: at(630),
+                                               goodFixSinceWalking: true, gpsTroubleSinceWalking: true,
+                                               altitudeBaseline: 1.5, maxAltitudeChange: 0.4, floorChangeSince: at(640),
+                                               floorChanged: true, linkDroppedSinceWalking: true),
+                    pendingStop: PendingStop(candidate: c, walkingSince: at(604), endedAt: at(900)),
+                    gpsDegraded: true, candidateExcludedSince: at(604))
     let data = try TraceFormat.makeEncoder().encode(trip)
     XCTAssertEqual(try TraceFormat.makeDecoder().decode(Trip.self, from: data), trip)
 

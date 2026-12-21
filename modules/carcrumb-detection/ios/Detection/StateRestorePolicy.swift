@@ -79,10 +79,11 @@ public enum StateRestorePolicy {
       if fresh {
         // A new process restarts CMAltimeter from 0: the old baseline is meaningless, the
         // first reading after the restart becomes the new one (the largest change seen so
-        // far is kept).
+        // far and an already persisted floor change are kept; a run in progress restarts).
         var trip = trip
         if var evidence = trip.stopEvidence {
           evidence.altitudeBaseline = nil
+          evidence.floorChangeSince = nil
           trip.stopEvidence = evidence
         }
         return (.maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince), [.startGPS, .startAltimeter])

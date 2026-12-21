@@ -363,17 +363,22 @@ function PushedFixPark({
 /** Mounted only while the diagnostics page is pushed, so its 5 s polling stops on back. */
 function PushedDiagnostics() {
   const { diagnostics, traces, refresh } = useDiagnostics();
-  const { probe, recording, runProbe, setRecording } = useDiagnosticsTools(refresh);
+  const { probe, recording, deleteFailed, runProbe, setRecording, deleteTraces, refreshRecording } =
+    useDiagnosticsTools(refresh);
+  // The 7-day switch expires on its own: re-read it whenever the diagnostics poll refreshes.
+  useEffect(refreshRecording, [diagnostics, refreshRecording]);
   return (
     <DiagnosticsPage
       diagnostics={diagnostics}
       traces={traces}
       probe={probe}
       recording={recording}
+      deleteFailed={deleteFailed}
       onRefresh={refresh}
       onShareTrace={(name) => void shareTrace(name)}
       onProbe={runProbe}
       onSetRecording={setRecording}
+      onDeleteTraces={deleteTraces}
     />
   );
 }

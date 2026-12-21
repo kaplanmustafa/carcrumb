@@ -164,6 +164,12 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    */
   setTraceRecording(enabled: boolean): Promise<void>;
   /**
+   * Deletes every sensor trace file without changing the recording switch (works while it is
+   * off; while on, the next event starts a new file). Rejects with ERR_TRACE_DELETE
+   * (`TraceRecordingErrorCode`) when the deletion failed.
+   */
+  deleteTraces(): Promise<void>;
+  /**
    * "Araç sesini dene" (docs/DECISIONS.md "CarPlay denemesi"): audio output kinds now, while a
    * short mixing ambient session is active, and the available inputs. Port kinds only (no
    * names / ids); does not interrupt other audio and never asks for the microphone.

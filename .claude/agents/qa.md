@@ -22,7 +22,7 @@ Fixture'lar `fixtures/traces/*.json` altında: zaman damgalı konum, hız, doğr
 - Kapalı otopark (GPS kaybı) → son güvenilir nokta + düşük doğruluk işareti
 - Otobüs yolculuğu (araç bağlantısı yok, sık dur-kalk) → "belirsiz" işaretli kayıt
 - Taksi / başkasının aracı → yolculuk var, park kaydı yok
-- Benzin istasyonunda 5 dk duruş, araçtan inip binme → tek yolculuk
+- Benzinlikte duruş, inip binme: 3 dk altı → tek yolculuk; ≥3 dk duruş + ≥60 sn yürüme + bağlantı en az bir kez kopmuş → yolculuk yürüme başında biter (park), araç iyi fix'le sürüş hızına çıkınca yeni yolculuk; bağlantı hep bağlıysa → tek yolculuk. Park onayı kısa durağa üstün gelir (DECISIONS "Kısa durak")
 - Telefonu araçta unutma → yürüyüş yok, park kaydı geç ama doğru
 - Uygulama arka planda sonlandırılmış, significant change ile uyanma → kayıp veri yok
 

@@ -791,10 +791,13 @@ public final class GRDBDetectionStore: DetectionStore {
       let sightings = try Row.fetchAll(
         db,
         sql: """
-          SELECT p.tripId, p.uid, p.name FROM trip_bt_ports p JOIN trips t ON t.id = p.tripId
+          SELECT p.tripId, p.uid, p.name, t.startedAt, t.endedAt FROM trip_bt_ports p JOIN trips t ON t.id = p.tripId
           WHERE t.status IS NOT NULL
           """
-      ).map { TripDeviceSighting(tripID: $0["tripId"], uid: $0["uid"], name: $0["name"]) }
+      ).map {
+        TripDeviceSighting(tripID: $0["tripId"], uid: $0["uid"], name: $0["name"],
+                           tripStartedAt: $0["startedAt"], tripEndedAt: $0["endedAt"])
+      }
       let decided = Set(try String.fetchAll(db, sql: "SELECT uid FROM car_devices"))
       return CarDevices.suggestion(sightings: sightings, decided: decided)
     }

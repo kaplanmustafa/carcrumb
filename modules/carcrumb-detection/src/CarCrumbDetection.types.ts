@@ -135,8 +135,8 @@ export type CarAudioProbeResult = {
 };
 
 /**
- * Rejection code of setTraceRecording(false) (`error.code`): ERR_TRACE_DELETE = the traces could
- * not be deleted; recording is off anyway.
+ * Rejection code of setTraceRecording(false) and deleteTraces() (`error.code`): ERR_TRACE_DELETE =
+ * the traces could not be deleted (after setTraceRecording(false) recording is off anyway).
  */
 export type TraceRecordingErrorCode = 'ERR_TRACE_DELETE';
 

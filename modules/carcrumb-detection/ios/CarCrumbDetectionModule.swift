@@ -320,6 +320,17 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    /// Deletes every trace file (the `traces/` directory) without changing the switch; works
+    /// while recording is off. Rejects with ERR_TRACE_DELETE when the deletion failed.
+    AsyncFunction("deleteTraces") { (promise: Promise) in
+      DetectionEngine.shared.deleteTraces { result in
+        switch result {
+        case .success: promise.resolve(NSNull())
+        case .failure: promise.reject("ERR_TRACE_DELETE", "Sensor traces could not be deleted.")
+        }
+      }
+    }
+
     // MARK: Car audio probe (docs/DECISIONS.md "CarPlay denemesi")
 
     /// { current, ambient, inputs }: audio port kinds only (see CarAudioProbe): the route now,

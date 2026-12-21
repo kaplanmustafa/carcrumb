@@ -20,7 +20,7 @@ npx eas-cli@latest build -p ios --profile development
 ```
 Bitince gelen QR kodu iPhone kamerasıyla okut ve yükle. İlk açılışta Ayarlar → Gizlilik ve Güvenlik → Geliştirici Modu'nu aç. Arayüz değişikliklerini canlı görmek için bilgisayarda `npx expo start --dev-client`.
 
-Development build Debug derlemedir: **sensör kaydı açıktır** (ham konum içerir). Yalnızca kendi telefonunda kullan; başka birine dağıtma.
+Sensör kaydı her derlemede vardır ama varsayılan kapalıdır: Teşhis → "Sensör kaydı" anahtarını aç (7 gün sonra kendiliğinden kapanır). Kayıt ham konum ve Bluetooth cihaz adı/kimliği içerir (anonimleştirme betiği bunları siler). Yalnızca kendi telefonunda kullan; başka birine dağıtma.
 
 ## 3. İzinler
 Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçünü de ver; "Her Zaman" olmadan arka planda algılama çalışmaz. Ana ekran → Teşhis'te "Konum → Yetki: Her Zaman" görünmeli.
@@ -48,7 +48,7 @@ Her testten sonra Teşhis ekranında uyarı (turuncu ikon) var mı bak; varsa ek
 Kayıtlar **gerçek konum ve rota** içerir (ev, iş, park yerlerin). Repoya ekleme, kimseyle paylaşma.
 
 **Telefondan Windows bilgisayara (bilinçli tek istisna: iCloud, hemen silinerek):**
-1. Ana ekran → Teşhis → "Sensör kayıtları (debug)" → ilgili günün dosyası → paylaş → **Dosyalar'a Kaydet → iCloud Drive** içinde `carcrumb-trace` adlı bir klasör.
+1. Ana ekran → Teşhis → "Sensör kayıtları" → ilgili günün dosyası → paylaş → **Dosyalar'a Kaydet → iCloud Drive** içinde `carcrumb-trace` adlı bir klasör.
 2. Bilgisayarda iCloud for Windows ya da icloud.com üzerinden dosyayı indir; proje klasörünün **dışına** koy (örn. `Belgeler\carcrumb-ham`).
 3. Hemen iCloud'dan sil, ardından **Son Silinenler**'den de sil (iPhone: Dosyalar → Göz At → Son Silinenler).
 
@@ -60,4 +60,4 @@ Betik koordinatları rastgele bir açıyla döndürüp sentetik noktaya (41.0 / 
 
 - Ham dosyayla işin bitince bilgisayarından da sil.
 - `fixtures/traces/` altına yalnızca `synthetic_*` dosyaları girebilir; CI hem adı hem koordinat kutusunu kontrol eder. Anonim kaydı fixture'a ben çevirip ekleyeceğim.
-- Test bitince uygulamada "Geçmişi sil" telefonun içindeki kayıtları da siler; debug kayıtları ayrıca 14 gün sonra kendiliğinden silinir. Uygulamada tek tek silinen yolculuklar debug kayıtlarında 14 güne kadar kalır; tam temizlik için "Geçmişi sil" kullan.
+- Test bitince uygulamada "Geçmişi sil" telefonun içindeki sensör kayıtlarını da siler ve kayıt anahtarını kapatır; anahtarı kapatmak da kayıtları siler. Sensör kayıtları ayrıca 14 gün sonra kendiliğinden silinir. Uygulamada tek tek silinen yolculuklar sensör kayıtlarında 14 güne kadar kalır; tam temizlik için "Geçmişi sil" kullan.

@@ -84,11 +84,17 @@ export function readRecording(): RecordingState {
 export function useDiagnosticsTools(onTracesChanged: () => void): {
   probe: ProbeState;
   recording: RecordingState;
+  /** True when the last switch-off or delete could not remove the trace files. */
+  deleteFailed: boolean;
   runProbe: () => void;
   setRecording: (enabled: boolean) => void;
+  deleteTraces: () => void;
+  /** Re-reads the switch (it expires on its own after 7 days). */
+  refreshRecording: () => void;
 } {
   const [probe, setProbe] = useState<ProbeState>('idle');
   const [recording, setRecordingState] = useState<RecordingState>(readRecording);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -106,12 +112,14 @@ export function useDiagnosticsTools(onTracesChanged: () => void): {
       });
   }, []);
 
-  const setRecording = useCallback(
-    (enabled: boolean) => {
-      void CarCrumbDetection.setTraceRecording(enabled)
-        .catch(() => undefined)
-        .then(() => {
+  /** Runs a switch/delete call, then re-reads the state and the file list whatever happened. */
+  const settle = useCallback(
+    (call: Promise<void>, deletes: boolean) => {
+      void call
+        .then(() => false, () => deletes)
+        .then((failed) => {
           if (!mounted.current) return;
+          setDeleteFailed(failed);
           setRecordingState(readRecording());
           onTracesChanged();
         });
@@ -119,5 +127,12 @@ export function useDiagnosticsTools(onTracesChanged: () => void): {
     [onTracesChanged],
   );
 
-  return { probe, recording, runProbe, setRecording };
+  const setRecording = useCallback(
+    (enabled: boolean) => settle(CarCrumbDetection.setTraceRecording(enabled), !enabled),
+    [settle],
+  );
+  const deleteTraces = useCallback(() => settle(CarCrumbDetection.deleteTraces(), true), [settle]);
+  const refreshRecording = useCallback(() => setRecordingState(readRecording()), []);
+
+  return { probe, recording, deleteFailed, runProbe, setRecording, deleteTraces, refreshRecording };
 }
