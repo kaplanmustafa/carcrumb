@@ -4,10 +4,14 @@
 {"event":{"sample":{"accuracy":6,"latitude":41.005,"longitude":-39.995,"speed":12,"timestamp":1800000300},"type":"location"},"t":1800000300}
 {"event":{"sample":{"accuracy":5,"latitude":41.0,"longitude":-39.9999,"speed":2,"timestamp":1800000598},"type":"location"},"t":1800000598}
 {"event":{"sample":{"accuracy":5,"latitude":41.0,"longitude":-40.0,"speed":0,"timestamp":1800000600},"type":"location"},"t":1800000600}
+{"event":{"available":true,"type":"pedometerAvailability"},"t":1800000606}
 {"event":{"activity":"walking","startedAt":1800000604,"type":"motion"},"t":1800000606}
 {"event":{"sample":{"accuracy":6,"latitude":41.0001,"longitude":-40.0,"speed":1.2,"timestamp":1800000620},"type":"location"},"t":1800000620}
+{"event":{"count":25,"type":"steps"},"t":1800000620}
 {"event":{"sample":{"accuracy":8,"latitude":41.0002,"longitude":-40.0,"speed":1.2,"timestamp":1800000640},"type":"location"},"t":1800000640}
+{"event":{"count":50,"type":"steps"},"t":1800000640}
 {"event":{"sample":{"accuracy":35,"latitude":41.0003,"longitude":-40.0,"speed":0.5,"timestamp":1800000660},"type":"location"},"t":1800000660}
+{"event":{"count":70,"type":"steps"},"t":1800000660}
 {"event":{"activity":"stationary","startedAt":1800000680,"type":"motion"},"t":1800000682}
 {"event":{"type":"tick"},"t":1800000700}
 {"event":{"sample":{"accuracy":48,"latitude":41.00035,"longitude":-40.0,"speed":0,"timestamp":1800000760},"type":"location"},"t":1800000760}
@@ -23,5 +27,7 @@
 {"event":{"sample":{"accuracy":6,"latitude":41.04,"longitude":-39.96,"speed":12,"timestamp":1800001400},"type":"location"},"t":1800001400}
 {"event":{"sample":{"accuracy":5,"latitude":41.06,"longitude":-39.9399,"speed":2,"timestamp":1800001698},"type":"location"},"t":1800001698}
 {"event":{"sample":{"accuracy":5,"latitude":41.06,"longitude":-39.94,"speed":0,"timestamp":1800001700},"type":"location"},"t":1800001700}
+{"event":{"available":true,"type":"pedometerAvailability"},"t":1800001705}
 {"event":{"activity":"walking","type":"motion"},"t":1800001705}
+{"event":{"count":60,"type":"steps"},"t":1800001750}
 {"event":{"sample":{"accuracy":6,"latitude":41.0605,"longitude":-39.94,"speed":1.2,"timestamp":1800001760},"type":"location"},"t":1800001760}

@@ -14,6 +14,7 @@ import Foundation
 //   {"event":{"relativeMeters":-3.1,"type":"altitude"},"t":1800000650}
 //   {"event":{"degraded":true,"type":"locationSignal"},"t":1800000640}
 //   {"event":{"count":14,"type":"steps"},"t":1800000660}
+//   {"event":{"available":true,"type":"pedometerAvailability"},"t":1800000604}
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
 //   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
@@ -46,6 +47,8 @@ import Foundation
 //   input; no location data, the anonymiser copies it unchanged.
 // - `steps` events (21 Dec 2026, "GPS'siz park"): CMPedometer step count since the pedometer
 //   started (on only in MAYBE_PARKED). A reducer input; no location data, copied unchanged.
+// - `pedometerAvailability` events (21 Dec 2026, "Adım şartı"): CMPedometer available and
+//   authorized. A reducer input; copied unchanged.
 // - `restore` records may carry the trip's `stopEvidence` / `pendingStop` / `gpsDegraded` /
 //   `candidateExcludedSince` (optional keys).
 //
@@ -250,7 +253,7 @@ public enum TraceFormat {
 
 extension DetectionEvent: Codable {
   private enum CodingKeys: String, CodingKey {
-    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count
+    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count, available
   }
 
   /// Stable event type name; also safe to log (no payload).
@@ -263,6 +266,7 @@ extension DetectionEvent: Codable {
     case .altitude: return "altitude"
     case .locationSignal: return "locationSignal"
     case .steps: return "steps"
+    case .pedometerAvailability: return "pedometerAvailability"
     case .tick: return "tick"
     }
   }
@@ -280,6 +284,7 @@ extension DetectionEvent: Codable {
     case "altitude": self = .altitude(relativeMeters: try c.decode(Double.self, forKey: .relativeMeters))
     case "locationSignal": self = .locationSignal(degraded: try c.decode(Bool.self, forKey: .degraded))
     case "steps": self = .steps(count: try c.decode(Int.self, forKey: .count))
+    case "pedometerAvailability": self = .pedometerAvailability(available: try c.decode(Bool.self, forKey: .available))
     case "tick": self = .tick
     default:
       throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown event type \(type)")
@@ -299,6 +304,7 @@ extension DetectionEvent: Codable {
     case let .altitude(relativeMeters): try c.encode(relativeMeters, forKey: .relativeMeters)
     case let .locationSignal(degraded): try c.encode(degraded, forKey: .degraded)
     case let .steps(count): try c.encode(count, forKey: .count)
+    case let .pedometerAvailability(available): try c.encode(available, forKey: .available)
     case .tick: break
     }
   }

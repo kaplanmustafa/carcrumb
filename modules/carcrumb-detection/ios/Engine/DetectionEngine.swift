@@ -196,9 +196,13 @@ public final class DetectionEngine: @unchecked Sendable {
       // Accepted car devices may not be loaded yet (database locked at launch).
       loadCarDevicesIfNeeded()
       syncCarLinkLevel(now: now)
+      syncPedometerAvailability(now: now)
     case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps:
       syncCarLinkLevel(now: now)
-    default:
+      syncPedometerAvailability(now: now)
+    case .motion, .carLink:
+      syncPedometerAvailability(now: now)
+    case .location, .pedometerAvailability:
       break
     }
     let effects = reduceAndApply(event, now: now)
@@ -318,6 +322,20 @@ public final class DetectionEngine: @unchecked Sendable {
     let level = snapshot.connected
     guard level != known else { return }
     reduceAndApply(.carLink(connected: level), now: now)
+  }
+
+  /// "Adım şartı" (DECISIONS "GPS'siz park"): the reducer needs to know whether CMPedometer
+  /// can count steps (available AND authorized) to require steps for a park without car link.
+  /// Fed as a normal, recorded event to an open trip (DRIVING / MAYBE_PARKED) when it differs
+  /// from what the trip believes (nil after a trip begins or in an older state). Not on
+  /// location fixes (1 Hz); a walking report, wake and tick always sync it before reducing,
+  /// so it is known before any park decision. Permission can change in Settings any time.
+  private func syncPedometerAvailability(now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard let known = state.knownPedometerAvailability else { return }
+    let available = PedometerSensor.isAvailable && PedometerSensor.isAuthorized
+    guard known != .some(available) else { return }
+    reduceAndApply(.pedometerAvailability(available: available), now: now)
   }
 
   /// Every route-change notification (the level itself arrives separately as a `.carLink`
@@ -1034,6 +1052,16 @@ extension DetectionState {
     switch self {
     case .driving, .maybeParked: return true
     default: return false
+    }
+  }
+
+  /// Pedometer availability an open trip believes in: `.some(nil)` = unknown yet; nil outside
+  /// an open trip (not tracked).
+  var knownPedometerAvailability: Bool?? {
+    switch self {
+    case let .driving(trip): return .some(trip.pedometerAvailable)
+    case let .maybeParked(trip, _, _): return .some(trip.pedometerAvailable)
+    case .idle, .maybeDriving, .parked: return nil
     }
   }
 

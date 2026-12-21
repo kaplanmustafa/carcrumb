@@ -16,7 +16,9 @@ import Foundation
 /// updates of an earlier session (stop → start before its handler ran).
 ///
 /// Permission: Motion & Fitness. Started only when already authorized and step counting is
-/// available, so this never shows a prompt.
+/// available, so this never shows a prompt. The same condition is fed to the reducer as
+/// `.pedometerAvailability` (engine): without car link a park needs steps only when it holds
+/// ("Adım şartı").
 final class PedometerSensor: @unchecked Sendable {
   var onEvent: (@Sendable (DetectionEvent) -> Void)?
 

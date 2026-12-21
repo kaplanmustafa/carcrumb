@@ -24,6 +24,10 @@ import Foundation
 ///   MAYBE_PARKED timeout is `maybeParkedTimeoutWeakGps` instead of `maybeParkedTimeout`.
 ///   With good GPS the distance rule above is unchanged. Safety net: an unlinked trip whose
 ///   MAYBE_PARKED timeout is reached with `timeoutWalkPark` of walking writes a LOW "Olası park".
+/// - "Adım şartı" (21 Dec 2026): without car link, every park confirmation (distance rule,
+///   "GPS'siz park" evidence, "Kısa durak", the timeout safety net) also needs
+///   `unlinkedMinSteps` pedometer steps since MAYBE_PARKED started, when the pedometer is
+///   available and authorized (`stepRequirementMet`).
 /// - "Kısa durak" (21 Dec 2026): when the car link was not connected at some point during the
 ///   stop, and the car is back at `drivingSpeed` after a stop of at least
 ///   `shortStopMin` (walking start → Core Motion `automotive`, or → the fast fix itself) with at
@@ -165,6 +169,9 @@ public struct DetectionReducer: Sendable {
       }
       // `automotive` alone is not movement evidence (idling vibration flips it).
 
+    case let .pedometerAvailability(available):
+      trip.pedometerAvailable = available
+
     case .wake, .tick, .altitude, .steps:
       // Wake is not movement evidence either (SLC/visit are coarse and fire at standstill);
       // the engine re-syncs the car link level before reducing a wake instead. Altitude and
@@ -255,7 +262,7 @@ public struct DetectionReducer: Sendable {
         // An earlier pending stop keeps its start and park point; the car resumes now.
         if let pending = trip.pendingStop {
           trip.pendingStop = PendingStop(candidate: pending.candidate, walkingSince: pending.walkingSince, endedAt: at)
-        } else if qualifiesAsShortStop(evidence, walkingSince: walkingSince, endedAt: at) {
+        } else if qualifiesAsShortStop(evidence, trip: trip, walkingSince: walkingSince, endedAt: at) {
           trip.pendingStop = PendingStop(candidate: candidate, walkingSince: walkingSince, endedAt: at)
         }
         return backToDriving(trip, walkingSince: walkingSince, proven: false, now: now)
@@ -287,14 +294,14 @@ public struct DetectionReducer: Sendable {
             return splitAtShortStop(trip, candidate: pending.candidate, walkingSince: pending.walkingSince,
                                     resumedAt: now, sample: sample, now: now)
           }
-          if qualifiesAsShortStop(evidence, walkingSince: walkingSince, endedAt: now) {
+          if qualifiesAsShortStop(evidence, trip: trip, walkingSince: walkingSince, endedAt: now) {
             return splitAtShortStop(trip, candidate: candidate, walkingSince: walkingSince,
                                     resumedAt: now, sample: sample, now: now)
           }
           return backToDriving(trip, walkingSince: walkingSince, proven: true, now: now)
         }
         // Noisy fast fix: back to the same trip as before, but a qualified stop is not lost.
-        if trip.pendingStop == nil, qualifiesAsShortStop(evidence, walkingSince: walkingSince, endedAt: now) {
+        if trip.pendingStop == nil, qualifiesAsShortStop(evidence, trip: trip, walkingSince: walkingSince, endedAt: now) {
           trip.pendingStop = PendingStop(candidate: candidate, walkingSince: walkingSince, endedAt: now)
         }
         return backToDriving(trip, walkingSince: walkingSince, proven: false, now: now)
@@ -321,6 +328,16 @@ public struct DetectionReducer: Sendable {
 
     case let .steps(count):
       noteSteps(count, at: now, walkingSince: walkingSince, in: &evidence)
+      trip.stopEvidence = evidence
+      // "Adım şartı": the steps may be what was still missing for the distance rule; confirm
+      // with the latest sample (fixes may have stopped once the user stood still).
+      if trip.lastActivity == .walking || trip.lastActivity == .running, let latest = trip.buffer.last,
+         latest.timestamp > walkingSince, confirmsParking(latest, trip: trip, candidate: candidate) {
+        return finishTrip(trip, candidate: candidate, now: now)
+      }
+
+    case let .pedometerAvailability(available):
+      trip.pedometerAvailable = available
 
     case let .altitude(relativeMeters):
       // First reading after the altimeter started is the baseline (the car's floor).
@@ -383,6 +400,7 @@ public struct DetectionReducer: Sendable {
     guard isWeak(evidence, trip: trip, now: now), !trip.carLinkConnected else { return nil }
     let walked = evidence.walked(until: now, grace: config.walkingEvidenceGrace)
     guard walked >= config.weakGpsWalkConfirm || evidence.floorChanged else { return nil }
+    guard stepRequirementMet(trip, evidence: evidence) else { return nil }
     return finishTrip(trip, candidate: candidate, now: now, forceLow: true)
   }
 
@@ -414,6 +432,7 @@ public struct DetectionReducer: Sendable {
   private func confirmsParking(_ sample: LocationSample, trip: Trip, candidate: LocationSample) -> Bool {
     guard trip.lastActivity == .walking || trip.lastActivity == .running else { return false }
     guard !trip.carLinkConnected else { return false }
+    guard stepRequirementMet(trip, evidence: trip.stopEvidence) else { return false }
     // Negative speed = unknown: cannot rule out a creeping car, so it does not confirm
     // (the MAYBE_PARKED timeout still ends the trip).
     guard sample.speed >= 0, sample.speed <= config.maxWalkingSpeed else { return false }
@@ -427,14 +446,15 @@ public struct DetectionReducer: Sendable {
   /// unless the safety net applies ("GPS'siz park", 21 Dec 2026): at least `timeoutWalkPark`
   /// of cumulative walking since the walking start, counted up to `walkedUntil` (the live
   /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, no geofence).
-  /// A state without `stopEvidence` (older build) has no walking on record: no park.
+  /// A state without `stopEvidence` (older build) has no walking on record: no park. The
+  /// "Adım şartı" applies (`stepRequirementMet`).
   /// Ends at the walking start either way. Used by the live timeout and the stale restore.
   func maybeParkedTimedOut(
     _ trip: Trip, candidate: LocationSample, walkingSince: Date, walkedUntil: Date
   ) -> (DetectionState, [Effect]) {
     guard trip.hadCarLink else {
       let walked = trip.stopEvidence?.walked(until: walkedUntil, grace: config.walkingEvidenceGrace) ?? 0
-      if walked >= config.timeoutWalkPark {
+      if walked >= config.timeoutWalkPark, stepRequirementMet(trip, evidence: trip.stopEvidence) {
         let (point, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: true)
         return (.parked(point), [.stopGPS] + closing)
       }
@@ -481,8 +501,9 @@ public struct DetectionReducer: Sendable {
   /// `shortStopWalk` of walking by then, and the car link was not connected the whole time
   /// (link connected throughout = the user stayed with the running car: one trip, consistent
   /// with "car link connected → no park").
-  private func qualifiesAsShortStop(_ evidence: StopEvidence, walkingSince: Date, endedAt: Date) -> Bool {
+  private func qualifiesAsShortStop(_ evidence: StopEvidence, trip: Trip, walkingSince: Date, endedAt: Date) -> Bool {
     evidence.linkDroppedSinceWalking
+      && stepRequirementMet(trip, evidence: evidence)
       && endedAt.timeIntervalSince(walkingSince) >= config.shortStopMin
       && evidence.walked(until: endedAt, grace: config.walkingEvidenceGrace) >= config.shortStopWalk
   }
@@ -498,7 +519,8 @@ public struct DetectionReducer: Sendable {
     let (_, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: false)
     let link = trip.carLinkConnected
     var next = Trip(startedAt: resumedAt, hadCarLink: link, carLinkConnected: link, lastMovingAt: now,
-                    lastActivity: trip.lastActivity, gpsDegraded: trip.gpsDegraded)
+                    lastActivity: trip.lastActivity, gpsDegraded: trip.gpsDegraded,
+                    pedometerAvailable: trip.pedometerAvailable)
     ingest(sample, into: &next, now: now)
     return (.driving(next), closing + [.beginTrip(startedAt: resumedAt)])
   }
@@ -517,6 +539,18 @@ public struct DetectionReducer: Sendable {
     for sample in trip.buffer { noteGPSQuality(sample, in: &evidence) }
     if trip.gpsDegraded { evidence.lastTroubleAt = max(evidence.lastTroubleAt ?? now, now) }
     return evidence
+  }
+
+  /// "Adım şartı" (DECISIONS "GPS'siz park", 21 Dec 2026): a trip without car link confirms a
+  /// park (distance rule, weak-GPS evidence, short stop, timeout safety net) only after at least
+  /// `unlinkedMinSteps` pedometer steps since MAYBE_PARKED started, so a user sitting in a
+  /// vehicle (jam, tunnel, drive-through, bus) with a false walking report writes no park.
+  /// Skipped for trips with car link, and when the pedometer is unavailable / not authorized
+  /// or its availability is unknown (`pedometerAvailable` nil: older state, not fed yet).
+  /// No evidence (DRIVING, older state) = no steps.
+  func stepRequirementMet(_ trip: Trip, evidence: StopEvidence?) -> Bool {
+    if trip.hadCarLink || trip.pedometerAvailable != true { return true }
+    return (evidence?.stepsSinceWalking ?? 0) >= config.unlinkedMinSteps
   }
 
   /// "GPS zayıf" now (sliding window, `StopEvidence.isGPSWeak`).
@@ -552,6 +586,7 @@ public struct DetectionReducer: Sendable {
     let previousAt = max(evidence.lastStepAt ?? walkingSince, walkingSince)
     evidence.lastStepCount = count
     evidence.lastStepAt = now
+    if count > previousCount { evidence.stepsSinceWalking += count - previousCount }
     guard count > previousCount, config.stepsPerSecond > 0 else { return }
     let gap = max(0, now.timeIntervalSince(previousAt))
     let time = min(Double(count - previousCount) / config.stepsPerSecond, gap)

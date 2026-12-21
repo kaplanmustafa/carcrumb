@@ -102,6 +102,12 @@ public struct DetectionConfig: Equatable, Sendable {
   /// CMPedometer steps → walking time ("GPS'siz park"): Δsteps / this, capped by the time since
   /// the previous step update, so a late or bunched update never adds phantom time.
   public var stepsPerSecond: Double = 1.8
+  /// "Adım şartı" (21 Dec 2026): a trip without car link confirms a park (distance rule,
+  /// weak-GPS evidence, short stop, timeout safety net) only after at least this many pedometer
+  /// steps since MAYBE_PARKED started, when the pedometer is available and authorized
+  /// (`Trip.pedometerAvailable == true`). A user sitting in a car (jam, tunnel, drive-through,
+  /// bus) whose phone falsely reports walking takes no steps.
+  public var unlinkedMinSteps: Int = 10
   /// "GPS'siz park": relative altitude change (CMAltimeter, metres) since the first reading in
   /// MAYBE_PARKED that counts as a floor change and confirms the park (low) while GPS is weak.
   public var floorChangeMeters: Double = 2.5
@@ -170,6 +176,9 @@ public struct Trip: Equatable, Sendable {
   /// after this time may be walking fixes, so they are never park / stop candidates and never
   /// the stop point until a good fix at vehicle speed proves the car moves again.
   public var candidateExcludedSince: Date?
+  /// CMPedometer available and authorized (engine-fed `.pedometerAvailability`). nil = unknown
+  /// (older state, not fed yet): the "Adım şartı" is skipped, as when false.
+  public var pedometerAvailable: Bool?
 
   public init(
     startedAt: Date,
@@ -185,7 +194,8 @@ public struct Trip: Equatable, Sendable {
     stopEvidence: StopEvidence? = nil,
     pendingStop: PendingStop? = nil,
     gpsDegraded: Bool = false,
-    candidateExcludedSince: Date? = nil
+    candidateExcludedSince: Date? = nil,
+    pedometerAvailable: Bool? = nil
   ) {
     self.startedAt = startedAt
     self.hadCarLink = hadCarLink
@@ -201,6 +211,7 @@ public struct Trip: Equatable, Sendable {
     self.pendingStop = pendingStop
     self.gpsDegraded = gpsDegraded
     self.candidateExcludedSince = candidateExcludedSince
+    self.pedometerAvailable = pedometerAvailable
   }
 
   /// Start of the current standstill for the stationary timeouts; also the trip end they write.
@@ -210,7 +221,7 @@ public struct Trip: Equatable, Sendable {
 extension Trip: Codable {
   private enum CodingKeys: String, CodingKey {
     case startedAt, hadCarLink, buffer, carLinkConnected, lastMovingAt, stoppedAt, lastStopFix, lastApproachFix, lastActivity, anchor
-    case stopEvidence, pendingStop, gpsDegraded, candidateExcludedSince
+    case stopEvidence, pendingStop, gpsDegraded, candidateExcludedSince, pedometerAvailable
   }
 
   /// Fields added after the first version are optional on decode, so a `state.json` written
@@ -233,7 +244,8 @@ extension Trip: Codable {
       stopEvidence: try c.decodeIfPresent(StopEvidence.self, forKey: .stopEvidence),
       pendingStop: try c.decodeIfPresent(PendingStop.self, forKey: .pendingStop),
       gpsDegraded: try c.decodeIfPresent(Bool.self, forKey: .gpsDegraded) ?? false,
-      candidateExcludedSince: try c.decodeIfPresent(Date.self, forKey: .candidateExcludedSince))
+      candidateExcludedSince: try c.decodeIfPresent(Date.self, forKey: .candidateExcludedSince),
+      pedometerAvailable: try c.decodeIfPresent(Bool.self, forKey: .pedometerAvailable))
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -252,6 +264,7 @@ extension Trip: Codable {
     try c.encodeIfPresent(pendingStop, forKey: .pendingStop)
     try c.encode(gpsDegraded, forKey: .gpsDegraded)
     try c.encodeIfPresent(candidateExcludedSince, forKey: .candidateExcludedSince)
+    try c.encodeIfPresent(pedometerAvailable, forKey: .pedometerAvailable)
   }
 }
 
@@ -303,6 +316,8 @@ public struct StopEvidence: Equatable, Sendable {
   /// Latest CMPedometer step count of the current pedometer session (counts from 0 at each
   /// start; a restore clears it).
   public var lastStepCount: Int?
+  /// Pedometer steps counted since MAYBE_PARKED started (sum of the increases). "Adım şartı".
+  public var stepsSinceWalking: Int
 
   public init(
     walkedBefore: TimeInterval = 0,
@@ -319,7 +334,8 @@ public struct StopEvidence: Equatable, Sendable {
     floorChangeSince: Date? = nil,
     floorChanged: Bool = false,
     linkDroppedSinceWalking: Bool = false,
-    lastStepCount: Int? = nil
+    lastStepCount: Int? = nil,
+    stepsSinceWalking: Int = 0
   ) {
     self.walkedBefore = walkedBefore
     self.walkingRunSince = walkingRunSince
@@ -336,6 +352,7 @@ public struct StopEvidence: Equatable, Sendable {
     self.floorChanged = floorChanged
     self.linkDroppedSinceWalking = linkDroppedSinceWalking
     self.lastStepCount = lastStepCount
+    self.stepsSinceWalking = stepsSinceWalking
   }
 
   /// "GPS zayıf" at `now` (sliding window): no good fix within `window`, AND positive evidence
@@ -364,7 +381,7 @@ public struct StopEvidence: Equatable, Sendable {
 extension StopEvidence: Codable {
   private enum CodingKeys: String, CodingKey {
     case walkedBefore, walkingRunSince, lastWalkingEvidenceAt, runStepEnd, stepWalked, lastStepAt, lastGoodFixAt, lastTroubleAt, gpsAssumedGood
-    case altitudeBaseline, maxAltitudeChange, floorChangeSince, floorChanged, linkDroppedSinceWalking, lastStepCount
+    case altitudeBaseline, maxAltitudeChange, floorChangeSince, floorChanged, linkDroppedSinceWalking, lastStepCount, stepsSinceWalking
     // Written by an earlier build of this branch (sticky flags); read only.
     case goodFixSinceWalking, gpsTroubleSinceWalking
   }
@@ -391,7 +408,8 @@ extension StopEvidence: Codable {
       floorChangeSince: try c.decodeIfPresent(Date.self, forKey: .floorChangeSince),
       floorChanged: try c.decodeIfPresent(Bool.self, forKey: .floorChanged) ?? false,
       linkDroppedSinceWalking: try c.decodeIfPresent(Bool.self, forKey: .linkDroppedSinceWalking) ?? false,
-      lastStepCount: try c.decodeIfPresent(Int.self, forKey: .lastStepCount))
+      lastStepCount: try c.decodeIfPresent(Int.self, forKey: .lastStepCount),
+      stepsSinceWalking: try c.decodeIfPresent(Int.self, forKey: .stepsSinceWalking) ?? 0)
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -411,6 +429,7 @@ extension StopEvidence: Codable {
     try c.encode(floorChanged, forKey: .floorChanged)
     try c.encode(linkDroppedSinceWalking, forKey: .linkDroppedSinceWalking)
     try c.encodeIfPresent(lastStepCount, forKey: .lastStepCount)
+    try c.encode(stepsSinceWalking, forKey: .stepsSinceWalking)
   }
 }
 
@@ -484,6 +503,9 @@ public enum DetectionEvent: Equatable, Sendable {
   /// CMPedometer step count since the pedometer started (on only while MAYBE_PARKED, together
   /// with the altimeter). A rising count is walking evidence ("GPS'siz park").
   case steps(count: Int)
+  /// CMPedometer available and authorized ("Adım şartı"). Fed by the engine when it differs
+  /// from what the trip believes (before walking reports, wakes and ticks, after a trip begins).
+  case pedometerAvailability(available: Bool)
   /// Periodic tick so time-based transitions happen without new sensor data.
   case tick
 }

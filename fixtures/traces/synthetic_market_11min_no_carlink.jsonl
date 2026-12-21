@@ -4,11 +4,16 @@
 {"event":{"sample":{"accuracy":6,"latitude":41.005,"longitude":-39.995,"speed":12,"timestamp":1800000300},"type":"location"},"t":1800000300}
 {"event":{"sample":{"accuracy":5,"latitude":41,"longitude":-39.9999,"speed":2,"timestamp":1800000598},"type":"location"},"t":1800000598}
 {"event":{"sample":{"accuracy":5,"latitude":41,"longitude":-40,"speed":0,"timestamp":1800000600},"type":"location"},"t":1800000600}
+{"event":{"available":true,"type":"pedometerAvailability"},"t":1800000606}
 {"event":{"activity":"walking","startedAt":1800000604,"type":"motion"},"t":1800000606}
 {"event":{"sample":{"accuracy":12,"latitude":41.0001,"longitude":-40,"speed":1.2,"timestamp":1800000620},"type":"location"},"t":1800000620}
+{"event":{"count":20,"type":"steps"},"t":1800000620}
 {"event":{"sample":{"accuracy":15,"latitude":41.0002,"longitude":-40,"speed":1.1,"timestamp":1800000640},"type":"location"},"t":1800000640}
+{"event":{"count":45,"type":"steps"},"t":1800000640}
 {"event":{"sample":{"accuracy":18,"latitude":41.00025,"longitude":-40,"speed":1,"timestamp":1800000660},"type":"location"},"t":1800000660}
+{"event":{"count":70,"type":"steps"},"t":1800000660}
 {"event":{"sample":{"accuracy":18,"latitude":41.00025,"longitude":-40,"speed":1,"timestamp":1800000680},"type":"location"},"t":1800000680}
+{"event":{"count":95,"type":"steps"},"t":1800000680}
 {"event":{"activity":"stationary","startedAt":1800000694,"type":"motion"},"t":1800000696}
 {"event":{"type":"tick"},"t":1800000700}
 {"event":{"sample":{"accuracy":18,"latitude":41.00025,"longitude":-40,"speed":0,"timestamp":1800000720},"type":"location"},"t":1800000720}
