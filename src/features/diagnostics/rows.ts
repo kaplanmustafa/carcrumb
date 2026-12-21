@@ -3,6 +3,7 @@
  * Diagnostics contain no coordinates by design (see the bridge type).
  */
 import type {
+  AudioPortKind,
   AudioRouteKind,
   Diagnostics,
   LiveUpdateDiagnostics,
@@ -96,7 +97,7 @@ export function diagnosticsGroups(d: Diagnostics): DiagGroup[] {
         { label: 'Araç bağlantısı', value: yesNo(e.carLinkConnected) },
         { label: 'Ses çıkışı', value: routeLabels[d.carLink.route] },
         { label: 'Kayıtlı araç cihazı bağlı', value: yesNo(d.carLink.knownCarConnected) },
-        { label: 'Sensör kaydı (debug)', value: yesNo(e.traceRecording) },
+        { label: 'Sensör kaydı', value: yesNo(e.traceRecording) },
       ],
     },
     {
@@ -132,5 +133,37 @@ export function diagnosticsGroups(d: Diagnostics): DiagGroup[] {
       footer: d.liveUpdates ? undefined : 'GPS kapalıyken boş.',
       rows: d.liveUpdates ? flagRows(d.liveUpdates, liveLabels, liveWarnings) : [],
     },
+  ];
+}
+
+/** Port kinds returned by `probeCarAudio` (types only: no names or ids). */
+export type ProbePortKind = AudioPortKind;
+
+const probePortLabels: Record<ProbePortKind, string> = {
+  carPlay: 'CarPlay',
+  bluetoothA2DP: 'Bluetooth (ses)',
+  bluetoothHFP: 'Bluetooth (telefon)',
+  bluetoothLE: 'Bluetooth LE',
+  speaker: 'Hoparlör',
+  receiver: 'Ahize',
+  headphones: 'Kulaklık',
+  usb: 'USB',
+  airPlay: 'AirPlay',
+  hdmi: 'HDMI',
+  other: 'Diğer',
+};
+
+const portList = (kinds: string[] | null): string => {
+  if (kinds === null) return 'Okunamadı';
+  if (kinds.length === 0) return 'Yok';
+  return kinds.map((k) => probePortLabels[k as ProbePortKind] ?? 'Diğer').join(', ');
+};
+
+/** "Araç sesini dene" result → rows (DECISIONS "CarPlay denemesi"). */
+export function carAudioProbeRows(result: { current: string[]; ambient: string[] | null; inputs: string[] | null }): DiagRow[] {
+  return [
+    { label: 'Şu anki çıkış', value: portList(result.current) },
+    { label: 'Sessiz oturumla çıkış', value: portList(result.ambient) },
+    { label: 'Ses girişleri', value: portList(result.inputs) },
   ];
 }
