@@ -22,7 +22,7 @@ Açık kalanlar `{{...}}` ile işaretli.
 | Gizlilik politikası URL | https://kaplanmustafa.github.io/carcrumb/privacy/ (GitHub Pages açılınca) |
 | Destek URL | https://kaplanmustafa.github.io/carcrumb/support/ |
 | Pazarlama URL | https://kaplanmustafa.github.io/carcrumb/ (isteğe bağlı) |
-| Ülkeler | {{Yalnızca Türkiye / tüm ülkeler}} |
+| Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026; arayüz şimdilik yalnızca Türkçe) |
 
 Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
 
@@ -47,17 +47,17 @@ Arabanı nereye park ettiğini unutma. CarCrumb, sürdüğünü ve park ettiğin
 
 ARABAM NEREDE?
 • Park yerin haritada; tek dokunuşla Apple Haritalar'da yürüyüş rotası.
-• Kapalı otoparkta GPS zayıf olsa da araçtan inip yürüdüğünü ve kat değiştirdiğini anlar.
+• Kapalı otoparkta GPS zayıf olsa da araçtan inip yürüdüğünü anlar.
 • Park yanlışsa haritada düzeltebilir ya da elle işaretleyebilirsin.
 
 YOLCULUK GEÇMİŞİ
 • Her yolculuğun saati, süresi, mesafesi ve haritada rotası.
 • Yolculukları bölebilir, birleştirebilir, silebilir ya da elle ekleyebilirsin.
-• Telefon aracının ses sistemine (araç Bluetooth'u ya da CarPlay) bağlıyken yapılan yolculuklar aracına ait sayılır; bağlantı yoksa "Belirsiz" olarak işaretlenir, sen onaylarsın.
+• Telefon CarPlay'e ya da onayladığın araç Bluetooth'una bağlıyken yapılan yolculuklar aracına ait sayılır; bağlantı yoksa "Belirsiz" işaretlenir, istersen onaylarsın.
 
 GİZLİLİK ÖNCE
 • Hesap yok, sunucu yok, reklam yok, izleme yok.
-• Tüm veriler yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
+• Yolculuk, rota ve park verilerin yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
 • Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tek dokunuşla tüm geçmişi silebilirsin.
 
 PİLİNE SAYGILI
@@ -92,8 +92,8 @@ Sistem penceresinde görünen metinler (`app.json` → `ios.infoPlist`) ve tek b
 | Anahtar | Metin |
 | --- | --- |
 | `NSLocationWhenInUseUsageDescription` | CarCrumb, aracını nereye park ettiğini hatırlamak ve yolculuklarını kaydetmek için konumunu kullanır. Konum verilerin yalnızca bu iPhone'da saklanır. |
-| `NSLocationAlwaysAndWhenInUseUsageDescription` | Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilsin diye CarCrumb konumunu arka planda da kullanır. GPS yalnızca sürüş sırasında açılır. Konum verilerin yalnızca bu iPhone'da saklanır. |
-| `NSMotionUsageDescription` | CarCrumb, araçla mı gittiğini yoksa yürüdüğünü ayırt etmek için hareket ve adım verilerini, kapalı otoparkta kat değiştirdiğini anlamak için de basınç değişimini kullanır. Bu veriler yalnızca bu iPhone'da işlenir. |
+| `NSLocationAlwaysAndWhenInUseUsageDescription` | Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilebilmesi için CarCrumb konumunu arka planda da kullanır. GPS yalnızca sürüş sırasında açılır. Konum verilerin yalnızca bu iPhone'da saklanır. |
+| `NSMotionUsageDescription` | CarCrumb, sürdüğünü ve araçtan inip yürüdüğünü ayırt etmek için hareket ve adım verilerini, kapalı otoparkta kat değiştirdiğini anlamak için de basınç değişimini kullanır. Bu veriler yalnızca bu iPhone'da işlenir. |
 
 Kontrol listesi:
 - [x] Her metin amacı ve verinin cihazda kaldığını söylüyor.
@@ -116,6 +116,8 @@ Motion & Fitness is used to tell driving from walking, and step count / barometr
 
 All data stays on the device. There is no server, analytics or tracking.
 
+A Diagnostics screen (Teşhis) offers an opt-in, on-device sensor log that only the user can export via the share sheet.
+
 The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuklar (trip history), Ayarlar (settings).
 ```
 
@@ -126,8 +128,9 @@ The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuk
 
 - Zorunlu boyut: 6,9 inç iPhone (1320 × 2868). Apple daha küçük ekranlar için bunu ölçekler. iPad yok (`supportsTablet: false`).
 - Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli. iPhone Pro Max simülatöründe, saat 9:41, tam pil.
-- Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-permission`, `store-6-always`.
-- Veriler sentetik (`src/features/preview/DesignPreview.tsx`). {{Rota haritası Atlantik ortasında görünüyor; mağaza için gerçekçi bir şehir görünümü kararı bekliyor.}}
+- Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-home-off` (konumsuz mod), `store-6-always`.
+- Ekran Pro Max değilse (1320 piksel genişlik tutmazsa) iş akışı hata verir.
+- Veriler uydurmadır (`src/features/preview/DesignPreview.tsx`). Rota ekranı (`store-trip`) kullanıcı kararıyla (21 Aralık 2026) İzmir Kordon boyunca uydurma bir rota gösterir; bu yalnızca mağaza önizlemesidir, gerçek veri değildir ve `fixtures/traces` sentetik kutu kuralını etkilemez.
 - Gerekirse sonradan başlık metinli çerçeve eklenir (Apple zorunlu tutmuyor).
 
 ## TestFlight
@@ -151,4 +154,7 @@ cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 - [ ] `/review` + `security` ajanı App Store öncesi inceleme.
 - [ ] Cloudflare Security Audit (CLAUDE.md "Kurulacak araçlar").
 - [ ] Marka ve isim kontrolleri (DECISIONS "İş modeli ve marka").
+- [ ] Saha testinden sonra açıklamadaki park algılama iddiaları teyit edildi (kat değişimi saha verisiyle doğrulanırsa açıklamaya eklenir; CarPlay adaptörünün görünüp görünmediği).
+- [ ] Anahtar kelimeler 97/100 bayt (Türkçe harfler 2 bayt); ekleme yaparken taşmasın.
+- [ ] İlk TestFlight yüklemesinden sonra ITMS-91053 (privacy manifest eksik API nedeni) uyarısı yok; GRDB'nin manifesti IPA'da.
 - [ ] Sürüm numarası: `app.json` `version` 1.0.0.

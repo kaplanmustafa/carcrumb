@@ -6,7 +6,7 @@ export const permissionCopy: Record<Exclude<OnboardingStep, 'done'>, { title: st
   location: {
     title: 'Konum izni',
     explanation:
-      'Park ettiğin yeri ve yolculuklarını kaydetmek için CarCrumb\'ın konumuna erişmesi gerekir. Örneğin aracına dönerken nereye park ettiğini haritada görürsün. Konum verilerin yalnızca bu iPhone\'da saklanır, hiçbir sunucuya gönderilmez.',
+      'Park ettiğin yeri ve yolculuklarını kaydetmek için CarCrumb\'ın konumuna erişmesi gerekir. Örneğin aracına dönerken nereye park ettiğini haritada görürsün. Konum verilerin yalnızca bu iPhone\'da saklanır; CarCrumb onları hiçbir sunucuya göndermez.',
   },
   motion: {
     title: 'Hareket izni',

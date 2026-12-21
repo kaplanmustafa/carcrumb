@@ -88,10 +88,11 @@ jobs:
           if [ "$STORE" = "true" ]; then
             shot store-1-home-parked   light large home-parked
             shot store-2-history       light large history
-            shot store-3-trip          light large trip
+            shot store-3-trip          light large store-trip
             shot store-4-home-dark     dark  large home-parked
-            shot store-5-permission    light large permission
+            shot store-5-home-off      light large home-off
             shot store-6-always        light large always
+            sips -g pixelWidth screenshots/store-1-home-parked.png | grep -q 'pixelWidth: 1320' || { echo "Not a 6.9-inch screen (need 1320 px wide)"; exit 1; }
             ls -la screenshots
             exit 0
           fi
