@@ -23,6 +23,7 @@ export type PreviewScreen =
   | 'permission'
   | 'motion'
   | 'always'
+  | 'notifications'
   | 'home-parked'
   | 'home-low'
   | 'home-off'
@@ -36,6 +37,7 @@ const SCREENS: readonly PreviewScreen[] = [
   'permission',
   'motion',
   'always',
+  'notifications',
   'home-parked',
   'home-low',
   'home-off',
@@ -106,6 +108,7 @@ function homeData(kind: HomePreview): HomeData {
       motionAsked: true,
       alwaysAsked: false,
       notifications: 'authorized',
+      notificationsAsked: true,
     };
   }
   const trip: TripRecord = { id: 3, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: null, source: 'auto' };
@@ -125,6 +128,7 @@ function homeData(kind: HomePreview): HomeData {
     motionAsked: true,
     alwaysAsked: true,
     notifications: 'authorized',
+    notificationsAsked: true,
   };
 }
 
@@ -196,6 +200,7 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
   if (screen === 'permission') return <OnboardingScreen step="location" onContinue={noop} />;
   if (screen === 'motion') return <OnboardingScreen step="motion" onContinue={noop} />;
   if (screen === 'always') return <OnboardingScreen step="always" onContinue={noop} />;
+  if (screen === 'notifications') return <OnboardingScreen step="notifications" onContinue={noop} />;
   if (screen === 'history') return <HistoryPreview withTrip={false} />;
   if (screen === 'trip') return <HistoryPreview withTrip />;
   if (screen === 'store-trip') return <HistoryPreview withTrip store />;

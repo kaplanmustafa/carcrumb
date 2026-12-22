@@ -5,7 +5,7 @@
  */
 import { Settings } from 'react-native';
 
-export type AskedDialog = 'motion' | 'always';
+export type AskedDialog = 'motion' | 'always' | 'notifications';
 
 const key = (dialog: AskedDialog) => `carcrumb.permissionAsked.${dialog}`;
 

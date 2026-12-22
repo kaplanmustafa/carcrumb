@@ -42,11 +42,11 @@ Birleştirme öncesi her zaman `/review` çalıştır. Alt ajanlar başka alt aj
 ## Değişmez kurallar
 - Arka plan algılama mantığı JS'e taşınmaz. SQLite'a yalnızca Swift yazar.
 - Durum makinesi saf fonksiyon: `reduce(state, event, now) -> (state, [Effect])`.
-- GPS yalnızca sürüş sırasında açık; uyandırıcılar: önemli konum değişikliği, CLVisit, son park noktası etrafında ~150 m geofence.
+- GPS yalnızca sürüş sırasında açık; uyandırıcılar: önemli konum değişikliği, CLVisit, en son yazılan park noktası (yüksek ya da düşük güvenli) etrafında ~150 m geofence.
 - Park noktası = `automotive → walking` geçiş anındaki tampon konumu (son ~60 sn), son GPS noktası değil.
 - Trafikte duruş park sayılmaz; park için yürüme + duruş noktasından 30–50 m uzaklaşma gerekir.
 - Düşük güvenli park kaydı yüksek güvenlinin üzerine yazılmaz; son 3 park noktası tutulur.
-- Araç bağlantısı olmayan yolculuk "belirsiz" kaydedilir; parkı yalnızca düşük güvenle yazılır ve geofence'i taşımaz. Araç bağlantısı = `.carAudio` ya da kullanıcının onayladığı Bluetooth cihazı (DECISIONS "Araç Bluetooth'u", "Bağlantısız park").
+- Araç bağlantısı olmayan yolculuk "belirsiz" kaydedilir; parkı yalnızca düşük güvenle ("Olası park") yazılır; geofence bu parka yalnızca uyandırıcı olarak taşınır, güncel park gösterimini ve düşük/yüksek güven kuralını değiştirmez (22 Aralık 2026). Araç bağlantısı = `.carAudio` ya da kullanıcının onayladığı Bluetooth cihazı (DECISIONS "Araç Bluetooth'u", "Bağlantısız park").
 - Ham koordinat loglanmaz, ağa gönderilmez.
 - İzin açıklama ekranlarında tek buton ("Devam"), doğrudan sistem izin penceresine gider.
 - Konum izni yokken uygulama işlevsiz kalmaz (konumsuz mod).

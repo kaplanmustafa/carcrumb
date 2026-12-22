@@ -27,6 +27,7 @@ export type HomeData = {
   alwaysAsked: boolean;
   /** Notification permission (DECISIONS "Park bildirimi"); null until read or unreadable. */
   notifications: NotificationAuthorization | null;
+  notificationsAsked: boolean;
 };
 
 const TRIPS_FOR_HOME = 20;
@@ -43,6 +44,7 @@ const initial = (): HomeData => ({
   motionAsked: wasAsked('motion'),
   alwaysAsked: wasAsked('always'),
   notifications: null,
+  notificationsAsked: wasAsked('notifications'),
 });
 
 function errorCode(e: unknown): string | undefined {
@@ -93,6 +95,7 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
       motionAsked: wasAsked('motion'),
       alwaysAsked: wasAsked('always'),
       notifications,
+      notificationsAsked: wasAsked('notifications'),
     });
   }, []);
 

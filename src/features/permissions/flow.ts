@@ -23,6 +23,8 @@ export type PermissionSnapshot = {
   alwaysAsked: boolean;
   /** Notification permission; null when it could not be read (never blocks the app). */
   notifications: NotificationAuthorization | null;
+  /** Set after the notification step: a failed request must not trap the user on it. */
+  notificationsAsked: boolean;
 };
 
 export function nextOnboardingStep(p: PermissionSnapshot): OnboardingStep {
@@ -33,7 +35,7 @@ export function nextOnboardingStep(p: PermissionSnapshot): OnboardingStep {
   if (p.location === 'whenInUse' && !p.alwaysAsked) return 'always';
   // Park notifications only matter with automatic detection (location on). iOS shows this
   // dialog once; afterwards the status is no longer notDetermined, so no "asked" mark is needed.
-  if (p.notifications === 'notDetermined' && (p.location === 'always' || p.location === 'whenInUse')) return 'notifications';
+  if (p.notifications === 'notDetermined' && !p.notificationsAsked && (p.location === 'always' || p.location === 'whenInUse')) return 'notifications';
   return 'done';
 }
 

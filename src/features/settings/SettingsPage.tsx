@@ -3,7 +3,7 @@
  * history (DECISIONS "Geçmişi silme kontrol listesi"; native `deleteAllHistory`).
  * Presentational: values and actions come in as props.
  */
-import type { CarDeviceRecord, RouteRetention } from '../../../modules/carcrumb-detection';
+import type { CarDeviceRecord, NotificationAuthorization, RouteRetention } from '../../../modules/carcrumb-detection';
 import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, ToggleRow, Txt } from '../../design/components';
 
 export const SETTINGS = 'settings';
@@ -32,13 +32,13 @@ export function SettingsPage({
   carDevices,
   onRemoveCarDevice,
   parkNotifications,
-  notificationsDenied,
+  notificationAuth,
   onParkNotificationsChange,
 }: {
   /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
   parkNotifications: boolean;
-  /** Notification permission denied in iOS Settings: the switch alone cannot help. */
-  notificationsDenied: boolean;
+  /** Notification permission; null while it is being read or unreadable. */
+  notificationAuth: NotificationAuthorization | null;
   onParkNotificationsChange: (on: boolean) => void;
   /** Accepted car Bluetooth devices; null while they are being read, 'failed' if unreadable. */
   carDevices: CarDeviceRecord[] | null | 'failed';
@@ -70,9 +70,11 @@ export function SettingsPage({
       <Section
         title="Bildirimler"
         footer={
-          notificationsDenied
+          notificationAuth === 'denied'
             ? 'Bildirim izni kapalı. Park bildirimi için iPhone Ayarlar → CarCrumb → Bildirimler\'den izin ver.'
-            : 'Otomatik park kaydedilince kısa bir bildirim gelir; adres ya da konum içermez.'
+            : notificationAuth === 'notDetermined'
+              ? 'Park bildirimi için bildirim izni gerekir. Anahtarı açtığında izin istenir.'
+              : 'Otomatik park kaydedilince kısa bir bildirim gelir; adres ya da konum içermez.'
         }>
         <ToggleRow label="Park bildirimi" value={parkNotifications} onChange={onParkNotificationsChange} />
       </Section>
