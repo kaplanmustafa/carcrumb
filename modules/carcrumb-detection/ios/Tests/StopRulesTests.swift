@@ -4,7 +4,7 @@ import XCTest
 // "GPS'siz park" and "Kısa durak" (docs/DECISIONS.md, 21 Dec 2026), plus the altimeter
 // effects. Runs only on macOS CI (`swift test`). Synthetic inputs; trace fixtures at the end.
 
-/// Shared helpers: same drive as DetectionReducerTests (stop at 41.0 / 29.0 at t+600).
+/// Shared helpers: same drive as DetectionReducerTests, moved into the synthetic box (stop at 41.0 / -40.0 at t+600).
 class StopRulesTestCase: XCTestCase {
   let reducer = DetectionReducer()
   let t0 = Date(timeIntervalSince1970: 1_800_000_000)
@@ -30,7 +30,7 @@ class StopRulesTestCase: XCTestCase {
   }
 
   func tripStarts(_ fx: [Effect]) -> [Date] {
-    fx.compactMap { if case let .beginTrip(d) = $0 { return d } else { return nil } }
+    fx.compactMap { if case let .beginTrip(d, _) = $0 { return d } else { return nil } }
   }
 
   func hasGeofence(_ fx: [Effect]) -> Bool {
@@ -47,17 +47,17 @@ class StopRulesTestCase: XCTestCase {
   }
 
   /// Car stop point of `driveToStop`: good standstill fix (would be a high park).
-  var stop: LocationSample { sample(41.0, 29.0, speed: 0, at: 600) }
+  var stop: LocationSample { sample(41.0, -40.0, speed: 0, at: 600) }
 
-  /// Drive with car link until a stop at (41.0, 29.0) at t+600; engine off (link drops) at `drop`.
+  /// Drive with car link until a stop at (41.0, -40.0) at t+600; engine off (link drops) at `drop`.
   /// `linked: false`: no car link at all (bus / taxi / unknown car).
   func driveToStop(linkDropsAt drop: TimeInterval? = 602, linked: Bool = true) -> [(TimeInterval, DetectionEvent)] {
     var events: [(TimeInterval, DetectionEvent)] = [(0, .wake(.significantLocationChange))]
     if linked { events.append((1, .carLink(connected: true))) }
     events += [
-      (10, .location(sample(41.01, 29.01, speed: 12, at: 10))),
-      (598, .location(sample(41.0, 29.0001, speed: 2, at: 598))),
-      (600, .location(sample(41.0, 29.0, speed: 0, at: 600))),
+      (10, .location(sample(41.01, -39.99, speed: 12, at: 10))),
+      (598, .location(sample(41.0, -39.9999, speed: 2, at: 598))),
+      (600, .location(sample(41.0, -40.0, speed: 0, at: 600))),
     ]
     if linked, let drop { events.append((drop, .carLink(connected: false))) }
     return events
@@ -213,7 +213,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   func testGoodFixesKeepGPSGoodUntilWindowPasses() {
     var events = driveToStop() + [degraded(603), (605, .motion(.walking))]
     for s in stride(from: 620.0, through: 700, by: 20) {
-      events.append((s, .location(sample(41.00005, 29.0, speed: 0.9, at: s)))) // ~6 m from the car
+      events.append((s, .location(sample(41.00005, -40.0, speed: 0.9, at: s)))) // ~6 m from the car
     }
     events.append((729, .tick))
     XCTAssertEqual(run(events).0.name, "MAYBE_PARKED", "last good fix 29 s ago")
@@ -228,7 +228,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   func testNoTroubleEvidenceKeepsDistanceRule() {
     let (state, _) = run(driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (640, .motion(.walking, startedAt: at(605))),
       (700, .tick),
       (905, .tick),
@@ -239,16 +239,16 @@ final class GPSWeakParkTests: StopRulesTestCase {
   /// Market (field, 21 Dec 2026): car in the open, unlinked; the user walks 40 s outdoors with
   /// good fixes, then enters the building (poor fixes, location unavailable) and keeps walking.
   /// GPS turns weak 30 s after the last good fix and the walking since the walking start
-  /// (including the outdoor part) confirms right then: low "Olası park", no geofence.
+  /// (including the outdoor part) confirms right then: low "Olası park", wake-only geofence.
   func testMarketWalkIntoBuildingParks30sAfterGPSTurnsWeak() {
     let events = driveToStop(linked: false) + [
       (605, .motion(.walking)),
-      (615, .location(sample(41.00005, 29.0, speed: 1.2, at: 615))),
-      (625, .location(sample(41.0001, 29.0, speed: 1.2, at: 625))),
-      (635, .location(sample(41.00015, 29.0, speed: 1.2, at: 635))),
-      (645, .location(sample(41.0002, 29.0, speed: 1.2, at: 645))), // last good fix (22 m)
+      (615, .location(sample(41.00005, -40.0, speed: 1.2, at: 615))),
+      (625, .location(sample(41.0001, -40.0, speed: 1.2, at: 625))),
+      (635, .location(sample(41.00015, -40.0, speed: 1.2, at: 635))),
+      (645, .location(sample(41.0002, -40.0, speed: 1.2, at: 645))), // last good fix (22 m)
       (650, .locationSignal(degraded: true)),
-      (655, .location(sample(41.0002, 29.0, speed: 0.8, at: 655, accuracy: 70))),
+      (655, .location(sample(41.0002, -40.0, speed: 0.8, at: 655, accuracy: 70))),
       (665, .motion(.walking, startedAt: at(605))),
       (674, .tick),
     ]
@@ -257,18 +257,17 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(675)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(675)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Safety net: unlinked, 11 min in the market with good-enough GPS near the car (no weak
   /// evidence) and 90 s of walking: at the 10 min timeout a LOW "Olası park" at the candidate
-  /// (uncertain trip, ends at the walking start, no geofence) instead of no park.
+  /// (uncertain trip, ends at the walking start, wake-only geofence) instead of no park.
   func testUnlinkedTimeoutWithEnoughWalkingWritesOlasiPark() {
     let events = driveToStop(linked: false) + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.0001, 29.0, speed: 1.2, at: 620, accuracy: 12))),
+      (620, .location(sample(41.0001, -40.0, speed: 1.2, at: 620, accuracy: 12))),
       (695, .motion(.stationary, startedAt: at(695))), // 90 s walked
       (1204, .tick),
     ]
@@ -277,9 +276,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Linked trips keep the old timeout result (confirmed + low park + geofence), whatever the
@@ -287,7 +285,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   func testLinkedTimeoutUnchangedBySafetyNet() {
     let (state, effects) = run(driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.0001, 29.0, speed: 1.2, at: 620, accuracy: 12))),
+      (620, .location(sample(41.0001, -40.0, speed: 1.2, at: 620, accuracy: 12))),
       (695, .motion(.stationary, startedAt: at(695))),
       (1205, .tick),
     ])
@@ -387,7 +385,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   func testPoorWalkingSpeedFixesInJamDoNotPark() {
     var events = driveToStop(linked: false) + [(605, .motion(.walking))]
     for (i, s) in stride(from: 610.0, through: 650, by: 5).enumerated() {
-      events.append((s, .location(sample(41.0 + Double(i + 1) * 0.00007, 29.0, speed: 1.5, at: s, accuracy: 80))))
+      events.append((s, .location(sample(41.0 + Double(i + 1) * 0.00007, -40.0, speed: 1.5, at: s, accuracy: 80))))
     }
     events.append((660, .tick))
     let (state, effects) = run(events)
@@ -395,12 +393,12 @@ final class GPSWeakParkTests: StopRulesTestCase {
     XCTAssertEqual(trip.stopEvidence?.walked(until: at(660), grace: 10) ?? 0, 10, accuracy: 0.001)
     XCTAssertTrue(parks(effects).isEmpty)
     XCTAssertEqual(run(events + [(665, .motion(.automotive))]).0.name, "DRIVING")
-    XCTAssertEqual(run(events + [(665, .location(sample(41.002, 29.0, speed: 8, at: 665)))]).0.name, "DRIVING")
+    XCTAssertEqual(run(events + [(665, .location(sample(41.002, -40.0, speed: 8, at: 665)))]).0.name, "DRIVING")
   }
 
   /// Re-review 2: a stale restore (process dead past the resume age) of an unlinked
   /// MAYBE_PARKED applies the same safety net as the live timeout: ≥ 60 s of walking up to the
-  /// save time → LOW "Olası park" (uncertain, no geofence); less → no park.
+  /// save time → LOW "Olası park" (uncertain, wake-only geofence); less → no park.
   func testStaleRestoreOfUnlinkedMaybeParkedAppliesSafetyNet() {
     func restored(walkedBefore: TimeInterval) -> (DetectionState, [Effect]) {
       let trip = Trip(startedAt: t0, hadCarLink: false, buffer: [stop],
@@ -411,7 +409,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     let (parked, parkedFx) = restored(walkedBefore: 70)
     XCTAssertEqual(parked, .parked(point))
-    XCTAssertEqual(parkedFx, [.endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point)])
+    XCTAssertEqual(parkedFx, [.endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point), .setGeofence(center: stop, radius: 150)])
     let (idle, idleFx) = restored(walkedBefore: 20)
     XCTAssertEqual(idle, .idle)
     XCTAssertEqual(idleFx, [.endTrip(status: .uncertain, endedAt: at(605))])
@@ -437,7 +435,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
       degraded(603),
       (605, .motion(.walking)),
       (606, .altitude(relativeMeters: 0.0)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (630, .altitude(relativeMeters: -3.0)),
       (645, .altitude(relativeMeters: -3.1)),
       (700, .tick),
@@ -453,8 +451,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
   func testPoorOrSpeedlessFixesKeepGPSWeak() {
     let (state, _) = run(driveToStop() + [
       (605, .motion(.walking)),
-      (615, .location(sample(41.0001, 29.0, speed: 1, at: 615, accuracy: 65))),
-      (625, .location(sample(41.0001, 29.0, speed: -1, at: 625, accuracy: 8))),
+      (615, .location(sample(41.0001, -40.0, speed: 1, at: 615, accuracy: 65))),
+      (625, .location(sample(41.0001, -40.0, speed: -1, at: 625, accuracy: 8))),
       (630, .motion(.walking, startedAt: at(605))),
       (636, .tick),
     ])
@@ -476,8 +474,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
   }
 
-  /// No car link at all: "Bağlantısız park" — uncertain trip, low park, no geofence.
-  func testUnlinkedTripWeakGPSWritesLowUnlinkedParkWithoutGeofence() {
+  /// No car link at all: "Bağlantısız park" — uncertain trip, low park, wake-only geofence (22 Dec 2026).
+  func testUnlinkedTripWeakGPSWritesLowUnlinkedParkWithWakeGeofence() {
     let (state, effects) = run(driveToStop(linked: false) + [
       degraded(603),
       (605, .motion(.walking)),
@@ -487,9 +485,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// A late walking report (start 46 s ago, no fix since): confirmed in the same reduction,
@@ -533,7 +530,7 @@ final class AltimeterEffectTests: StopRulesTestCase {
   func testStartOnEnterStopOnEveryExit() {
     let (mp, enter) = run(driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))), // GPS good: stays
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))), // GPS good: stays
     ])
     XCTAssertEqual(mp.name, "MAYBE_PARKED")
     XCTAssertEqual(enter.filter(\.isAltimeter), [.startAltimeter(since: at(605))])
@@ -542,8 +539,8 @@ final class AltimeterEffectTests: StopRulesTestCase {
     // Back to DRIVING (automotive), by a fast fix, by a park, by a timeout: stopAltimeter first.
     let exits: [(TimeInterval, DetectionEvent)] = [
       (630, .motion(.automotive)),
-      (630, .location(sample(41.001, 29.0, speed: 9, at: 630))),
-      (630, .location(sample(41.0005, 29.0, speed: 1.2, at: 630))),
+      (630, .location(sample(41.001, -40.0, speed: 9, at: 630))),
+      (630, .location(sample(41.0005, -40.0, speed: 1.2, at: 630))),
       (1205, .tick),
     ]
     for (s, event) in exits {
@@ -597,7 +594,7 @@ final class ShortStopTests: StopRulesTestCase {
   func stopWithWalking(walkUntil: TimeInterval = 700) -> [(TimeInterval, DetectionEvent)] {
     driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (walkUntil, .motion(.stationary)),
       (840, .carLink(connected: true)),
     ]
@@ -610,7 +607,7 @@ final class ShortStopTests: StopRulesTestCase {
     XCTAssertEqual(oldTrip.pendingStop, PendingStop(candidate: stop, walkingSince: at(605), endedAt: at(845)))
     XCTAssertEqual(fx1.last, .stopAltimeter)
 
-    let resume = sample(41.01, 29.01, speed: 10, at: 870)
+    let resume = sample(41.01, -39.99, speed: 10, at: 870)
     let (state, fx) = reducer.reduce(back, .location(resume), now: at(870))
     let point = ParkPoint(location: stop, confidence: .high, parkedAt: at(600))
     XCTAssertEqual(fx, [
@@ -633,7 +630,7 @@ final class ShortStopTests: StopRulesTestCase {
 
   /// The fast fix arrives while still MAYBE_PARKED (no automotive report): split at that fix.
   func testShortStopSplitsTripDirectlyFromMaybeParked() {
-    let (state, fx) = run(stopWithWalking() + [(870, .location(sample(41.01, 29.01, speed: 10, at: 870)))])
+    let (state, fx) = run(stopWithWalking() + [(870, .location(sample(41.01, -39.99, speed: 10, at: 870)))])
     XCTAssertEqual(state.name, "DRIVING")
     XCTAssertEqual(Array(fx.suffix(5)), [
       .stopAltimeter,
@@ -648,7 +645,7 @@ final class ShortStopTests: StopRulesTestCase {
   /// Finding 1: a single noisy fix at "driving speed" (80 m accuracy indoors) never splits, by
   /// either path; the qualified stop stays pending and the next good fast fix splits.
   func testNoisyFastFixDoesNotSplit() {
-    let noisy = sample(41.0003, 29.0, speed: 6, at: 870, accuracy: 80)
+    let noisy = sample(41.0003, -40.0, speed: 6, at: 870, accuracy: 80)
     let (direct, directFx) = run(stopWithWalking() + [(870, .location(noisy))])
     guard case let .driving(directTrip) = direct else { return XCTFail("got \(direct.name)") }
     XCTAssertEqual(tripStarts(directFx), [t0])
@@ -657,7 +654,7 @@ final class ShortStopTests: StopRulesTestCase {
 
     let viaAutomotive = stopWithWalking() + [
       (850, .motion(.automotive, startedAt: at(845))),
-      (860, .location(sample(41.0003, 29.0, speed: 6, at: 860, accuracy: 80))),
+      (860, .location(sample(41.0003, -40.0, speed: 6, at: 860, accuracy: 80))),
     ]
     let (pending, pendingFx) = run(viaAutomotive)
     guard case let .driving(pendingTrip) = pending else { return XCTFail("got \(pending.name)") }
@@ -665,7 +662,7 @@ final class ShortStopTests: StopRulesTestCase {
     XCTAssertFalse(hasEndTrip(pendingFx))
     XCTAssertNotNil(pendingTrip.pendingStop)
 
-    let (_, splitFx) = run(viaAutomotive + [(870, .location(sample(41.01, 29.01, speed: 10, at: 870)))])
+    let (_, splitFx) = run(viaAutomotive + [(870, .location(sample(41.01, -39.99, speed: 10, at: 870)))])
     XCTAssertEqual(tripStarts(splitFx), [t0, at(845)])
   }
 
@@ -674,7 +671,7 @@ final class ShortStopTests: StopRulesTestCase {
     let (state, fx) = run(driveToStop(linkDropsAt: nil) + [
       (605, .motion(.walking)), // false walking in traffic
       (700, .motion(.automotive)),
-      (710, .location(sample(41.01, 29.01, speed: 10, at: 710))),
+      (710, .location(sample(41.01, -39.99, speed: 10, at: 710))),
     ])
     XCTAssertEqual(state.name, "DRIVING")
     XCTAssertEqual(tripStarts(fx), [t0])
@@ -685,11 +682,11 @@ final class ShortStopTests: StopRulesTestCase {
   func testStopDurationBoundary() {
     let base = driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (700, .motion(.stationary)), // 95 s walked
     ]
     func fast(_ s: TimeInterval) -> (TimeInterval, DetectionEvent) {
-      (s, .location(sample(41.01, 29.01, speed: 10, at: s)))
+      (s, .location(sample(41.01, -39.99, speed: 10, at: s)))
     }
     let short = run(base + [(776, .motion(.automotive, startedAt: at(775))), fast(780)])
     XCTAssertEqual(tripStarts(short.1), [t0], "170 s: one trip")
@@ -705,33 +702,33 @@ final class ShortStopTests: StopRulesTestCase {
   func testLongStopWithoutEnoughWalkingStaysSameTrip() {
     let (state, fx) = run(driveToStop() + [
       (606, .motion(.walking, startedAt: at(605))),
-      (610, .location(sample(41.00003, 29.0, speed: 0.6, at: 610))),
+      (610, .location(sample(41.00003, -40.0, speed: 0.6, at: 610))),
       (620, .motion(.stationary, startedAt: at(620))),
       (900, .motion(.automotive)),
-      (910, .location(sample(41.01, 29.01, speed: 10, at: 910))),
+      (910, .location(sample(41.01, -39.99, speed: 10, at: 910))),
     ])
     XCTAssertEqual(state.name, "DRIVING")
     XCTAssertEqual(tripStarts(fx), [t0])
     XCTAssertTrue(parks(fx).isEmpty)
   }
 
-  /// No car link: the first part is uncertain with a low unlinked park and no geofence;
+  /// No car link: the first part is uncertain with a low unlinked park and its wake-only geofence;
   /// the next trip starts without a car link too.
-  func testUnlinkedShortStopWritesOlasiParkWithoutGeofence() {
+  func testUnlinkedShortStopWritesOlasiParkWithWakeGeofence() {
     let (state, fx) = run(driveToStop(linked: false) + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (700, .motion(.stationary)),
       (850, .motion(.automotive)),
-      (870, .location(sample(41.01, 29.01, speed: 10, at: 870))),
+      (870, .location(sample(41.01, -39.99, speed: 10, at: 870))),
     ])
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
-    XCTAssertEqual(Array(fx.suffix(3)), [
+    XCTAssertEqual(Array(fx.suffix(4)), [
       .endTrip(status: .uncertain, endedAt: at(605)),
       .saveParking(point),
+      .setGeofence(center: stop, radius: 150),
       .beginTrip(startedAt: at(850)),
     ])
-    XCTAssertFalse(hasGeofence(fx))
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertFalse(trip.hadCarLink)
   }
@@ -752,12 +749,12 @@ final class ShortStopTests: StopRulesTestCase {
 
     let viaAutomotive = run(again + [
       (880, .motion(.automotive, startedAt: at(878))),
-      (890, .location(sample(41.01, 29.01, speed: 10, at: 890))),
+      (890, .location(sample(41.01, -39.99, speed: 10, at: 890))),
     ])
     XCTAssertEqual(tripStarts(viaAutomotive.1), [t0, at(878)])
     XCTAssertTrue(viaAutomotive.1.contains(.endTrip(status: .confirmed, endedAt: at(605))))
 
-    let direct = run(again + [(890, .location(sample(41.01, 29.01, speed: 10, at: 890)))])
+    let direct = run(again + [(890, .location(sample(41.01, -39.99, speed: 10, at: 890)))])
     XCTAssertEqual(tripStarts(direct.1), [t0, at(890)])
     XCTAssertTrue(direct.1.contains(.endTrip(status: .confirmed, endedAt: at(605))))
   }
@@ -768,14 +765,14 @@ final class ShortStopTests: StopRulesTestCase {
   func testLinkConnectedWholeStopStaysOneTrip() {
     let stop: [(TimeInterval, DetectionEvent)] = driveToStop(linkDropsAt: nil) + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (700, .motion(.stationary)), // 95 s walked, 4+ min stop
     ]
     let viaAutomotive = run(stop + [
       (850, .motion(.automotive)),
-      (870, .location(sample(41.01, 29.01, speed: 10, at: 870))),
+      (870, .location(sample(41.01, -39.99, speed: 10, at: 870))),
     ])
-    let direct = run(stop + [(870, .location(sample(41.01, 29.01, speed: 10, at: 870)))])
+    let direct = run(stop + [(870, .location(sample(41.01, -39.99, speed: 10, at: 870)))])
     for (state, fx) in [viaAutomotive, direct] {
       XCTAssertEqual(state.name, "DRIVING")
       XCTAssertEqual(tripStarts(fx), [t0], "no split")
@@ -789,17 +786,17 @@ final class ShortStopTests: StopRulesTestCase {
   func testLinkDroppedThenReconnectedDuringStopSplits() {
     let stop: [(TimeInterval, DetectionEvent)] = driveToStop(linkDropsAt: nil) + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
       (640, .carLink(connected: false)),
       (700, .motion(.stationary)),
       (840, .carLink(connected: true)),
     ]
     let viaAutomotive = run(stop + [
       (850, .motion(.automotive, startedAt: at(845))),
-      (870, .location(sample(41.01, 29.01, speed: 10, at: 870))),
+      (870, .location(sample(41.01, -39.99, speed: 10, at: 870))),
     ])
     XCTAssertEqual(tripStarts(viaAutomotive.1), [t0, at(845)])
-    let direct = run(stop + [(870, .location(sample(41.01, 29.01, speed: 10, at: 870)))])
+    let direct = run(stop + [(870, .location(sample(41.01, -39.99, speed: 10, at: 870)))])
     XCTAssertEqual(tripStarts(direct.1), [t0, at(870)])
     for (state, fx) in [viaAutomotive, direct] {
       XCTAssertTrue(fx.contains(.endTrip(status: .confirmed, endedAt: at(605))))
@@ -812,7 +809,7 @@ final class ShortStopTests: StopRulesTestCase {
   func testPendingStopWaitsForDrivingSpeed() {
     let (state, fx) = run(stopWithWalking() + [
       (850, .motion(.automotive)),
-      (860, .location(sample(41.0002, 29.0, speed: 3, at: 860))),
+      (860, .location(sample(41.0002, -40.0, speed: 3, at: 860))),
     ])
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertNotNil(trip.pendingStop)
@@ -828,8 +825,8 @@ final class WalkingFixExclusionTests: StopRulesTestCase {
   func testWalkingFixesAreNeverCandidatesAfterReturnWithoutVehicleFix() {
     let back = driveToStop() + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
-      (630, .location(sample(41.0001, 29.0, speed: 1.0, at: 630))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
+      (630, .location(sample(41.0001, -40.0, speed: 1.0, at: 630))),
       (650, .motion(.automotive)),
     ]
     let (driving, _) = run(back)
@@ -841,13 +838,13 @@ final class WalkingFixExclusionTests: StopRulesTestCase {
     // Still walking around (the automotive report was wrong): a good walking-speed fix, then
     // walking again. The candidate stays the car's stop point.
     let (mp, _) = run(back + [
-      (660, .location(sample(41.0002, 29.0, speed: 1.0, at: 660))),
+      (660, .location(sample(41.0002, -40.0, speed: 1.0, at: 660))),
       (670, .motion(.walking, startedAt: at(668))),
     ])
     guard case let .maybeParked(_, candidate, _) = mp else { return XCTFail("got \(mp.name)") }
     XCTAssertEqual(candidate, stop)
 
-    let (moving, _) = run(back + [(680, .location(sample(41.001, 29.0, speed: 9, at: 680)))])
+    let (moving, _) = run(back + [(680, .location(sample(41.001, -40.0, speed: 9, at: 680)))])
     guard case let .driving(movingTrip) = moving else { return XCTFail("got \(moving.name)") }
     XCTAssertNil(movingTrip.candidateExcludedSince)
     XCTAssertEqual(movingTrip.buffer.last?.timestamp, at(680))
@@ -857,8 +854,8 @@ final class WalkingFixExclusionTests: StopRulesTestCase {
   func testReturnByVehicleFixDropsWalkingFixes() {
     let (state, _) = run(driveToStop(linkDropsAt: nil) + [
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
-      (630, .location(sample(41.001, 29.0, speed: 9, at: 630))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
+      (630, .location(sample(41.001, -40.0, speed: 9, at: 630))),
     ])
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertNil(trip.candidateExcludedSince)
@@ -882,10 +879,10 @@ final class StepRequirementTests: StopRulesTestCase {
     if let available { events.append((604, .pedometerAvailability(available: available))) }
     events += [
       (605, .motion(.walking)),
-      (620, .location(sample(41.0002, 29.0, speed: 1.2, at: 620))),
+      (620, .location(sample(41.0002, -40.0, speed: 1.2, at: 620))),
     ]
     events += steps.filter { $0.0 < 640 }.map { ($0.0, DetectionEvent.steps(count: $0.1)) }
-    events.append((640, .location(sample(41.0005, 29.0, speed: 1.2, at: 640))))
+    events.append((640, .location(sample(41.0005, -40.0, speed: 1.2, at: 640))))
     events += steps.filter { $0.0 >= 640 }.map { ($0.0, DetectionEvent.steps(count: $0.1)) }
     return events
   }
@@ -898,14 +895,13 @@ final class StepRequirementTests: StopRulesTestCase {
     XCTAssertFalse(hasEndTrip(effects))
   }
 
-  /// Same with 20 steps → "Olası park" (uncertain, low, no geofence) at the far fix.
+  /// Same with 20 steps → "Olası park" (uncertain, low, wake-only geofence) at the far fix.
   func testUnlinkedWalkWithStepsParks() {
     let (state, effects) = run(walkAway(available: true, steps: [(630, 20)]))
     XCTAssertEqual(state, .parked(unlinkedPoint))
-    XCTAssertEqual(Array(effects.suffix(3)), [
-      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(unlinkedPoint),
+    XCTAssertEqual(Array(effects.suffix(4)), [
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(unlinkedPoint), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Steps arriving after the far fix confirm with the latest fix (fixes may stop once the
@@ -942,7 +938,7 @@ final class StepRequirementTests: StopRulesTestCase {
   func testLateWalkingReportWaitsForSteps() {
     let events = driveToStop(linked: false) + [
       (604, .pedometerAvailability(available: true)),
-      (640, .location(sample(41.0005, 29.0, speed: 1.2, at: 640))),
+      (640, .location(sample(41.0005, -40.0, speed: 1.2, at: 640))),
       (642, .motion(.walking, startedAt: at(605))),
     ]
     XCTAssertEqual(run(events).0.name, "MAYBE_PARKED")
@@ -966,7 +962,7 @@ final class StepRequirementTests: StopRulesTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
     let (withSteps, fx) = run(base + [(630, .steps(count: 40))] + tail)
     XCTAssertEqual(withSteps, .parked(unlinkedPoint))
-    XCTAssertFalse(hasGeofence(fx))
+    XCTAssertTrue(hasGeofence(fx), "wake-only geofence (22 Dec 2026)")
   }
 
   /// Safety net: 90 s of walking reports but 0 steps → no park at the timeout (uncertain trip);
@@ -975,7 +971,7 @@ final class StepRequirementTests: StopRulesTestCase {
     let events = driveToStop(linked: false) + [
       (604, .pedometerAvailability(available: true)),
       (605, .motion(.walking)),
-      (620, .location(sample(41.0001, 29.0, speed: 1.2, at: 620, accuracy: 12))),
+      (620, .location(sample(41.0001, -40.0, speed: 1.2, at: 620, accuracy: 12))),
       (695, .motion(.stationary, startedAt: at(695))), // 90 s walked
     ]
     let (state, effects) = run(events + [(1205, .tick)])
@@ -1008,12 +1004,12 @@ final class StepRequirementTests: StopRulesTestCase {
     let stopEvents: [(TimeInterval, DetectionEvent)] = driveToStop(linked: false) + [
       (604, .pedometerAvailability(available: true)),
       (605, .motion(.walking)),
-      (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
     ]
     let rest: [(TimeInterval, DetectionEvent)] = [
       (700, .motion(.stationary)),
       (850, .motion(.automotive)),
-      (870, .location(sample(41.01, 29.01, speed: 10, at: 870))),
+      (870, .location(sample(41.01, -39.99, speed: 10, at: 870))),
     ]
     let (state, fx) = run(stopEvents + rest)
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
@@ -1034,7 +1030,7 @@ final class StepRequirementTests: StopRulesTestCase {
     let events = driveToStop() + [
       (604, .pedometerAvailability(available: true)),
       (605, .motion(.walking)),
-      (640, .location(sample(41.0005, 29.0, speed: 1.2, at: 640))),
+      (640, .location(sample(41.0005, -40.0, speed: 1.2, at: 640))),
     ]
     let (state, effects) = run(events)
     XCTAssertEqual(state.name, "PARKED")
@@ -1142,7 +1138,7 @@ final class StopScenarioTraceTests: XCTestCase {
   /// Work → market → home without car link (wireless CarPlay adapter seen as speaker): good
   /// fixes walking from the car (last at t+640), then indoor fixes too poor for the distance
   /// rule (t+660, 35 m). Sliding window (21 Dec 2026): GPS is weak from t+670 and the 46 s of
-  /// walking since t+604 confirm at the next event (t+682): "Olası park" (low, no geofence).
+  /// walking since t+604 confirm at the next event (t+682): "Olası park" (low, wake-only geofence).
   /// The drive home is a new trip from the automotive report (t+1085). The pedometer is
   /// available and counts steps on both stops ("Adım şartı" met).
   func testMarketStopParksWhenGPSTurnsWeak() throws {
@@ -1162,19 +1158,23 @@ final class StopScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(682)),
       .saveParking(market),
+      .setGeofence(center: market.location, radius: 150),
       .startGPS,
-      .beginTrip(startedAt: at(1085)),
+      // The market "Olası park" (low) is ~170 m from the confirming fix: the drive home
+      // starts there ("Başlangıç noktası", 1 km limit for a low park).
+      .beginTrip(startedAt: at(1085), startPoint: LocationSample(
+        latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(1085))),
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(1760)),
       .saveParking(home),
-    ])
-    XCTAssertFalse(result.effects.contains { if case .setGeofence = $0 { return true } else { return false } })
+      .setGeofence(center: home.location, radius: 150),
+    ], "each 'Olası park' takes the wake-only geofence (22 Dec 2026)")
     XCTAssertEqual(result.finalState, .parked(home))
   }
 
   /// Market, 11 min, no car link, GPS good enough near the car (no weak evidence), 90 s of
   /// walking: the timeout safety net writes an "Olası park" at t+1204 (trip ends at the walking
-  /// start t+604, no geofence); the drive away is a new trip. 95 steps counted ("Adım şartı").
+  /// start t+604, wake-only geofence); the drive away is a new trip. 95 steps counted ("Adım şartı").
   func testMarket11MinUnlinkedSafetyNetPark() throws {
     let result = try replay("synthetic_market_11min_no_carlink.jsonl")
     let market = ParkPoint(
@@ -1189,10 +1189,11 @@ final class StopScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(604)),
       .saveParking(market),
+      .setGeofence(center: market.location, radius: 150),
       .startGPS,
-      .beginTrip(startedAt: at(1262)),
+      .beginTrip(startedAt: at(1262), startPoint: LocationSample(
+        latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(1262))),
     ])
-    XCTAssertFalse(result.effects.contains { if case .setGeofence = $0 { return true } else { return false } })
   }
 
   /// `steps` wire format (sensor trace) round-trips.

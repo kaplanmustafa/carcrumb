@@ -66,8 +66,10 @@ public enum StateRestorePolicy {
     switch persisted.state {
     case .idle, .parked:
       return (persisted.state, [])
-    case .maybeDriving:
-      return fresh ? (persisted.state, [.startGPS]) : (.idle, [])
+    case let .maybeDriving(_, _, departure):
+      // Stale: the wake was not a drive we can still confirm; back to the park it came from
+      // ("Başlangıç noktası": the park stays the next trip's candidate start).
+      return fresh ? (persisted.state, [.startGPS]) : (departure.map { .parked($0) } ?? .idle, [])
     case .driving(let trip):
       if fresh { return (persisted.state, [.startGPS]) }
       // The car had stopped (a fix below driving speed after the last movement) when the state was saved.

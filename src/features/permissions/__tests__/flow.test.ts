@@ -7,6 +7,8 @@ const fresh: PermissionSnapshot = {
   motionAvailable: true,
   motionAsked: false,
   alwaysAsked: false,
+  notifications: 'authorized',
+  notificationsAsked: false,
 };
 const snap = (over: Partial<PermissionSnapshot>): PermissionSnapshot => ({ ...fresh, ...over });
 
@@ -47,6 +49,45 @@ describe('nextOnboardingStep', () => {
 
   it('never blocks on an engine that has not started', () => {
     expect(nextOnboardingStep(snap({ location: 'unavailable', motion: 'unknown' }))).toBe('done');
+  });
+});
+
+describe('nextOnboardingStep: park notifications (DECISIONS "Park bildirimi")', () => {
+  const decided = snap({ location: 'always', motion: 'authorized', alwaysAsked: true });
+
+  it('asks notifications last, once location is always or whenInUse and the status is notDetermined', () => {
+    expect(nextOnboardingStep({ ...decided, notifications: 'notDetermined' })).toBe('notifications');
+    expect(nextOnboardingStep({ ...decided, location: 'whenInUse', notifications: 'notDetermined' })).toBe('notifications');
+  });
+
+  it('is done once iOS has an answer, or when the status could not be read (never blocks)', () => {
+    for (const notifications of ['denied', 'authorized', 'provisional', null] as const) {
+      expect(nextOnboardingStep({ ...decided, notifications })).toBe('done');
+    }
+  });
+
+  it('is not asked without location (konumsuz mod: no automatic park, nothing to notify)', () => {
+    for (const location of ['denied', 'restricted', 'unavailable'] as const) {
+      expect(nextOnboardingStep({ ...decided, location, notifications: 'notDetermined' })).toBe('done');
+    }
+    // Location Services off: the location step is skipped, notifications too.
+    expect(nextOnboardingStep({ ...decided, location: 'notDetermined', servicesEnabled: false, notifications: 'notDetermined' })).toBe('done');
+  });
+
+  it('the asked mark keeps it from coming back after a failed / timed-out request', () => {
+    expect(nextOnboardingStep({ ...decided, notifications: 'notDetermined', notificationsAsked: true })).toBe('done');
+    expect(nextOnboardingStep({ ...decided, location: 'whenInUse', notifications: 'notDetermined', notificationsAsked: true })).toBe('done');
+  });
+
+  it('comes after location, motion and the Always upgrade', () => {
+    const n = { notifications: 'notDetermined' as const };
+    expect(nextOnboardingStep(snap(n))).toBe('location');
+    expect(nextOnboardingStep(snap({ ...n, location: 'always' }))).toBe('motion');
+    expect(nextOnboardingStep(snap({ ...n, location: 'whenInUse', motion: 'authorized' }))).toBe('always');
+    expect(nextOnboardingStep(snap({ ...n, location: 'whenInUse', motion: 'authorized', alwaysAsked: true }))).toBe('notifications');
+    // Motion declined / unavailable does not hide it.
+    expect(nextOnboardingStep(snap({ ...n, location: 'always', motion: 'denied' }))).toBe('notifications');
+    expect(nextOnboardingStep(snap({ ...n, location: 'always', motionAvailable: false }))).toBe('notifications');
   });
 });
 

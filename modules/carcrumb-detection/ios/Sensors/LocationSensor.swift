@@ -1,5 +1,6 @@
 import CoreLocation
 import Foundation
+import UIKit
 
 /// Location sources, all on the main actor.
 ///
@@ -38,6 +39,13 @@ final class LocationSensor: NSObject {
   private var signalDegraded = false
   private var restartTask: Task<Void, Never>?
   private var restartAttempts = 0
+  /// Background task opened when GPS starts while the app is not active (a wake: geofence
+  /// exit, significant change, visit). 22 Dec 2026 field test: trips were recorded only near
+  /// their end; one hypothesis is that the process was suspended again right after the wake
+  /// (a few seconds of runtime) before liveUpdates delivered a fix at driving speed. The task
+  /// buys the GPS warm-up time (~30 s, system bound) until the background activity session /
+  /// liveUpdates keep the process running. Ended by stopGPS or the system's expiration.
+  private var warmupTask: UIBackgroundTaskIdentifier = .invalid
 
   // Long-lived service session declaring our authorization intent; diagnostics are read from it.
   private var serviceSession: CLServiceSession?
@@ -203,6 +211,7 @@ final class LocationSensor: NSObject {
     // authorization liveUpdates are still delivered in the background; whether the session
     // created here is honoured must be verified on device (see report, field scenarios).
     if backgroundSession == nil { backgroundSession = CLBackgroundActivitySession() }
+    beginWarmupTaskIfInBackground()
     guard liveTask == nil else { return }
     restartTask?.cancel()
     restartTask = nil
@@ -288,9 +297,24 @@ final class LocationSensor: NSObject {
     onEvent?(.locationSignal(degraded: degraded))
   }
 
+  private func beginWarmupTaskIfInBackground() {
+    guard warmupTask == .invalid, UIApplication.shared.applicationState != .active else { return }
+    warmupTask = UIApplication.shared.beginBackgroundTask(withName: "carcrumb.gpsWarmup") { [weak self] in
+      // Expiration handler: main thread.
+      MainActor.assumeIsolated { self?.endWarmupTask() }
+    }
+  }
+
+  private func endWarmupTask() {
+    guard warmupTask != .invalid else { return }
+    UIApplication.shared.endBackgroundTask(warmupTask)
+    warmupTask = .invalid
+  }
+
   /// Effect `.stopGPS`. Idempotent.
   func stopGPS() {
     gpsWanted = false
+    endWarmupTask()
     signalDegraded = false // the next trip starts undegraded (Trip.gpsDegraded = false)
     liveGeneration += 1 // the cancelled loop's end is now stale
     restartTask?.cancel()

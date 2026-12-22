@@ -24,6 +24,12 @@ export type LocationAuthorization =
   | 'unknown'
   | 'unavailable';
 
+/**
+ * Notification permission. Mirrors `ParkNotifier.name(of: UNAuthorizationStatus)`
+ * (ios/Engine/ParkNotifier.swift). Only 'authorized' / 'provisional' get park notifications.
+ */
+export type NotificationAuthorization = 'notDetermined' | 'denied' | 'authorized' | 'provisional';
+
 /** Mirrors `DetectionEngine.name(of: CMAuthorizationStatus)`. */
 export type MotionAuthorization = 'notDetermined' | 'restricted' | 'denied' | 'authorized' | 'unknown';
 
@@ -166,8 +172,8 @@ export type ParkingRecord = {
   source: ParkingSource;
   /**
    * The park belongs to an 'uncertain' trip (no car link: maybe a bus or a taxi). Show it as
-   * "Olası park (araç bağlantısı yok)". Always 'low' confidence; it does not move the park
-   * geofence. "Bu benim aracımdı" (setTripConfirmed(tripId, true)) makes it a normal park;
+   * "Olası park (araç bağlantısı yok)". Always 'low' confidence. While it is the newest park
+   * it holds the park geofence as a wake source only (22 Dec 2026); display rules are unchanged. "Bu benim aracımdı" (setTripConfirmed(tripId, true)) makes it a normal park;
    * "Araç değildim" (setTripConfirmed(tripId, false)) or deleteTrip removes it.
    */
   unlinked: boolean;

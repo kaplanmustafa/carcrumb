@@ -40,9 +40,9 @@ public enum ManualEditError: String, Error, Equatable, Sendable {
 
 /// Result of a manual edit. `currentParking` is the current park AFTER the edit ("Arabam
 /// nerede"); `geofenceParking` is the park the geofence belongs to after the edit
-/// (`ParkingPolicy.geofenceParking`: the newest park that is not unlinked), and
-/// `geofenceParkingChanged` tells the engine to move (or remove) the park geofence. The two
-/// differ only while the newest park is unlinked ("Bağlantısız park").
+/// (`ParkingPolicy.geofenceParking`: the newest park, also an unlinked one since 22 Dec 2026,
+/// so it is the current park), and `geofenceParkingChanged` tells the engine to move (or
+/// remove) the park geofence.
 public struct ManualEditResult: Equatable, Sendable {
   /// Trip the edit produced: the second part of a split, the merged trip, the trip the manual
   /// park was attached to (nil: none), the edited trip for confirm / delete.
@@ -82,7 +82,7 @@ public struct ManualEditResult: Equatable, Sendable {
 
   /// The geofence depends only on which park row it belongs to and where that park is: by row
   /// id and point. Not the trip reference (a split moves the park row to the second part, the
-  /// geofence stays put) and not `unlinked` (false for every geofence park by definition).
+  /// geofence stays put) and not `unlinked` (confirming a trip does not move its park).
   static func sameGeofence(_ a: StoredParking?, _ b: StoredParking?) -> Bool {
     switch (a, b) {
     case (nil, nil): return true
@@ -300,6 +300,46 @@ public enum ManualEdits {
   public static func listKeyAfter(_ key: Double, next: Double?) -> Double {
     guard let next, next > key else { return key + 0.5 }
     return key + (next - key) / 2
+  }
+}
+
+/// Engine state after a successful manual edit (`DetectionEngine.afterManualEdit`). Pure, so
+/// it is tested with `swift test`. The state follows the store wherever it remembers a park,
+/// so `state.json` never keeps a deleted / corrected point and such a point is never restored
+/// to PARKED nor used as a trip start ("Başlangıç noktası"):
+/// - PARKED takes the current park after the edit, IDLE when none is left;
+/// - IDLE becomes PARKED only after a manual park;
+/// - MAYBE_DRIVING that came from PARKED (`departure` set) takes the current park as its
+///   departure (nil when none is left); one that came from IDLE takes a manual park only
+///   (the same rule as IDLE: an older park the engine did not consider the car's spot is not
+///   adopted by an unrelated edit);
+/// - DRIVING / MAYBE_PARKED keep the running trip (its own park follows); only a start point
+///   still pending (`Trip.pendingDeparture`) follows the store the same way.
+public enum ManualEditStatePolicy {
+  public static func state(after state: DetectionState, currentParking: ParkPoint?, manualPark: Bool) -> DetectionState {
+    switch state {
+    case .parked:
+      return currentParking.map { .parked($0) } ?? .idle
+    case .idle:
+      guard manualPark, let park = currentParking else { return .idle }
+      return .parked(park)
+    case let .maybeDriving(since, carLink, departure):
+      guard departure != nil || manualPark else { return state }
+      return .maybeDriving(since: since, carLink: carLink, departure: currentParking)
+    case var .driving(trip):
+      refresh(&trip, currentParking)
+      return .driving(trip)
+    case .maybeParked(var trip, let candidate, let walkingSince):
+      refresh(&trip, currentParking)
+      return .maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince)
+    }
+  }
+
+  /// The running trip is kept; only a still pending start point candidate
+  /// (`Trip.pendingDeparture`, first ~2 min) follows the store like `departure`.
+  private static func refresh(_ trip: inout Trip, _ currentParking: ParkPoint?) {
+    guard let pending = trip.pendingDeparture else { return }
+    trip.pendingDeparture = currentParking.map { PendingDeparture(park: $0, until: pending.until) }
   }
 }
 

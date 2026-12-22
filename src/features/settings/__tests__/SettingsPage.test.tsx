@@ -1,10 +1,10 @@
 /** SettingsPage logic (design components are stubs; see src/__testutils__/elementTree.ts). */
-import type { CarDeviceRecord } from '../../../../modules/carcrumb-detection';
+import type { CarDeviceRecord, NotificationAuthorization } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts } from '../../../__testutils__/elementTree';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
 jest.mock('../../../design/components', () =>
-  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'Section', 'Txt']),
+  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'Section', 'ToggleRow', 'Txt']),
 );
 
 function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
@@ -13,8 +13,11 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
     onRetentionChange: jest.fn(),
     deleteStatus: 'idle' as const,
     onDeleteHistory: jest.fn(),
-    carDevices: [] as CarDeviceRecord[] | null,
+    carDevices: [] as CarDeviceRecord[] | null | 'failed',
     onRemoveCarDevice: jest.fn(),
+    parkNotifications: true,
+    notificationAuth: 'authorized' as NotificationAuthorization | null,
+    onParkNotificationsChange: jest.fn(),
     ...over,
   };
   const els = flatten(SettingsPage(props));
@@ -111,5 +114,55 @@ describe('SettingsPage car devices (DECISIONS "Araç Bluetooth\'u")', () => {
     (del.props.onConfirm as () => void)();
     expect(r.props.onDeleteHistory).toHaveBeenCalledTimes(1);
     expect(r.props.onRemoveCarDevice).not.toHaveBeenCalled();
+  });
+});
+
+describe('SettingsPage park notifications (DECISIONS "Park bildirimi")', () => {
+  const section = (r: ReturnType<typeof render>) => r.sections.find((s) => s.props.title === 'Bildirimler')!;
+  const toggle = (r: ReturnType<typeof render>) => all(flatten(section(r).props.children), 'ToggleRow');
+
+  it('one "Park bildirimi" switch showing the setting', () => {
+    expect(toggle(render({ parkNotifications: true }))).toHaveLength(1);
+    expect(toggle(render({ parkNotifications: true }))[0].props).toMatchObject({ label: 'Park bildirimi', value: true });
+    expect(toggle(render({ parkNotifications: false }))[0].props.value).toBe(false);
+  });
+
+  it('never asked → switch shown off even if the setting is on, so turning it on asks', () => {
+    expect(toggle(render({ parkNotifications: true, notificationAuth: 'notDetermined' }))[0].props.value).toBe(false);
+    expect(toggle(render({ parkNotifications: true, notificationAuth: 'denied' }))[0].props.value).toBe(true);
+  });
+
+  it('passes the switch change up', () => {
+    const r = render({ parkNotifications: true });
+    (toggle(r)[0].props.onChange as (v: boolean) => void)(false);
+    expect(r.props.onParkNotificationsChange).toHaveBeenCalledWith(false);
+  });
+
+  it('footer: says no address/location while allowed (also provisional / unreadable / loading)', () => {
+    for (const notificationAuth of ['authorized', 'provisional', null] as const) {
+      expect(section(render({ notificationAuth })).props.footer).toMatch(/adres ya da konum içermez/);
+    }
+  });
+
+  it('footer: points to iOS Settings when denied', () => {
+    const denied = section(render({ notificationAuth: 'denied' })).props.footer as string;
+    expect(denied).toMatch(/Bildirim izni kapalı/);
+    expect(denied).toMatch(/iPhone Ayarlar/);
+  });
+
+  it('footer: never asked → says the switch asks for the permission', () => {
+    expect(section(render({ notificationAuth: 'notDetermined' })).props.footer).toBe(
+      'Park bildirimi için bildirim izni gerekir. Anahtarı açtığında izin istenir.',
+    );
+  });
+
+  it('the switch stays usable when denied (the setting is kept for later)', () => {
+    expect(toggle(render({ notificationAuth: 'denied', parkNotifications: true }))[0].props.value).toBe(true);
+  });
+
+  it('comes after car devices and before privacy', () => {
+    const titles = render().sections.map((s) => s.props.title);
+    expect(titles.indexOf('Bildirimler')).toBeGreaterThan(titles.indexOf('Araç cihazları'));
+    expect(titles.indexOf('Bildirimler')).toBeLessThan(titles.indexOf('Gizlilik'));
   });
 });

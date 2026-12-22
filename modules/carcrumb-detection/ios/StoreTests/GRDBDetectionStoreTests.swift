@@ -223,7 +223,7 @@ final class GRDBDetectionStoreTests: TemporaryDirectoryTestCase {
     let park = try XCTUnwrap(try store.lastParking())
     XCTAssertEqual(park.tripID, trip.id)
     XCTAssertTrue(park.unlinked)
-    XCTAssertNil(try store.geofenceParking())
+    XCTAssertEqual(try store.geofenceParking()?.id, park.id, "wake-only geofence (22 Dec 2026)")
   }
 
   /// Same, but the buffered trip was evicted (bounded buffer) so the provisional id cannot be
@@ -432,10 +432,11 @@ final class ParkingPolicyTests: XCTestCase {
     XCTAssertEqual(ParkingPolicy.keptIDs(newestFirst: allLinked), [5, 4, 3])
     let busRides = [park(5, unlinked: true), park(4, unlinked: true), park(3, unlinked: true), park(2, unlinked: false), park(1, unlinked: false)]
     XCTAssertEqual(ParkingPolicy.keptIDs(newestFirst: busRides), [5, 4, 2])
-    XCTAssertEqual(ParkingPolicy.geofenceParking(newestFirst: busRides)?.id, 2)
+    XCTAssertEqual(ParkingPolicy.geofenceParking(newestFirst: busRides)?.id, 5, "newest park, also unlinked")
     let onlyUnlinked = [park(3, unlinked: true), park(2, unlinked: true), park(1, unlinked: true), park(0, unlinked: true)]
     XCTAssertEqual(ParkingPolicy.keptIDs(newestFirst: onlyUnlinked), [3, 2, 1])
-    XCTAssertNil(ParkingPolicy.geofenceParking(newestFirst: onlyUnlinked))
+    XCTAssertEqual(ParkingPolicy.geofenceParking(newestFirst: onlyUnlinked)?.id, 3)
+    XCTAssertNil(ParkingPolicy.geofenceParking(newestFirst: []))
     XCTAssertEqual(ParkingPolicy.keptIDs(newestFirst: []), [])
   }
 

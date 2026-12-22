@@ -59,6 +59,13 @@ public final class DetectionEngine: @unchecked Sendable {
   private var route = RouteSampler()
   /// Route retention setting + last purge time (UserDefaults; readable without JS).
   private let retentionSettings = RouteRetentionSettings()
+  /// "Park bildirimi" (docs/DECISIONS.md, 22 Dec 2026): setting (UserDefaults, default on) and
+  /// the local notification poster. Posted after an automatic park was written (`apply`).
+  private let parkNotificationSettings = ParkNotificationSettings()
+  private let parkNotifier = ParkNotifier()
+  /// Notification of a park whose write the store deferred (database locked): posted only
+  /// when the replay really writes it (`handleDeferredParking`), never for a rejected one.
+  private var deferredParkNotification = DeferredParkNotification()
   private let stateFile = StateFile()
   private let recorder = TraceRecorder()
   private var lastPersistAt: Date?
@@ -105,6 +112,21 @@ public final class DetectionEngine: @unchecked Sendable {
 
   init(store: DetectionStore) {
     self.store = store
+    // Called synchronously inside a store call on `queue` (buffer replay after the first
+    // unlock); re-dispatched so engine state is never touched from inside the store.
+    store.setDeferredParkingHandler { [weak self] point, outcome in
+      guard let self else { return }
+      self.queue.async { self.handleDeferredParking(point, outcome: outcome) }
+    }
+  }
+
+  /// "Park bildirimi" for a park the store wrote only at its buffer replay.
+  private func handleDeferredParking(_ point: ParkPoint, outcome: ParkingWriteOutcome?) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard let content = deferredParkNotification.replayed(
+      point, outcome: outcome, enabled: parkNotificationSettings.enabled) else { return }
+    log.info("deferred parking written: notifying")
+    parkNotifier.post(content)
   }
 
   /// Current state name for synchronous reads from JS (no coordinates).
@@ -487,8 +509,8 @@ public final class DetectionEngine: @unchecked Sendable {
     // Karar D: the park geofence moves only when a new park is written. When the store keeps
     // a higher-confidence park instead (ParkingPolicy), the geofence stays where it is. A
     // deferred write (database unavailable) still moves it: the park was detected.
-    // An unlinked park (uncertain trip, "Bağlantısız park") comes without setGeofence from
-    // the reducer, so it never moves the geofence.
+    // An unlinked park (uncertain trip, "Bağlantısız park") moves it too, as a wake source
+    // only (22 Dec 2026): the most recent park owns the single park condition.
     var parkingRejected = false
     // A short-stop split ends and begins a trip in one list: held fixes go to the new trip.
     let splitting = effects.contains { $0.isBeginTrip }
@@ -499,8 +521,12 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.startGPS() }
       case .stopGPS:
         onMain { $0.stopGPS() }
-      case let .beginTrip(startedAt):
+      case let .beginTrip(startedAt, startPoint):
         pendingTripStart = nil
+        // The car moves again: a "park yerin kaydedildi" notification is stale now, also one
+        // still waiting for a deferred write (its replay may even run inside beginTrip below).
+        parkNotifier.remove()
+        deferredParkNotification.cancel()
         // After a short-stop split the session list was handed to the closed trip and
         // cleared; the devices in the route right now belong to the new trip.
         if let devices = carLink.snapshot?.bluetoothDevices {
@@ -510,6 +536,9 @@ public final class DetectionEngine: @unchecked Sendable {
           let id = try store.beginTrip(startedAt: startedAt)
           tripID = id
           route.begin(tripID: id)
+          // "Başlangıç noktası": the departure park chosen by the reducer is the first route
+          // point (the confirming fix is offered right after `apply`, in `recordRoute`).
+          if let startPoint, route.seedStart(startPoint) { log.info("route starts at the departure park") }
           writeTripDevices(sessionDeviceList, tripID: id) // seen since MAYBE_DRIVING
           refineTripStart(tripID: id, reducerStart: startedAt, confirmedAt: now)
         } catch {
@@ -518,6 +547,10 @@ public final class DetectionEngine: @unchecked Sendable {
           pendingTripStart = startedAt
           log.error("store.beginTrip failed (\(Self.storeErrorName(error), privacy: .public)); written at endTrip")
         }
+      case let .setTripStartPoint(startPoint):
+        // Deferred "Başlangıç noktası": the fix that decided it is offered right after `apply`.
+        // No route (trip row not written) or a route that already has points: not taken.
+        if route.seedStart(startPoint) { log.info("route starts at the departure park (deferred)") }
       case let .endTrip(status, endedAt):
         if tripID == nil, let start = pendingTripStart {
           // beginTrip could not write (e.g. locked since reboot): write the whole trip now.
@@ -562,8 +595,19 @@ public final class DetectionEngine: @unchecked Sendable {
           let outcome = try store.saveParking(point, tripID: closedTripID ?? tripID)
           parkingRejected = !outcome.wasWritten
           log.info("parking \(outcome.rawValue, privacy: .public)")
+          // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
+          // not for a short-stop split (the next trip began in the same list).
+          if let content = ParkNotificationPolicy.content(
+            for: point, outcome: outcome, splitting: splitting, enabled: parkNotificationSettings.enabled) {
+            parkNotifier.post(content)
+          }
         } catch {
           log.error("store.saveParking failed (\(Self.storeErrorName(error), privacy: .public))")
+          // Deferred (database locked, buffered by the store): announced only if the replay
+          // writes it (`handleDeferredParking`). Any other failure: nothing was written.
+          if (error as? StoreError) == .unavailable {
+            deferredParkNotification.deferred(point, splitting: splitting)
+          }
         }
       case let .setGeofence(center, radius):
         if parkingRejected {
@@ -675,6 +719,28 @@ public final class DetectionEngine: @unchecked Sendable {
     }
   }
 
+  // MARK: Park notification (docs/DECISIONS.md "Park bildirimi")
+
+  /// "Park bildirimi" setting (UserDefaults, default true). Thread-safe.
+  public var parkNotificationsEnabled: Bool {
+    get { parkNotificationSettings.enabled }
+    set {
+      parkNotificationSettings.enabled = newValue
+      if !newValue { parkNotifier.remove() }
+    }
+  }
+
+  /// Notification authorization: "notDetermined" | "denied" | "authorized" | "provisional".
+  /// `completion` runs on the notification center's queue.
+  public func notificationAuthorization(completion: @escaping @Sendable (String) -> Void) {
+    parkNotifier.authorization(completion: completion)
+  }
+
+  /// System prompt (alert + sound). UI only (foreground); the engine never asks by itself.
+  public func requestNotificationAuthorization(completion: @escaping @Sendable (String) -> Void) {
+    parkNotifier.requestAuthorization(completion: completion)
+  }
+
   /// Current route retention setting (UserDefaults is thread-safe; no queue hop needed).
   public var routeRetention: RouteRetention {
     retentionSettings.retention
@@ -699,7 +765,10 @@ public final class DetectionEngine: @unchecked Sendable {
   /// 4. CLMonitor park condition (`lastPark`) removed, awaited and verified: the completion
   ///    is called only after the monitor answered; without a monitor (no location
   ///    permission) the step succeeds (`GeofenceClearPolicy`),
-  /// 5. the "Sensör kaydı" switch is turned off too (security review S5), which deletes `traces/`.
+  /// 5. the "Sensör kaydı" switch is turned off too (security review S5), which deletes `traces/`,
+  /// 6. the delivered / pending park notification is removed ("gönderilmiş park bildirimi
+  ///    kaldırılır"), a post still in flight or waiting for a deferred write is cancelled;
+  ///    no failure is reported for it (the notification center gives no result).
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
@@ -735,6 +804,11 @@ public final class DetectionEngine: @unchecked Sendable {
       // 5. Traces (before the asynchronous step 4): the recording switch goes off too
       //    (security review S5), which deletes `traces/`.
       do { try self.recorder.setEnabled(false, now: Date()) } catch { tracesFailed = true }
+      // 6. A delivered park notification refers to a park that no longer exists; a post still
+      //    in flight is cancelled too (ParkNotifier gate), and so is one waiting for a
+      //    deferred write (the store dropped its buffer in step 2).
+      self.parkNotifier.remove()
+      self.deferredParkNotification.cancel()
 
       if old.name != self.state.name {
         self.updateTickTimer()
@@ -846,15 +920,15 @@ public final class DetectionEngine: @unchecked Sendable {
 
   /// Applies a manual edit on the engine queue, i.e. ordered with sensor events and store
   /// writes (one transaction in the store, see `DetectionStore`). Then:
-  /// - if the geofence park changed (`ManualEditResult.geofenceParking`: the newest park that
-  ///   is not unlinked), the park geofence moves to it, or is removed when there is none
-  ///   (DECISIONS: "geofence ona taşınır ya da kalkar"). An unlinked current park never takes
-  ///   the geofence; "Bu benim aracımdı" on its trip makes it linked, so the geofence moves to
-  ///   it when it is the newest park ("Bağlantısız park", 20 Dec 2026);
+  /// - if the geofence park changed (`ManualEditResult.geofenceParking`: the newest park, also
+  ///   an unlinked one as a wake source, 22 Dec 2026), the park geofence moves to it, or is
+  ///   removed when there is none (DECISIONS: "geofence ona taşınır ya da kalkar");
   /// - a resting state follows the store: PARKED takes the new current park (or becomes IDLE
   ///   when none is left), so `state.json` never keeps a deleted / corrected point; IDLE
-  ///   becomes PARKED after a manual park. The reducer does not read the PARKED point (IDLE
-  ///   and PARKED reduce alike), so detection is unaffected; this is the same kind of
+  ///   becomes PARKED after a manual park; MAYBE_DRIVING refreshes its `departure` the same way
+  ///   (`ManualEditStatePolicy`), so a deleted / corrected park is neither restored to PARKED
+  ///   by an unconfirmed wake nor used as the trip's start point. The reducer only reads the
+  ///   park as a start point candidate (IDLE and PARKED reduce alike otherwise), so detection is unaffected; this is the same kind of
   ///   engine-level state reset as `deleteAllHistory`, not a reducer transition (not traced).
   /// A manual park or an added trip while a trip is open (DRIVING / MAYBE_PARKED, also one whose row could not
   /// be written yet) is refused with `ManualEditError.tripOpen`: the car is moving, and the
@@ -910,16 +984,11 @@ public final class DetectionEngine: @unchecked Sendable {
       }
     }
     let old = state
-    switch state {
-    case .parked:
-      state = result.currentParking.map { .parked($0.parkPoint) } ?? .idle
-    case .idle:
-      if case .setManualParking = edit, let park = result.currentParking {
-        state = .parked(park.parkPoint)
-      }
-    case .maybeDriving, .driving, .maybeParked:
-      break // the running detection owns these; its own park will follow
-    }
+    let manualPark: Bool = { if case .setManualParking = edit { return true } else { return false } }()
+    // PARKED / IDLE / MAYBE_DRIVING (its `departure`) follow the store, so a deleted or
+    // corrected park is never restored to PARKED nor used as the next trip's start point.
+    state = ManualEditStatePolicy.state(
+      after: state, currentParking: result.currentParking?.parkPoint, manualPark: manualPark)
     if state != old {
       // Forced: PARKED → PARKED with another point must still be persisted (state.json).
       didUpdateState(from: old, cause: "manualEdit", now: now, forceNotify: true)
@@ -1071,7 +1140,7 @@ extension DetectionState {
   /// Car link level the state believes in; nil where the reducer does not track it.
   var knownCarLinkLevel: Bool? {
     switch self {
-    case let .maybeDriving(_, carLink): return carLink
+    case let .maybeDriving(_, carLink, _): return carLink
     case let .driving(trip): return trip.carLinkConnected
     case let .maybeParked(trip, _, _): return trip.carLinkConnected
     case .idle, .parked: return nil
@@ -1084,7 +1153,8 @@ extension Effect {
     switch self {
     case .startGPS: return "startGPS"
     case .stopGPS: return "stopGPS"
-    case .beginTrip: return "beginTrip"
+    case .beginTrip(_, let start): return start == nil ? "beginTrip" : "beginTrip(fromPark)"
+    case .setTripStartPoint: return "setTripStartPoint"
     case .endTrip(let status, _): return "endTrip(\(status.rawValue))"
     case .saveParking(let p): return "saveParking(\(p.confidence.rawValue))"
     case .setGeofence: return "setGeofence"

@@ -5,6 +5,7 @@ import CarCrumbDetection, {
   type CarDeviceSuggestion,
   type DetectionStateName,
   type Diagnostics,
+  type NotificationAuthorization,
   type ParkingRecord,
   type TripRecord,
 } from '../../../modules/carcrumb-detection';
@@ -24,6 +25,9 @@ export type HomeData = {
   /** iOS shows these dialogs once; see src/features/permissions/asked.ts. */
   motionAsked: boolean;
   alwaysAsked: boolean;
+  /** Notification permission (DECISIONS "Park bildirimi"); null until read or unreadable. */
+  notifications: NotificationAuthorization | null;
+  notificationsAsked: boolean;
 };
 
 const TRIPS_FOR_HOME = 20;
@@ -39,6 +43,8 @@ const initial = (): HomeData => ({
   storeUnavailable: false,
   motionAsked: wasAsked('motion'),
   alwaysAsked: wasAsked('always'),
+  notifications: null,
+  notificationsAsked: wasAsked('notifications'),
 });
 
 function errorCode(e: unknown): string | undefined {
@@ -60,6 +66,7 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
   const refresh = useCallback(async () => {
     const run = ++latest.current;
     const diagnostics = await CarCrumbDetection.getDiagnostics().catch(() => null);
+    const notifications = await CarCrumbDetection.getNotificationAuthorization().catch(() => null);
     let storeUnavailable = false;
     const read = async <T,>(fn: () => Promise<T>, fallback: T): Promise<T> => {
       try {
@@ -87,6 +94,8 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
       storeUnavailable,
       motionAsked: wasAsked('motion'),
       alwaysAsked: wasAsked('always'),
+      notifications,
+      notificationsAsked: wasAsked('notifications'),
     });
   }, []);
 

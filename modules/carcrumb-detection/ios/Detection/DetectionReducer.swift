@@ -32,8 +32,8 @@ import Foundation
 ///   stop, and the car is back at `drivingSpeed` after a stop of at least
 ///   `shortStopMin` (walking start → Core Motion `automotive`, or → the fast fix itself) with at
 ///   least `shortStopWalk` of cumulative walking, the trip ends at the walking start with a park
-///   at the candidate (finishTrip confidence rules; unlinked → "Olası park", no geofence) and a
-///   new trip begins in the same reduction (`endTrip, saveParking, [setGeofence], beginTrip`,
+///   at the candidate (finishTrip confidence rules; unlinked → "Olası park") and a
+///   new trip begins in the same reduction (`endTrip, saveParking, setGeofence, beginTrip`,
 ///   GPS stays on). Only a good fix (accuracy <= `goodAccuracy`) at driving speed splits; a
 ///   qualified stop stays pending through later walking reports until then. Shorter stops or
 ///   stops without that much walking return to the same trip.
@@ -53,12 +53,23 @@ import Foundation
 ///   `drivingHardStationaryTimeout` without movement even with the link connected.
 /// - A trip without a car link ends as `uncertain`. If it reaches park confirmation (walking +
 ///   30–50 m away, the weak-GPS evidence, or a short stop) it writes a LOW-confidence park
-///   ("Olası park (araç bağlantısı yok)") but emits no `setGeofence`: it may have been a bus or
-///   a taxi, so the next trip's wake-up stays at the previous park (docs/DECISIONS.md
-///   "Bağlantısız park", 20 Dec 2026). Its timeout paths (Karar A/B, hard cap, stale restore)
-///   still write no park, except the MAYBE_PARKED timeout safety net (`timeoutWalkPark`).
-/// - The geofence only changes with a new park of a car-linked trip (Karar D); the reducer
-///   never clears it.
+///   ("Olası park (araç bağlantısı yok)", docs/DECISIONS.md "Bağlantısız park"). Since 22 Dec
+///   2026 (kullanıcı kararı) it also emits `setGeofence` at that park, purely as a wake source
+///   (leaving it wakes the app; the field showed no wake at all after unlinked parks). Which
+///   park is shown as current and the confidence rules are unchanged (store). Its timeout paths
+///   (Karar A/B, hard cap, stale restore) still write no park, except the MAYBE_PARKED timeout
+///   safety net (`timeoutWalkPark`).
+/// - The geofence only changes with a new park (Karar D): one monitored condition, owned by the
+///   most recent park, high or low. The reducer never clears it.
+/// - "Başlangıç noktası" (22 Dec 2026): MAYBE_DRIVING entered from PARKED carries that park
+///   (`departure`). When driving is confirmed, `beginTrip` carries it as `startPoint` (the
+///   route's first point) if the confirming fix is within `startPointMaxDistance` of a high park
+///   or `startPointMaxDistanceLowPark` of a low one (`startPoint(departure:…)`). A confirming
+///   fix that cannot judge the distance (accuracy invalid or > `startPointMaxFixAccuracy`)
+///   leaves the park pending (`Trip.pendingDeparture`): the first usable fix in DRIVING within
+///   `startPointPendingWindow` decides with the same limits (`setTripStartPoint`). Unconfirmed
+///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
+///   not forget where the car is. Short-stop splits never carry a start point.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
 ///   when it is entered, `stopAltimeter` is put first when it is left (any path).
 public struct DetectionReducer: Sendable {
@@ -83,10 +94,18 @@ public struct DetectionReducer: Sendable {
     switch state {
     case .idle, .parked:
       return reduceResting(state, event, now: now)
-    case let .maybeDriving(since, carLink):
-      return reduceMaybeDriving(since: since, carLink: carLink, event, now: now)
+    case let .maybeDriving(since, carLink, departure):
+      return reduceMaybeDriving(since: since, carLink: carLink, departure: departure, event, now: now)
     case let .driving(trip):
-      return reduceDriving(trip, event, now: now)
+      guard case let .location(sample) = event, trip.pendingDeparture != nil else {
+        return reduceDriving(trip, event, now: now)
+      }
+      var resolved = trip
+      let start = resolvePendingDeparture(&resolved, fix: sample, now: now)
+      let (next, effects) = reduceDriving(resolved, event, now: now)
+      // First: the start point is the route's first point, before this fix and before any
+      // endTrip in the same list flushes the route.
+      return (next, (start.map { [$0] } ?? []) + effects)
     case let .maybeParked(trip, candidate, walkingSince):
       return reduceMaybeParked(trip, candidate: candidate, walkingSince: walkingSince, event, now: now)
     }
@@ -95,13 +114,15 @@ public struct DetectionReducer: Sendable {
   // MARK: IDLE / PARKED → MAYBE_DRIVING
 
   private func reduceResting(_ state: DetectionState, _ event: DetectionEvent, now: Date) -> (DetectionState, [Effect]) {
+    // The park the car stands at (PARKED): candidate start point of the next trip.
+    let departure: ParkPoint? = { if case let .parked(point) = state { return point } else { return nil } }()
     switch event {
     case .wake, .motion(.automotive, _):
       // The engine re-reads the audio route after this startGPS and feeds `.carLink(true)`
       // if a car is already connected (the sensor itself only reports changes).
-      return (.maybeDriving(since: now, carLink: false), [.startGPS])
+      return (.maybeDriving(since: now, carLink: false, departure: departure), [.startGPS])
     case .carLink(connected: true):
-      return (.maybeDriving(since: now, carLink: true), [.startGPS])
+      return (.maybeDriving(since: now, carLink: true, departure: departure), [.startGPS])
     default:
       return (state, [])
     }
@@ -109,22 +130,65 @@ public struct DetectionReducer: Sendable {
 
   // MARK: MAYBE_DRIVING
 
-  private func reduceMaybeDriving(since: Date, carLink: Bool, _ event: DetectionEvent, now: Date) -> (DetectionState, [Effect]) {
-    let state = DetectionState.maybeDriving(since: since, carLink: carLink)
+  private func reduceMaybeDriving(
+    since: Date, carLink: Bool, departure: ParkPoint?, _ event: DetectionEvent, now: Date
+  ) -> (DetectionState, [Effect]) {
+    let state = DetectionState.maybeDriving(since: since, carLink: carLink, departure: departure)
     switch event {
     case let .location(sample) where sample.speed >= config.drivingSpeed:
       // Speed confirms driving. True start time is refined later from Core Motion history
       // (queryActivityStarting), outside the reducer. No clearGeofence here (Karar D).
-      let trip = Trip(startedAt: since, hadCarLink: carLink, buffer: [sample],
+      var trip = Trip(startedAt: since, hadCarLink: carLink, buffer: [sample],
                       carLinkConnected: carLink, lastMovingAt: now,
                       lastStopFix: isGoodFix(sample) ? sample : nil, lastApproachFix: sample)
-      return (.driving(trip), [.beginTrip(startedAt: since)])
+      let start = startPoint(departure: departure, confirmingFix: sample, tripStart: since)
+      if let departure, !canJudgeStartDistance(sample) {
+        // GPS still warming up: a later usable fix of this trip decides (`resolvePendingDeparture`).
+        trip.pendingDeparture = PendingDeparture(park: departure, until: now.addingTimeInterval(config.startPointPendingWindow))
+      }
+      return (.driving(trip), [.beginTrip(startedAt: since, startPoint: start)])
     case let .carLink(connected):
-      return (.maybeDriving(since: since, carLink: connected), [])
+      return (.maybeDriving(since: since, carLink: connected, departure: departure), [])
     default:
       guard now.timeIntervalSince(since) >= config.maybeDrivingTimeout else { return (state, []) }
-      return (.idle, [.stopGPS])
+      // Not a drive: back to where we came from. The car is still at its park (IDLE and PARKED
+      // reduce alike; only the remembered park differs), so the next trip can start there.
+      return (departure.map { .parked($0) } ?? .idle, [.stopGPS])
     }
+  }
+
+  /// "Başlangıç noktası" (docs/DECISIONS.md, 22 Dec 2026): the departure park as the trip's
+  /// first route point, when it is plausibly where this drive began: the fix that confirmed
+  /// driving has a usable accuracy and lies within `startPointMaxDistance` of a high (automatic
+  /// or manual) park, or within `startPointMaxDistanceLowPark` of a low one. Its timestamp is
+  /// the reducer's trip start, kept before the confirming fix (route order). nil otherwise.
+  func startPoint(departure: ParkPoint?, confirmingFix fix: LocationSample, tripStart: Date) -> LocationSample? {
+    guard let park = departure else { return nil }
+    guard canJudgeStartDistance(fix) else { return nil }
+    let limit = park.confidence == .high ? config.startPointMaxDistance : config.startPointMaxDistanceLowPark
+    guard fix.distance(to: park.location) <= limit else { return nil }
+    var point = park.location
+    point.timestamp = min(tripStart, fix.timestamp.addingTimeInterval(-1))
+    return point
+  }
+
+  /// A fix whose accuracy is valid and at most `startPointMaxFixAccuracy`.
+  func canJudgeStartDistance(_ fix: LocationSample) -> Bool {
+    fix.accuracy >= 0 && fix.accuracy <= config.startPointMaxFixAccuracy
+  }
+
+  /// Deferred "Başlangıç noktası": in DRIVING, the first fix that can judge the distance to a
+  /// pending departure park decides it (`setTripStartPoint` when within the limit, nothing
+  /// otherwise); a fix after `until` drops it. Fixes that cannot judge leave it pending.
+  private func resolvePendingDeparture(_ trip: inout Trip, fix: LocationSample, now: Date) -> Effect? {
+    guard let pending = trip.pendingDeparture else { return nil }
+    guard now <= pending.until else {
+      trip.pendingDeparture = nil
+      return nil
+    }
+    guard canJudgeStartDistance(fix) else { return nil }
+    trip.pendingDeparture = nil
+    return startPoint(departure: pending.park, confirmingFix: fix, tripStart: trip.startedAt).map { .setTripStartPoint($0) }
   }
 
   // MARK: DRIVING
@@ -447,7 +511,7 @@ public struct DetectionReducer: Sendable {
   /// With car link: confirmed + low park at the candidate. Without: uncertain, and no park
   /// unless the safety net applies ("GPS'siz park", 21 Dec 2026): at least `timeoutWalkPark`
   /// of cumulative walking since the walking start, counted up to `walkedUntil` (the live
-  /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, no geofence).
+  /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, wake geofence).
   /// A state without `stopEvidence` (older build) has no walking on record: no park. The
   /// "Adım şartı" applies (`stepRequirementMet`).
   /// Ends at the walking start either way. Used by the live timeout and the stale restore.
@@ -483,10 +547,15 @@ public struct DetectionReducer: Sendable {
     guard trip.hadCarLink else {
       // No car link (bus / taxi / someone else's car, or a car whose Bluetooth is not known
       // yet): the trip stays "uncertain", the park is written LOW whatever the fix quality
-      // ("Olası park"), and the geofence is NOT moved (Bağlantısız park, 20 Dec 2026). The
-      // user's "Bu benim aracımdı" later moves it (engine, manual edit).
+      // ("Olası park", Bağlantısız park, 20 Dec 2026). The geofence moves to it as a wake source
+      // only (22 Dec 2026, kullanıcı kararı): if it was the car, leaving it starts the next trip
+      // on time; if it was a bus, a later wake there costs at most a short MAYBE_DRIVING.
       let point = ParkPoint(location: candidate, confidence: .low, parkedAt: candidate.timestamp)
-      return (point, [.endTrip(status: .uncertain, endedAt: endedAt), .saveParking(point)])
+      return (point, [
+        .endTrip(status: .uncertain, endedAt: endedAt),
+        .saveParking(point),
+        .setGeofence(center: candidate, radius: config.geofenceRadius),
+      ])
     }
     let level: Confidence = forceLow ? .low : confidence(of: candidate)
     let point = ParkPoint(location: candidate, confidence: level, parkedAt: candidate.timestamp)

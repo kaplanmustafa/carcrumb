@@ -25,6 +25,26 @@ public enum DriveStartEstimator {
   /// automotive run onto this one. The engine further bounds it by the last trip's end.
   public static let defaultLookback: TimeInterval = 2 * 3600
 
+  /// Maps one Core Motion HISTORY entry (flags + confidence) for `estimateStart` (22 Dec 2026,
+  /// saha testi: the backdated start was ~9 min late). Unlike the live mapping
+  /// (`MotionSensor.map`), a LOW-confidence automotive entry is kept as automotive: the first
+  /// minutes of a drive (car park, slow city traffic) are often reported automotive with low
+  /// confidence, and dropping them let the preceding stationary / walking entry stretch over
+  /// them, so the run looked interrupted (> `maxInterruption`) and the start came out late.
+  /// Here the drive is already confirmed by GPS speed; history only dates its start. Other
+  /// low-confidence entries are still dropped (nil). automotive wins over stationary (red light).
+  public static func historyActivity(
+    automotive: Bool, walking: Bool, running: Bool, cycling: Bool, stationary: Bool, lowConfidence: Bool
+  ) -> MotionActivity? {
+    if automotive { return .automotive }
+    if lowConfidence { return nil }
+    if walking { return .walking }
+    if running { return .running }
+    if cycling { return .cycling }
+    if stationary { return .stationary }
+    return .unknown
+  }
+
   /// Query window for the engine: from max(detectedAt - lookback, lastTripEndedAt) to detectedAt.
   public static func queryStart(detectedAt: Date, lastTripEndedAt: Date?, lookback: TimeInterval = DriveStartEstimator.defaultLookback) -> Date {
     let earliest = detectedAt.addingTimeInterval(-lookback)

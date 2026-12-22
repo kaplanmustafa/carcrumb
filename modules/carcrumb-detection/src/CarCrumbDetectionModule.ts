@@ -10,6 +10,7 @@ import type {
   LocationAuthorization,
   ManualEditResult,
   MotionAuthorization,
+  NotificationAuthorization,
   ParkingRecord,
   RoutePoint,
   RouteRetention,
@@ -66,8 +67,8 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   // trips can be edited. Rejections: `ManualEditErrorCode` (nothing changed).
   /**
    * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
-   * written retroactively; its unlinked park becomes a normal park and, if it is the newest,
-   * the park geofence moves to it). false: "Araç değildim" (→ uncertain; the trip's park is
+   * written retroactively; its unlinked park becomes a normal park; the park geofence already
+   * follows the newest park). false: "Araç değildim" (→ uncertain; the trip's park is
    * deleted, also the unlinked park of an already uncertain trip). true on a confirmed trip:
    * resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
    */
@@ -122,6 +123,19 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * resolves anyway; the deletion then runs at the next engine start.
    */
   setRouteRetention(value: RouteRetention): Promise<void>;
+  // Park notification (docs/DECISIONS.md "Park bildirimi"): local only, no network. Posted
+  // natively after an automatic park when authorized and enabled; never asks by itself.
+  /** Current notification permission. */
+  getNotificationAuthorization(): Promise<NotificationAuthorization>;
+  /**
+   * Shows the system prompt (alert + sound) directly if it was never shown (single-button
+   * explanation screen, "Devam"), then resolves with the resulting status.
+   */
+  requestNotificationAuthorization(): Promise<NotificationAuthorization>;
+  /** "Park bildirimi" setting; true until the user turns it off. */
+  getParkNotificationsEnabled(): boolean;
+  /** Saves the setting; false also removes a delivered park notification. */
+  setParkNotificationsEnabled(enabled: boolean): void;
   // Car devices (docs/DECISIONS.md "Araç Bluetooth'u"). uid / name are personal identifiers:
   // display only, never log them. After answerCarDevice / removeCarDevice resolve, an
   // onStateChange event (same state) is emitted so screens can refresh.

@@ -3,8 +3,8 @@
  * history (DECISIONS "Geçmişi silme kontrol listesi"; native `deleteAllHistory`).
  * Presentational: values and actions come in as props.
  */
-import type { CarDeviceRecord, RouteRetention } from '../../../modules/carcrumb-detection';
-import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, Txt } from '../../design/components';
+import type { CarDeviceRecord, NotificationAuthorization, RouteRetention } from '../../../modules/carcrumb-detection';
+import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, ToggleRow, Txt } from '../../design/components';
 
 export const SETTINGS = 'settings';
 
@@ -31,7 +31,15 @@ export function SettingsPage({
   onDeleteHistory,
   carDevices,
   onRemoveCarDevice,
+  parkNotifications,
+  notificationAuth,
+  onParkNotificationsChange,
 }: {
+  /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
+  parkNotifications: boolean;
+  /** Notification permission; null while it is being read or unreadable. */
+  notificationAuth: NotificationAuthorization | null;
+  onParkNotificationsChange: (on: boolean) => void;
   /** Accepted car Bluetooth devices; null while they are being read, 'failed' if unreadable. */
   carDevices: CarDeviceRecord[] | null | 'failed';
   onRemoveCarDevice: (uid: string) => void;
@@ -57,6 +65,23 @@ export function SettingsPage({
             <CarDeviceRow key={d.uid} device={d} onRemove={() => onRemoveCarDevice(d.uid)} />
           ))
         )}
+      </Section>
+
+      <Section
+        title="Bildirimler"
+        footer={
+          notificationAuth === 'denied'
+            ? 'Bildirim izni kapalı. Park bildirimi için iPhone Ayarlar → CarCrumb → Bildirimler\'den izin ver.'
+            : notificationAuth === 'notDetermined'
+              ? 'Park bildirimi için bildirim izni gerekir. Anahtarı açtığında izin istenir.'
+              : 'Otomatik park kaydedilince kısa bir bildirim gelir; adres ya da konum içermez.'
+        }>
+        {/* Never asked: shown off, so switching it on is the tap that asks for permission. */}
+        <ToggleRow
+          label="Park bildirimi"
+          value={parkNotifications && notificationAuth !== 'notDetermined'}
+          onChange={onParkNotificationsChange}
+        />
       </Section>
 
       <Section

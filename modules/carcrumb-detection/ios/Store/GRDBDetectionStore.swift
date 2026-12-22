@@ -159,11 +159,29 @@ public final class GRDBDetectionStore: DetectionStore {
     let writes = pending
     pending.removeAll()
     guard !writes.isEmpty else { return }
+    var replayedParks: [(ParkPoint, ParkingWriteOutcome?)] = []
     for write in writes {
       // Same rules as a live write; a rejected or failing one is dropped.
-      _ = try? queue.write { db in try self.apply(write, db) }
+      var outcome: ParkingWriteOutcome?
+      do {
+        outcome = try queue.write { db in try self.apply(write, db) }
+      } catch {
+        outcome = nil
+      }
+      if case let .park(point, _, _) = write { replayedParks.append((point, outcome)) }
     }
     Self.truncateWAL(queue)
+    // After the whole replay (the buffer is consistent again); "Park bildirimi" for a deferred
+    // park is decided here, with the outcome the park really got.
+    if let handler = deferredParkingHandler {
+      for (point, outcome) in replayedParks { handler(point, outcome) }
+    }
+  }
+
+  private var deferredParkingHandler: ((ParkPoint, ParkingWriteOutcome?) -> Void)?
+
+  public func setDeferredParkingHandler(_ handler: @escaping (ParkPoint, ParkingWriteOutcome?) -> Void) {
+    deferredParkingHandler = handler
   }
 
   /// Writes now, or buffers and throws `.unavailable` when the database cannot be opened.
@@ -266,9 +284,11 @@ public final class GRDBDetectionStore: DetectionStore {
 
   @discardableResult
   public func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome {
-    // `perform` returns an outcome for every `.park` write.
+    // `perform` returns an outcome for every `.park` write it made (a deferred one throws
+    // `.unavailable`). The fallback is the conservative "not stored" side, so a park is never
+    // announced ("Park bildirimi") or given the geofence without a confirmed write.
     let uncertainTrip = tripID.map { uncertainProvisionalIDs.contains($0) } ?? false
-    return try perform(.park(point, tripID: tripID, uncertainTrip: uncertainTrip)) ?? .inserted
+    return try perform(.park(point, tripID: tripID, uncertainTrip: uncertainTrip)) ?? .notKept
   }
 
   /// `ParkingPolicy` inside one write transaction (decision, write and pruning are atomic).
@@ -498,10 +518,10 @@ public final class GRDBDetectionStore: DetectionStore {
     try StoredParking.fetchOne(db, sql: "\(parkingSelect) ORDER BY \(newestFirstParking) LIMIT 1")
   }
 
-  /// SQL twin of `ParkingPolicy.geofenceParking`: newest park whose trip is not uncertain.
+  /// SQL twin of `ParkingPolicy.geofenceParking`: the newest park, also an unlinked one
+  /// (wake source only, 22 Dec 2026), i.e. the current park.
   private static func geofenceParking(_ db: Database) throws -> StoredParking? {
-    try StoredParking.fetchOne(
-      db, sql: "\(parkingSelect) WHERE t.status IS NULL OR t.status != 'uncertain' ORDER BY \(newestFirstParking) LIMIT 1")
+    try currentParking(db)
   }
 
   private static func parks(_ db: Database) throws -> ManualEditResult.Parks {

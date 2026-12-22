@@ -222,16 +222,18 @@ enum UnlinkedParkScenarios {
     return id
   }
 
-  /// "Bu benim aracımdı" on the trip of the current unlinked park: the park becomes linked
-  /// and the geofence moves to it.
+  /// "Bu benim aracımdı" on the trip of the current unlinked park: the park becomes linked.
+  /// The geofence already belongs to it (newest park, wake-only geofence since 22 Dec 2026),
+  /// so it does not move; the high car park stays an alternative.
   static func confirmMovesGeofenceToCurrentPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)
     let bus = try trip(store, at: 1000, status: .uncertain, lat: 41.03)
     XCTAssertEqual(try store.lastParking()?.tripID, bus, file: file, line: line)
-    XCTAssertEqual(try store.geofenceParking()?.tripID, car, file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, bus, "newest park owns the geofence", file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().map(\.tripID), [bus, car], "display rules unchanged", file: file, line: line)
 
     let result = try store.setTripConfirmed(tripID: bus, confirmed: true)
-    XCTAssertTrue(result.geofenceParkingChanged, file: file, line: line)
+    XCTAssertFalse(result.geofenceParkingChanged, "same row and point", file: file, line: line)
     XCTAssertEqual(result.geofenceParking?.tripID, bus, file: file, line: line)
     XCTAssertEqual(result.geofenceParking?.latitude, 41.03, file: file, line: line)
     XCTAssertEqual(result.currentParking?.unlinked, false, file: file, line: line)
@@ -251,33 +253,35 @@ enum UnlinkedParkScenarios {
   }
 
   /// "Araç değildim" on an (already) uncertain trip deletes its unlinked park; the geofence
-  /// does not move (it was never there). Deleting the trip does the same.
+  /// falls back to the car park (the newest left). Deleting the trip does the same.
   static func denyOrDeleteRemovesUnlinkedPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)
     let bus = try trip(store, at: 1000, status: .uncertain, lat: 41.03)
     let denied = try store.setTripConfirmed(tripID: bus, confirmed: false)
     XCTAssertTrue(denied.currentParkingChanged, file: file, line: line)
     XCTAssertEqual(denied.currentParking?.tripID, car, file: file, line: line)
-    XCTAssertFalse(denied.geofenceParkingChanged, file: file, line: line)
+    XCTAssertTrue(denied.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(denied.geofenceParking?.tripID, car, file: file, line: line)
     XCTAssertEqual(try store.trips(limit: 10).first { $0.id == bus }?.status, .uncertain, file: file, line: line)
 
     let taxi = try trip(store, at: 2000, status: .uncertain, lat: 41.04)
     let deleted = try store.deleteTrip(tripID: taxi)
     XCTAssertEqual(deleted.currentParking?.tripID, car, file: file, line: line)
-    XCTAssertFalse(deleted.geofenceParkingChanged, file: file, line: line)
+    XCTAssertTrue(deleted.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(deleted.geofenceParking?.tripID, car, file: file, line: line)
     XCTAssertEqual(try store.recentParkings().map(\.tripID), [car], file: file, line: line)
   }
 
-  /// Deleting the car's trip while an unlinked park is current: the geofence goes away (no
-  /// linked park left), it never moves to the unlinked one.
+  /// Deleting the car's trip while an unlinked park is current: the geofence stays at the
+  /// unlinked park (it is the newest park, wake-only geofence since 22 Dec 2026).
   static func deletingLinkedParkNeverMovesGeofenceToUnlinked(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)
     let bus = try trip(store, at: 1000, status: .uncertain, lat: 41.03)
     let result = try store.deleteTrip(tripID: car)
     XCTAssertFalse(result.currentParkingChanged, file: file, line: line)
     XCTAssertEqual(result.currentParking?.tripID, bus, file: file, line: line)
-    XCTAssertTrue(result.geofenceParkingChanged, file: file, line: line)
-    XCTAssertNil(result.geofenceParking, file: file, line: line)
+    XCTAssertFalse(result.geofenceParkingChanged, file: file, line: line)
+    XCTAssertEqual(result.geofenceParking?.tripID, bus, file: file, line: line)
   }
 
   /// Split keeps the unlinked park on the second part (same status); a manual park cannot
@@ -306,7 +310,7 @@ enum UnlinkedParkScenarios {
     let car = try trip(store, at: 1000, status: .confirmed, lat: 41.02, confidence: .high)
     let bus = try trip(store, at: 2000, status: .uncertain, lat: 41.03)
     XCTAssertEqual(try store.lastParking()?.tripID, bus, file: file, line: line)
-    XCTAssertEqual(try store.geofenceParking()?.tripID, car, file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, bus, file: file, line: line)
 
     let result = try store.mergeTrips(car, bus)
     XCTAssertEqual(result.tripID, bus, "the later row is kept", file: file, line: line)
@@ -336,12 +340,12 @@ enum UnlinkedParkScenarios {
     let bus = try M.trip(store, at: 1000, route: M.route(5, from: 1000), status: .uncertain, park: (.low, 41.03))
     let busSplit = try store.splitTrip(tripID: bus, pointIndex: 2)
     XCTAssertEqual(busSplit.currentParking?.unlinked, true, file: file, line: line)
-    XCTAssertFalse(busSplit.geofenceParkingChanged, file: file, line: line)
-    XCTAssertEqual(busSplit.geofenceParking?.id, carPark.id, file: file, line: line)
+    XCTAssertFalse(busSplit.geofenceParkingChanged, "same row and point", file: file, line: line)
+    XCTAssertEqual(busSplit.geofenceParking?.id, busSplit.currentParking?.id, "the newest park keeps it", file: file, line: line)
   }
 
   /// "Yolculuk ekle" writes no park: current and geofence park unchanged, also while the
-  /// current park is unlinked (geofence = the previous linked park).
+  /// current park is unlinked (geofence = that newest park, wake-only).
   static func addManualTripKeepsParks(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)
     let bus = try trip(store, at: 1000, status: .uncertain, lat: 41.03)
@@ -353,7 +357,8 @@ enum UnlinkedParkScenarios {
     XCTAssertEqual(result.currentParking?.tripID, bus, file: file, line: line)
     XCTAssertEqual(result.currentParking?.unlinked, true, file: file, line: line)
     XCTAssertFalse(result.geofenceParkingChanged, file: file, line: line)
-    XCTAssertEqual(result.geofenceParking?.tripID, car, file: file, line: line)
+    XCTAssertEqual(result.geofenceParking?.tripID, bus, file: file, line: line)
+    _ = car
   }
 
   static func runAll(_ make: () throws -> DetectionStore) throws {
@@ -450,7 +455,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
     }
     XCTAssertEqual(try store.saveParking(StoreFixtures.park(2600, .low, lat: 41.03), tripID: 2), .inserted)
     XCTAssertEqual(try store.lastParking()?.unlinked, true)
-    XCTAssertEqual(try store.geofenceParking()?.tripID, 1)
+    XCTAssertEqual(try store.geofenceParking()?.tripID, 2, "newest park, wake-only geofence")
     try store.recordTripBluetoothDevices([CarDeviceFixtures.adapter], tripID: 1)
     try store.recordTripBluetoothDevices([CarDeviceFixtures.adapter], tripID: 2)
     XCTAssertEqual(try store.carDeviceSuggestion()?.trips, 2)

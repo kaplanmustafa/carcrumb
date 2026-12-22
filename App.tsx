@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Linking } from 'react-native';
 
-import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
+import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type NotificationAuthorization, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
 import { Screen } from './src/design/components';
 import { HomeScreen } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
@@ -102,6 +102,8 @@ function Root() {
         motionAvailable: d.motion.available,
         motionAsked: data.motionAsked,
         alwaysAsked: data.alwaysAsked,
+        notifications: data.notifications,
+        notificationsAsked: data.notificationsAsked,
       })
     : 'done';
 
@@ -126,6 +128,16 @@ function Root() {
         onContinue={request(
           () => CarCrumbDetection.requestAlwaysAuthorization(),
           () => markAsked('always'),
+        )}
+      />
+    );
+  }
+
+  if (step === 'notifications') {
+    return (
+      <OnboardingScreen step="notifications" onContinue={request(
+          () => CarCrumbDetection.requestNotificationAuthorization(),
+          () => markAsked('notifications'),
         )}
       />
     );
@@ -387,6 +399,11 @@ function PushedDiagnostics() {
 function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) {
   const [retention, setRetention] = useState<RouteRetention | null>(() => CarCrumbDetection.getRouteRetention());
   const [deleteStatus, setDeleteStatus] = useState<DeleteStatus>('idle');
+  const [parkNotifications, setParkNotifications] = useState(() => CarCrumbDetection.getParkNotificationsEnabled());
+  const [notificationAuth, setNotificationAuth] = useState<NotificationAuthorization | null>(null);
+  useEffect(() => {
+    void CarCrumbDetection.getNotificationAuthorization().then(setNotificationAuth, () => undefined);
+  }, []);
   const [carDevices, setCarDevices] = useState<CarDeviceRecord[] | null | 'failed'>(null);
   const loadCarDevices = useCallback(
     () =>
@@ -407,6 +424,18 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
         void CarCrumbDetection.removeCarDevice(uid)
           .catch(() => undefined)
           .then(loadCarDevices);
+      }}
+      parkNotifications={parkNotifications}
+      notificationAuth={notificationAuth}
+      onParkNotificationsChange={(on) => {
+        setParkNotifications(on);
+        CarCrumbDetection.setParkNotificationsEnabled(on);
+        // Never asked yet (e.g. location was off during onboarding): a user tap in the
+        // foreground is the moment to show the system dialog.
+        if (on && notificationAuth === 'notDetermined') {
+          markAsked('notifications');
+          void CarCrumbDetection.requestNotificationAuthorization().then(setNotificationAuth, () => undefined);
+        }
       }}
       retention={retention}
       onRetentionChange={(value) => {

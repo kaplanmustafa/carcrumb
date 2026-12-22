@@ -81,8 +81,8 @@ final class DetectionReducerTests: XCTestCase {
   }
 
   /// "Bağlantısız park" (20 Dec 2026): walking + distance without any car link → the trip is
-  /// still uncertain, the park is written LOW (even from a good standstill fix) and the
-  /// geofence is not moved.
+  /// still uncertain, the park is written LOW (even from a good standstill fix). Since 22 Dec
+  /// 2026 the geofence moves to it as a wake source only.
   func testTripWithoutCarLinkIsUncertainWithLowUnlinkedPark() {
     let (state, effects) = run([
       (0, .wake(.significantLocationChange)),
@@ -94,9 +94,9 @@ final class DetectionReducerTests: XCTestCase {
     let stop = sample(41.0, 29.0, speed: 0, at: 20)
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(20))
     XCTAssertEqual(state, .parked(point))
-    XCTAssertEqual(Array(effects.suffix(3)), [.stopGPS, .endTrip(status: .uncertain, endedAt: at(660)), .saveParking(point)])
-    XCTAssertFalse(effects.contains { if case .setGeofence = $0 { return true } else { return false } },
-                   "an unlinked park never moves the geofence")
+    XCTAssertEqual(Array(effects.suffix(4)), [
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(660)), .saveParking(point), .setGeofence(center: stop, radius: 150),
+    ], "wake-only geofence at the unlinked park (22 Dec 2026)")
   }
 
   /// The same trip with a car link at any time: confirmed, high, geofence (unchanged rule).
@@ -167,7 +167,8 @@ final class DetectionReducerTests: XCTestCase {
       (110, .location(sample(41.01, 29.01, speed: 12, at: 110))),
     ], from: parked)
     XCTAssertEqual(state.name, "DRIVING")
-    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: at(100))])
+    // The high park ~1.4 km away is the trip's start point ("Başlangıç noktası").
+    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: at(100), startPoint: sample(41.0, 29.0, speed: 0, at: 100))])
   }
 
   // MARK: Park point selection
@@ -195,7 +196,7 @@ final class DetectionReducerTests: XCTestCase {
 
   /// The DRIVING late-walking shortcut (walking report arrives after a far-enough walking fix)
   /// for a trip WITHOUT any car link: uncertain, LOW unlinked park (even from the good
-  /// standstill fix), and no setGeofence ("Bağlantısız park").
+  /// standstill fix) and its wake-only geofence ("Bağlantısız park", 22 Dec 2026).
   func testLateWalkingReportWithoutCarLinkWritesLowUnlinkedPark() {
     let noLink = driveToStop(linkDropsAt: nil).filter {
       if case .carLink = $0.1 { return false } else { return true }
@@ -206,8 +207,10 @@ final class DetectionReducerTests: XCTestCase {
     ])
     let point = ParkPoint(location: sample(41.0, 29.0, speed: 0, at: 600), confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
-    XCTAssertEqual(Array(effects.suffix(3)), [.stopGPS, .endTrip(status: .uncertain, endedAt: at(641)), .saveParking(point)])
-    XCTAssertFalse(effects.contains { if case .setGeofence = $0 { return true } else { return false } })
+    XCTAssertEqual(Array(effects.suffix(4)), [
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(641)), .saveParking(point),
+      .setGeofence(center: point.location, radius: 150),
+    ])
   }
 
   func testStaleCandidateIsLowConfidence() {

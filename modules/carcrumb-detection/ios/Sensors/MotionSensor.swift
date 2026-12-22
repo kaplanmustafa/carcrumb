@@ -68,7 +68,10 @@ final class MotionSensor: @unchecked Sendable {
     guard Self.isAvailable, Self.authorizationStatus == .authorized else { return completion([]) }
     manager.queryActivityStarting(from: from, to: to, to: callbackQueue) { activities, _ in
       let spans = (activities ?? []).compactMap { a -> ActivitySpan? in
-        guard let mapped = MotionSensor.map(a) else { return nil }
+        // History keeps low-confidence automotive (DriveStartEstimator.historyActivity).
+        guard let mapped = DriveStartEstimator.historyActivity(
+          automotive: a.automotive, walking: a.walking, running: a.running, cycling: a.cycling,
+          stationary: a.stationary, lowConfidence: a.confidence == .low) else { return nil }
         return ActivitySpan(start: a.startDate, activity: mapped)
       }
       completion(spans)

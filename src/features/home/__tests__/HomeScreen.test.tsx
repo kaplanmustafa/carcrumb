@@ -98,6 +98,8 @@ const base = (over: Partial<HomeData> = {}): HomeData => ({
   storeUnavailable: false,
   motionAsked: true,
   alwaysAsked: false,
+  notifications: 'authorized',
+  notificationsAsked: true,
   ...over,
 });
 
