@@ -85,8 +85,8 @@ public protocol DetectionStore: AnyObject {
   func lastParking() throws -> StoredParking?
   /// Up to `ParkingPolicy.keepCount` parks, current first.
   func recentParkings() throws -> [StoredParking]
-  /// The park the geofence belongs to: the newest park that is not unlinked
-  /// (`ParkingPolicy.geofenceParking`). nil: no geofence.
+  /// The park the geofence belongs to: the newest park, also an unlinked one (wake source only,
+  /// 22 Dec 2026; `ParkingPolicy.geofenceParking`). nil: no geofence.
   func geofenceParking() throws -> StoredParking?
   /// Newest first by write order (row id), not by `startedAt`: the device clock can jump,
   /// write order cannot (same reasoning as `ParkingPolicy`). The second part of a split is

@@ -32,8 +32,8 @@ import Foundation
 ///   stop, and the car is back at `drivingSpeed` after a stop of at least
 ///   `shortStopMin` (walking start → Core Motion `automotive`, or → the fast fix itself) with at
 ///   least `shortStopWalk` of cumulative walking, the trip ends at the walking start with a park
-///   at the candidate (finishTrip confidence rules; unlinked → "Olası park", no geofence) and a
-///   new trip begins in the same reduction (`endTrip, saveParking, [setGeofence], beginTrip`,
+///   at the candidate (finishTrip confidence rules; unlinked → "Olası park") and a
+///   new trip begins in the same reduction (`endTrip, saveParking, setGeofence, beginTrip`,
 ///   GPS stays on). Only a good fix (accuracy <= `goodAccuracy`) at driving speed splits; a
 ///   qualified stop stays pending through later walking reports until then. Shorter stops or
 ///   stops without that much walking return to the same trip.
@@ -53,12 +53,14 @@ import Foundation
 ///   `drivingHardStationaryTimeout` without movement even with the link connected.
 /// - A trip without a car link ends as `uncertain`. If it reaches park confirmation (walking +
 ///   30–50 m away, the weak-GPS evidence, or a short stop) it writes a LOW-confidence park
-///   ("Olası park (araç bağlantısı yok)") but emits no `setGeofence`: it may have been a bus or
-///   a taxi, so the next trip's wake-up stays at the previous park (docs/DECISIONS.md
-///   "Bağlantısız park", 20 Dec 2026). Its timeout paths (Karar A/B, hard cap, stale restore)
-///   still write no park, except the MAYBE_PARKED timeout safety net (`timeoutWalkPark`).
-/// - The geofence only changes with a new park of a car-linked trip (Karar D); the reducer
-///   never clears it.
+///   ("Olası park (araç bağlantısı yok)", docs/DECISIONS.md "Bağlantısız park"). Since 22 Dec
+///   2026 (kullanıcı kararı) it also emits `setGeofence` at that park, purely as a wake source
+///   (leaving it wakes the app; the field showed no wake at all after unlinked parks). Which
+///   park is shown as current and the confidence rules are unchanged (store). Its timeout paths
+///   (Karar A/B, hard cap, stale restore) still write no park, except the MAYBE_PARKED timeout
+///   safety net (`timeoutWalkPark`).
+/// - The geofence only changes with a new park (Karar D): one monitored condition, owned by the
+///   most recent park, high or low. The reducer never clears it.
 /// - "Başlangıç noktası" (22 Dec 2026): MAYBE_DRIVING entered from PARKED carries that park
 ///   (`departure`). When driving is confirmed, `beginTrip` carries it as `startPoint` (the
 ///   route's first point) if the confirming fix is within `startPointMaxDistance` of a high park
@@ -475,7 +477,7 @@ public struct DetectionReducer: Sendable {
   /// With car link: confirmed + low park at the candidate. Without: uncertain, and no park
   /// unless the safety net applies ("GPS'siz park", 21 Dec 2026): at least `timeoutWalkPark`
   /// of cumulative walking since the walking start, counted up to `walkedUntil` (the live
-  /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, no geofence).
+  /// timeout: now; a stale restore: the save time) → LOW "Olası park" (uncertain, wake geofence).
   /// A state without `stopEvidence` (older build) has no walking on record: no park. The
   /// "Adım şartı" applies (`stepRequirementMet`).
   /// Ends at the walking start either way. Used by the live timeout and the stale restore.
@@ -511,10 +513,15 @@ public struct DetectionReducer: Sendable {
     guard trip.hadCarLink else {
       // No car link (bus / taxi / someone else's car, or a car whose Bluetooth is not known
       // yet): the trip stays "uncertain", the park is written LOW whatever the fix quality
-      // ("Olası park"), and the geofence is NOT moved (Bağlantısız park, 20 Dec 2026). The
-      // user's "Bu benim aracımdı" later moves it (engine, manual edit).
+      // ("Olası park", Bağlantısız park, 20 Dec 2026). The geofence moves to it as a wake source
+      // only (22 Dec 2026, kullanıcı kararı): if it was the car, leaving it starts the next trip
+      // on time; if it was a bus, a later wake there costs at most a short MAYBE_DRIVING.
       let point = ParkPoint(location: candidate, confidence: .low, parkedAt: candidate.timestamp)
-      return (point, [.endTrip(status: .uncertain, endedAt: endedAt), .saveParking(point)])
+      return (point, [
+        .endTrip(status: .uncertain, endedAt: endedAt),
+        .saveParking(point),
+        .setGeofence(center: candidate, radius: config.geofenceRadius),
+      ])
     }
     let level: Confidence = forceLow ? .low : confidence(of: candidate)
     let point = ParkPoint(location: candidate, confidence: level, parkedAt: candidate.timestamp)

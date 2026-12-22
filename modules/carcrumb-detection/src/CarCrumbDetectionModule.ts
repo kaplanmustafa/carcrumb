@@ -67,8 +67,8 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   // trips can be edited. Rejections: `ManualEditErrorCode` (nothing changed).
   /**
    * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
-   * written retroactively; its unlinked park becomes a normal park and, if it is the newest,
-   * the park geofence moves to it). false: "Araç değildim" (→ uncertain; the trip's park is
+   * written retroactively; its unlinked park becomes a normal park; the park geofence already
+   * follows the newest park). false: "Araç değildim" (→ uncertain; the trip's park is
    * deleted, also the unlinked park of an already uncertain trip). true on a confirmed trip:
    * resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
    */

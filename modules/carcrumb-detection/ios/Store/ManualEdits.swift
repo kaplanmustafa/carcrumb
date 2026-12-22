@@ -40,9 +40,9 @@ public enum ManualEditError: String, Error, Equatable, Sendable {
 
 /// Result of a manual edit. `currentParking` is the current park AFTER the edit ("Arabam
 /// nerede"); `geofenceParking` is the park the geofence belongs to after the edit
-/// (`ParkingPolicy.geofenceParking`: the newest park that is not unlinked), and
-/// `geofenceParkingChanged` tells the engine to move (or remove) the park geofence. The two
-/// differ only while the newest park is unlinked ("Bağlantısız park").
+/// (`ParkingPolicy.geofenceParking`: the newest park, also an unlinked one since 22 Dec 2026,
+/// so it is the current park), and `geofenceParkingChanged` tells the engine to move (or
+/// remove) the park geofence.
 public struct ManualEditResult: Equatable, Sendable {
   /// Trip the edit produced: the second part of a split, the merged trip, the trip the manual
   /// park was attached to (nil: none), the edited trip for confirm / delete.
@@ -82,7 +82,7 @@ public struct ManualEditResult: Equatable, Sendable {
 
   /// The geofence depends only on which park row it belongs to and where that park is: by row
   /// id and point. Not the trip reference (a split moves the park row to the second part, the
-  /// geofence stays put) and not `unlinked` (false for every geofence park by definition).
+  /// geofence stays put) and not `unlinked` (confirming a trip does not move its park).
   static func sameGeofence(_ a: StoredParking?, _ b: StoredParking?) -> Bool {
     switch (a, b) {
     case (nil, nil): return true

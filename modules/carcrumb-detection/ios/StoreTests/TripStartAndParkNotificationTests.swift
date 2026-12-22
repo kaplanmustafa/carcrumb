@@ -120,3 +120,49 @@ final class ParkNotificationPolicyTests: XCTestCase {
     XCTAssertTrue(ParkNotificationSettings(defaults: defaults).enabled)
   }
 }
+
+/// Wake-only geofence at an unlinked / low park (docs/DECISIONS.md "Bağlantısız park",
+/// 22 Aralık 2026, kullanıcı kararı): the newest park owns the single geofence; what is shown
+/// and the confidence rules do not change; "Geçmişi sil" removes it.
+enum WakeGeofenceScenarios {
+  static func run(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let car = try store.beginTrip(startedAt: StoreFixtures.date(0))
+    try store.endTrip(tripID: car, status: .confirmed, endedAt: StoreFixtures.date(600))
+    try store.saveParking(StoreFixtures.park(600, .high, lat: 41.02), tripID: car)
+    let bus = try store.beginTrip(startedAt: StoreFixtures.date(1000))
+    try store.endTrip(tripID: bus, status: .uncertain, endedAt: StoreFixtures.date(1600))
+    XCTAssertEqual(try store.saveParking(StoreFixtures.park(1600, .low, lat: 41.03), tripID: bus), .inserted, file: file, line: line)
+
+    // Wake source: the newest (unlinked, low) park.
+    XCTAssertEqual(try store.geofenceParking()?.tripID, bus, file: file, line: line)
+    // Display unchanged: newest park current, shown as unlinked; the high car park stays as
+    // the alternative.
+    let current = try XCTUnwrap(try store.lastParking(), file: file, line: line)
+    XCTAssertEqual(current.tripID, bus, file: file, line: line)
+    XCTAssertTrue(current.unlinked, file: file, line: line)
+    XCTAssertEqual(current.confidence, .low, file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().map(\.tripID), [bus, car], file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().last?.confidence, .high, file: file, line: line)
+
+    // "Düşük güvenli park yüksek güvenlinin üzerine yazılmaz": same trip, low after high.
+    let next = try store.beginTrip(startedAt: StoreFixtures.date(2000))
+    try store.endTrip(tripID: next, status: .confirmed, endedAt: StoreFixtures.date(2600))
+    try store.saveParking(StoreFixtures.park(2600, .high, lat: 41.04), tripID: next)
+    XCTAssertEqual(try store.saveParking(StoreFixtures.park(2610, .low, lat: 41.05), tripID: next),
+                   .keptHigherConfidence, file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.latitude, 41.04, "the kept high park owns it", file: file, line: line)
+
+    // "Geçmişi sil": no park, no geofence park (the engine also removes the CLMonitor condition).
+    try store.deleteAllHistory()
+    XCTAssertNil(try store.geofenceParking(), file: file, line: line)
+    XCTAssertNil(try store.lastParking(), file: file, line: line)
+  }
+}
+
+final class WakeGeofenceTests: XCTestCase {
+  func testInMemory() throws { try WakeGeofenceScenarios.run(InMemoryDetectionStore()) }
+}
+
+final class GRDBWakeGeofenceTests: TemporaryDirectoryTestCase {
+  func testGRDB() throws { try WakeGeofenceScenarios.run(makeStore()) }
+}

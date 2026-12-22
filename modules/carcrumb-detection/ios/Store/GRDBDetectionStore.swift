@@ -498,10 +498,10 @@ public final class GRDBDetectionStore: DetectionStore {
     try StoredParking.fetchOne(db, sql: "\(parkingSelect) ORDER BY \(newestFirstParking) LIMIT 1")
   }
 
-  /// SQL twin of `ParkingPolicy.geofenceParking`: newest park whose trip is not uncertain.
+  /// SQL twin of `ParkingPolicy.geofenceParking`: the newest park, also an unlinked one
+  /// (wake source only, 22 Dec 2026), i.e. the current park.
   private static func geofenceParking(_ db: Database) throws -> StoredParking? {
-    try StoredParking.fetchOne(
-      db, sql: "\(parkingSelect) WHERE t.status IS NULL OR t.status != 'uncertain' ORDER BY \(newestFirstParking) LIMIT 1")
+    try currentParking(db)
   }
 
   private static func parks(_ db: Database) throws -> ManualEditResult.Parks {

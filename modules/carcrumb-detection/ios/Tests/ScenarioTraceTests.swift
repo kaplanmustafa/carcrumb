@@ -115,8 +115,9 @@ final class ScenarioTraceTests: XCTestCase {
     ], "fuel stop must not stop GPS, end the trip or save a park at the pump")
   }
 
-  // MARK: Bus / taxi (no car link) → trip kept as uncertain, low unlinked park, no geofence
-  // ("Bağlantısız park", 20 Dec 2026; until then no park at all).
+  // MARK: Bus / taxi (no car link) → trip kept as uncertain, low unlinked park
+  // ("Bağlantısız park", 20 Dec 2026; until then no park at all) with a wake-only geofence
+  // (22 Dec 2026, kullanıcı kararı).
 
   func testBusWithoutCarLinkIsUncertainWithLowUnlinkedPark() throws {
     let result = try replay("synthetic_bus_no_carlink.jsonl")
@@ -132,8 +133,8 @@ final class ScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(960)),
       .saveParking(point),
-    ])
-    XCTAssertEqual(geofences(result.effects), 0, "the previous park keeps the geofence (maybe a bus)")
+      .setGeofence(center: stop, radius: 150),
+    ], "wake-only geofence at the 'Olası park'")
   }
 
   func testTaxiIsUncertainTripWithLowUnlinkedPark() throws {
@@ -143,7 +144,7 @@ final class ScenarioTraceTests: XCTestCase {
     XCTAssertEqual(tripStarts(result.effects), [t0])
     XCTAssertEqual(tripEnds(result.effects), [.uncertain])
     XCTAssertEqual(parkings(result.effects).map(\.confidence), [.low])
-    XCTAssertEqual(geofences(result.effects), 0)
+    XCTAssertEqual(geofences(result.effects), 1, "wake-only geofence (22 Dec 2026)")
   }
 
   /// Driver connects CarPlay and waits > 5 min before moving (warm-up, car park queue).

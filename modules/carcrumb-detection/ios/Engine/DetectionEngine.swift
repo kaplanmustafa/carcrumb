@@ -491,8 +491,8 @@ public final class DetectionEngine: @unchecked Sendable {
     // Karar D: the park geofence moves only when a new park is written. When the store keeps
     // a higher-confidence park instead (ParkingPolicy), the geofence stays where it is. A
     // deferred write (database unavailable) still moves it: the park was detected.
-    // An unlinked park (uncertain trip, "Bağlantısız park") comes without setGeofence from
-    // the reducer, so it never moves the geofence.
+    // An unlinked park (uncertain trip, "Bağlantısız park") moves it too, as a wake source
+    // only (22 Dec 2026): the most recent park owns the single park condition.
     var parkingRejected = false
     // A short-stop split ends and begins a trip in one list: held fixes go to the new trip.
     let splitting = effects.contains { $0.isBeginTrip }
@@ -885,11 +885,9 @@ public final class DetectionEngine: @unchecked Sendable {
 
   /// Applies a manual edit on the engine queue, i.e. ordered with sensor events and store
   /// writes (one transaction in the store, see `DetectionStore`). Then:
-  /// - if the geofence park changed (`ManualEditResult.geofenceParking`: the newest park that
-  ///   is not unlinked), the park geofence moves to it, or is removed when there is none
-  ///   (DECISIONS: "geofence ona taşınır ya da kalkar"). An unlinked current park never takes
-  ///   the geofence; "Bu benim aracımdı" on its trip makes it linked, so the geofence moves to
-  ///   it when it is the newest park ("Bağlantısız park", 20 Dec 2026);
+  /// - if the geofence park changed (`ManualEditResult.geofenceParking`: the newest park, also
+  ///   an unlinked one as a wake source, 22 Dec 2026), the park geofence moves to it, or is
+  ///   removed when there is none (DECISIONS: "geofence ona taşınır ya da kalkar");
   /// - a resting state follows the store: PARKED takes the new current park (or becomes IDLE
   ///   when none is left), so `state.json` never keeps a deleted / corrected point; IDLE
   ///   becomes PARKED after a manual park. The reducer does not read the PARKED point (IDLE

@@ -539,8 +539,8 @@ public enum Effect: Equatable, Codable, Sendable {
   case beginTrip(startedAt: Date, startPoint: LocationSample? = nil)
   case endTrip(status: TripStatus, endedAt: Date)
   /// Storage must not overwrite a high-confidence park with a low one and keeps the last 3.
-  /// Follows the trip's `endTrip`; for an `uncertain` trip it is always low and comes without
-  /// `setGeofence`.
+  /// Follows the trip's `endTrip`; for an `uncertain` trip it is always low. Always followed by
+  /// `setGeofence` (for an `uncertain` trip as a wake source only, 22 Dec 2026).
   case saveParking(ParkPoint)
   case setGeofence(center: LocationSample, radius: Double)
   /// Never emitted by the reducer (Karar D: the park geofence changes only with a new park).

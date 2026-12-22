@@ -239,7 +239,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
   /// Market (field, 21 Dec 2026): car in the open, unlinked; the user walks 40 s outdoors with
   /// good fixes, then enters the building (poor fixes, location unavailable) and keeps walking.
   /// GPS turns weak 30 s after the last good fix and the walking since the walking start
-  /// (including the outdoor part) confirms right then: low "Olası park", no geofence.
+  /// (including the outdoor part) confirms right then: low "Olası park", wake-only geofence.
   func testMarketWalkIntoBuildingParks30sAfterGPSTurnsWeak() {
     let events = driveToStop(linked: false) + [
       (605, .motion(.walking)),
@@ -257,14 +257,13 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(675)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(675)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Safety net: unlinked, 11 min in the market with good-enough GPS near the car (no weak
   /// evidence) and 90 s of walking: at the 10 min timeout a LOW "Olası park" at the candidate
-  /// (uncertain trip, ends at the walking start, no geofence) instead of no park.
+  /// (uncertain trip, ends at the walking start, wake-only geofence) instead of no park.
   func testUnlinkedTimeoutWithEnoughWalkingWritesOlasiPark() {
     let events = driveToStop(linked: false) + [
       (605, .motion(.walking)),
@@ -277,9 +276,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Linked trips keep the old timeout result (confirmed + low park + geofence), whatever the
@@ -400,7 +398,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
 
   /// Re-review 2: a stale restore (process dead past the resume age) of an unlinked
   /// MAYBE_PARKED applies the same safety net as the live timeout: ≥ 60 s of walking up to the
-  /// save time → LOW "Olası park" (uncertain, no geofence); less → no park.
+  /// save time → LOW "Olası park" (uncertain, wake-only geofence); less → no park.
   func testStaleRestoreOfUnlinkedMaybeParkedAppliesSafetyNet() {
     func restored(walkedBefore: TimeInterval) -> (DetectionState, [Effect]) {
       let trip = Trip(startedAt: t0, hadCarLink: false, buffer: [stop],
@@ -411,7 +409,7 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     let (parked, parkedFx) = restored(walkedBefore: 70)
     XCTAssertEqual(parked, .parked(point))
-    XCTAssertEqual(parkedFx, [.endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point)])
+    XCTAssertEqual(parkedFx, [.endTrip(status: .uncertain, endedAt: at(605)), .saveParking(point), .setGeofence(center: stop, radius: 150)])
     let (idle, idleFx) = restored(walkedBefore: 20)
     XCTAssertEqual(idle, .idle)
     XCTAssertEqual(idleFx, [.endTrip(status: .uncertain, endedAt: at(605))])
@@ -476,8 +474,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
   }
 
-  /// No car link at all: "Bağlantısız park" — uncertain trip, low park, no geofence.
-  func testUnlinkedTripWeakGPSWritesLowUnlinkedParkWithoutGeofence() {
+  /// No car link at all: "Bağlantısız park" — uncertain trip, low park, wake-only geofence (22 Dec 2026).
+  func testUnlinkedTripWeakGPSWritesLowUnlinkedParkWithWakeGeofence() {
     let (state, effects) = run(driveToStop(linked: false) + [
       degraded(603),
       (605, .motion(.walking)),
@@ -487,9 +485,8 @@ final class GPSWeakParkTests: StopRulesTestCase {
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
     XCTAssertEqual(state, .parked(point))
     XCTAssertEqual(Array(effects.suffix(4)), [
-      .stopAltimeter, .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(point),
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(point), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// A late walking report (start 46 s ago, no fix since): confirmed in the same reduction,
@@ -715,9 +712,9 @@ final class ShortStopTests: StopRulesTestCase {
     XCTAssertTrue(parks(fx).isEmpty)
   }
 
-  /// No car link: the first part is uncertain with a low unlinked park and no geofence;
+  /// No car link: the first part is uncertain with a low unlinked park and its wake-only geofence;
   /// the next trip starts without a car link too.
-  func testUnlinkedShortStopWritesOlasiParkWithoutGeofence() {
+  func testUnlinkedShortStopWritesOlasiParkWithWakeGeofence() {
     let (state, fx) = run(driveToStop(linked: false) + [
       (605, .motion(.walking)),
       (620, .location(sample(41.00005, 29.0, speed: 0.9, at: 620))),
@@ -726,12 +723,12 @@ final class ShortStopTests: StopRulesTestCase {
       (870, .location(sample(41.01, 29.01, speed: 10, at: 870))),
     ])
     let point = ParkPoint(location: stop, confidence: .low, parkedAt: at(600))
-    XCTAssertEqual(Array(fx.suffix(3)), [
+    XCTAssertEqual(Array(fx.suffix(4)), [
       .endTrip(status: .uncertain, endedAt: at(605)),
       .saveParking(point),
+      .setGeofence(center: stop, radius: 150),
       .beginTrip(startedAt: at(850)),
     ])
-    XCTAssertFalse(hasGeofence(fx))
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertFalse(trip.hadCarLink)
   }
@@ -898,14 +895,13 @@ final class StepRequirementTests: StopRulesTestCase {
     XCTAssertFalse(hasEndTrip(effects))
   }
 
-  /// Same with 20 steps → "Olası park" (uncertain, low, no geofence) at the far fix.
+  /// Same with 20 steps → "Olası park" (uncertain, low, wake-only geofence) at the far fix.
   func testUnlinkedWalkWithStepsParks() {
     let (state, effects) = run(walkAway(available: true, steps: [(630, 20)]))
     XCTAssertEqual(state, .parked(unlinkedPoint))
-    XCTAssertEqual(Array(effects.suffix(3)), [
-      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(unlinkedPoint),
+    XCTAssertEqual(Array(effects.suffix(4)), [
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(640)), .saveParking(unlinkedPoint), .setGeofence(center: stop, radius: 150),
     ])
-    XCTAssertFalse(hasGeofence(effects))
   }
 
   /// Steps arriving after the far fix confirm with the latest fix (fixes may stop once the
@@ -966,7 +962,7 @@ final class StepRequirementTests: StopRulesTestCase {
     XCTAssertTrue(parks(effects).isEmpty)
     let (withSteps, fx) = run(base + [(630, .steps(count: 40))] + tail)
     XCTAssertEqual(withSteps, .parked(unlinkedPoint))
-    XCTAssertFalse(hasGeofence(fx))
+    XCTAssertTrue(hasGeofence(fx), "wake-only geofence (22 Dec 2026)")
   }
 
   /// Safety net: 90 s of walking reports but 0 steps → no park at the timeout (uncertain trip);
@@ -1142,7 +1138,7 @@ final class StopScenarioTraceTests: XCTestCase {
   /// Work → market → home without car link (wireless CarPlay adapter seen as speaker): good
   /// fixes walking from the car (last at t+640), then indoor fixes too poor for the distance
   /// rule (t+660, 35 m). Sliding window (21 Dec 2026): GPS is weak from t+670 and the 46 s of
-  /// walking since t+604 confirm at the next event (t+682): "Olası park" (low, no geofence).
+  /// walking since t+604 confirm at the next event (t+682): "Olası park" (low, wake-only geofence).
   /// The drive home is a new trip from the automotive report (t+1085). The pedometer is
   /// available and counts steps on both stops ("Adım şartı" met).
   func testMarketStopParksWhenGPSTurnsWeak() throws {
@@ -1162,6 +1158,7 @@ final class StopScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(682)),
       .saveParking(market),
+      .setGeofence(center: market.location, radius: 150),
       .startGPS,
       // The market "Olası park" (low) is ~170 m from the confirming fix: the drive home
       // starts there ("Başlangıç noktası", 300 m limit for a low park).
@@ -1170,14 +1167,14 @@ final class StopScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(1760)),
       .saveParking(home),
-    ])
-    XCTAssertFalse(result.effects.contains { if case .setGeofence = $0 { return true } else { return false } })
+      .setGeofence(center: home.location, radius: 150),
+    ], "each 'Olası park' takes the wake-only geofence (22 Dec 2026)")
     XCTAssertEqual(result.finalState, .parked(home))
   }
 
   /// Market, 11 min, no car link, GPS good enough near the car (no weak evidence), 90 s of
   /// walking: the timeout safety net writes an "Olası park" at t+1204 (trip ends at the walking
-  /// start t+604, no geofence); the drive away is a new trip. 95 steps counted ("Adım şartı").
+  /// start t+604, wake-only geofence); the drive away is a new trip. 95 steps counted ("Adım şartı").
   func testMarket11MinUnlinkedSafetyNetPark() throws {
     let result = try replay("synthetic_market_11min_no_carlink.jsonl")
     let market = ParkPoint(
@@ -1192,11 +1189,11 @@ final class StopScenarioTraceTests: XCTestCase {
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(604)),
       .saveParking(market),
+      .setGeofence(center: market.location, radius: 150),
       .startGPS,
       .beginTrip(startedAt: at(1262), startPoint: LocationSample(
         latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(1262))),
     ])
-    XCTAssertFalse(result.effects.contains { if case .setGeofence = $0 { return true } else { return false } })
   }
 
   /// `steps` wire format (sensor trace) round-trips.

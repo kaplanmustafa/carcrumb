@@ -166,13 +166,13 @@ enum StoreRuleScenarios {
     XCTAssertTrue(park.unlinked, file: file, line: line)
     XCTAssertEqual(park.tripID, trip, file: file, line: line)
     XCTAssertEqual(try store.recentParkings().map(\.unlinked), [true], file: file, line: line)
-    XCTAssertNil(try store.geofenceParking(), "an unlinked park never carries the geofence", file: file, line: line)
+    XCTAssertEqual(try store.geofenceParking()?.id, park.id, "an unlinked park carries the wake-only geofence (22 Dec 2026)", file: file, line: line)
     // A later high park for the same uncertain trip is still refused (and keeps the low one).
     XCTAssertEqual(try store.saveParking(StoreFixtures.park(620, .high), tripID: trip), .rejectedUncertainTrip, file: file, line: line)
     XCTAssertEqual(try store.recentParkings().count, 1, file: file, line: line)
   }
 
-  /// Previous real park stays as an alternative and keeps the geofence; even three bus rides
+  /// Previous real park stays as an alternative (the geofence follows the newest park); even three bus rides
   /// in a row do not prune it (rule 4 exception), and the total stays 3.
   static func unlinkedParksKeepPreviousLinkedPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try store.beginTrip(startedAt: StoreFixtures.date(0))
@@ -186,7 +186,7 @@ enum StoreRuleScenarios {
                      .inserted, file: file, line: line)
       buses.append(bus)
       XCTAssertEqual(try store.lastParking()?.tripID, bus, "the newest (unlinked) park is current", file: file, line: line)
-      XCTAssertEqual(try store.geofenceParking()?.tripID, car, "the geofence stays at the car's park", file: file, line: line)
+      XCTAssertEqual(try store.geofenceParking()?.tripID, bus, "the newest park owns the (wake-only) geofence", file: file, line: line)
     }
     let recent = try store.recentParkings()
     XCTAssertEqual(recent.map(\.tripID), [buses[2], buses[1], car], "last 3, the linked park kept instead of the oldest bus", file: file, line: line)
