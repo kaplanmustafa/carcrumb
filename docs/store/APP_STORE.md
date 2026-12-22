@@ -60,11 +60,14 @@ GİZLİLİK ÖNCE
 • Yolculuk, rota ve park verilerin yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
 • Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tek dokunuşla tüm geçmişi silebilirsin.
 
+PARK BİLDİRİMİ
+• Park yerin kaydedilince kısa bir bildirim gelir; kilit ekranında adres ya da konum göstermez.
+
 PİLİNE SAYGILI
 • GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır.
 
 İZİNLER
-Otomatik kayıt için konum iznini "Her Zaman" olarak, Hareket ve Fitness iznini de açık vermen gerekir. Konum izni vermezsen CarCrumb yine çalışır: park yerini ve yolculukları elle kaydedebilirsin.
+Otomatik kayıt için konum iznini "Her Zaman" olarak, Hareket ve Fitness iznini de açık vermen gerekir. Park bildirimi için bildirim izni istenir; vermesen de uygulama çalışır. Konum izni vermezsen CarCrumb yine çalışır: park yerini ve yolculukları elle kaydedebilirsin.
 
 Arka planda konum kullanımı pil tüketimini artırabilir.
 ```
