@@ -4,7 +4,7 @@
  * Presentational: values and actions come in as props.
  */
 import type { CarDeviceRecord, RouteRetention } from '../../../modules/carcrumb-detection';
-import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, Txt } from '../../design/components';
+import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, ToggleRow, Txt } from '../../design/components';
 
 export const SETTINGS = 'settings';
 
@@ -31,7 +31,15 @@ export function SettingsPage({
   onDeleteHistory,
   carDevices,
   onRemoveCarDevice,
+  parkNotifications,
+  notificationsDenied,
+  onParkNotificationsChange,
 }: {
+  /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
+  parkNotifications: boolean;
+  /** Notification permission denied in iOS Settings: the switch alone cannot help. */
+  notificationsDenied: boolean;
+  onParkNotificationsChange: (on: boolean) => void;
   /** Accepted car Bluetooth devices; null while they are being read, 'failed' if unreadable. */
   carDevices: CarDeviceRecord[] | null | 'failed';
   onRemoveCarDevice: (uid: string) => void;
@@ -57,6 +65,16 @@ export function SettingsPage({
             <CarDeviceRow key={d.uid} device={d} onRemove={() => onRemoveCarDevice(d.uid)} />
           ))
         )}
+      </Section>
+
+      <Section
+        title="Bildirimler"
+        footer={
+          notificationsDenied
+            ? 'Bildirim izni kapalı. Park bildirimi için iPhone Ayarlar → CarCrumb → Bildirimler\'den izin ver.'
+            : 'Otomatik park kaydedilince kısa bir bildirim gelir; adres ya da konum içermez.'
+        }>
+        <ToggleRow label="Park bildirimi" value={parkNotifications} onChange={onParkNotificationsChange} />
       </Section>
 
       <Section

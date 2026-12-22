@@ -105,6 +105,7 @@ function homeData(kind: HomePreview): HomeData {
       storeUnavailable: false,
       motionAsked: true,
       alwaysAsked: false,
+      notifications: 'authorized',
     };
   }
   const trip: TripRecord = { id: 3, startedAt: minutesAgo(40), endedAt: minutesAgo(12), status: 'confirmed', distanceMeters: null, source: 'auto' };
@@ -123,6 +124,7 @@ function homeData(kind: HomePreview): HomeData {
     storeUnavailable: false,
     motionAsked: true,
     alwaysAsked: true,
+    notifications: 'authorized',
   };
 }
 

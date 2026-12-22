@@ -24,6 +24,7 @@ import {
   Slider,
   Text,
   TextField,
+  Toggle,
   VStack,
 } from '@expo/ui/swift-ui';
 import {
@@ -352,6 +353,11 @@ export function NumberField({
 }
 
 /** One-of-many setting shown as a menu row (e.g. route retention: 3 ay / 12 ay / Süresiz). */
+/** An on/off setting row (SwiftUI Toggle). */
+export function ToggleRow({ label, value, onChange }: { label: string; value: boolean; onChange: (value: boolean) => void }) {
+  return <Toggle label={label} isOn={value} onIsOnChange={onChange} />;
+}
+
 export function ChoiceRow<T extends string>({
   label,
   options,

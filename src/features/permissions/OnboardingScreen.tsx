@@ -18,9 +18,14 @@ export const permissionCopy: Record<Exclude<OnboardingStep, 'done'>, { title: st
     explanation:
       'Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb\'ın konumuna her zaman erişmesi gerekir. GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS\'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.',
   },
+  notifications: {
+    title: 'Park bildirimi',
+    explanation:
+      'CarCrumb park yerini kaydettiğinde sana kısa bir bildirim gönderir. Kilit ekranında görünebileceği için bildirimde adres ya da konum yer almaz. Bildirimleri Ayarlar\'dan istediğin zaman kapatabilirsin.',
+  },
 };
 
-const stepIcon = { location: 'location', motion: 'motion', always: 'car' } as const;
+const stepIcon = { location: 'location', motion: 'motion', always: 'car', notifications: 'notification' } as const;
 
 export function OnboardingScreen({ step, onContinue }: { step: Exclude<OnboardingStep, 'done'>; onContinue: () => void }) {
   const copy = permissionCopy[step];

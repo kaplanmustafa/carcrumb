@@ -102,6 +102,7 @@ function Root() {
         motionAvailable: d.motion.available,
         motionAsked: data.motionAsked,
         alwaysAsked: data.alwaysAsked,
+        notifications: data.notifications,
       })
     : 'done';
 
@@ -128,6 +129,12 @@ function Root() {
           () => markAsked('always'),
         )}
       />
+    );
+  }
+
+  if (step === 'notifications') {
+    return (
+      <OnboardingScreen step="notifications" onContinue={request(() => CarCrumbDetection.requestNotificationAuthorization())} />
     );
   }
 
@@ -387,6 +394,14 @@ function PushedDiagnostics() {
 function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) {
   const [retention, setRetention] = useState<RouteRetention | null>(() => CarCrumbDetection.getRouteRetention());
   const [deleteStatus, setDeleteStatus] = useState<DeleteStatus>('idle');
+  const [parkNotifications, setParkNotifications] = useState(() => CarCrumbDetection.getParkNotificationsEnabled());
+  const [notificationsDenied, setNotificationsDenied] = useState(false);
+  useEffect(() => {
+    void CarCrumbDetection.getNotificationAuthorization().then(
+      (a) => setNotificationsDenied(a === 'denied'),
+      () => undefined,
+    );
+  }, []);
   const [carDevices, setCarDevices] = useState<CarDeviceRecord[] | null | 'failed'>(null);
   const loadCarDevices = useCallback(
     () =>
@@ -407,6 +422,12 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
         void CarCrumbDetection.removeCarDevice(uid)
           .catch(() => undefined)
           .then(loadCarDevices);
+      }}
+      parkNotifications={parkNotifications}
+      notificationsDenied={notificationsDenied}
+      onParkNotificationsChange={(on) => {
+        setParkNotifications(on);
+        CarCrumbDetection.setParkNotificationsEnabled(on);
       }}
       retention={retention}
       onRetentionChange={(value) => {
