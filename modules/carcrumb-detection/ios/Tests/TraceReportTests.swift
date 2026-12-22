@@ -60,7 +60,7 @@ final class TraceReportTests: XCTestCase {
 
     let text = r.text()
     for line in [
-      "Kayıt: 15 satır, süre 11:00 (00:00 → 11:00)",
+      "Kayıt: 15 satır, süre 11:00 (ilk kayıt 00:00, son kayıt 11:00)",
       "     00:00  IDLE → MAYBE_DRIVING (wake: significantLocationChange)",
       "     00:05  İlk automotive (Core Motion), başlangıcı 00:05",
       "     00:10  MAYBE_DRIVING → DRIVING (location: hız 12.0 m/s, ±8 m)",
@@ -176,6 +176,127 @@ final class TraceReportTests: XCTestCase {
     let r = TraceReport.analyze(try records("synthetic_normal_drive.jsonl") + next)
     XCTAssertEqual(r.trips[1].startPoint, .expired)
     XCTAssertTrue(r.text().contains("Başlangıç noktası: yok, süre doldu"), r.text())
+  }
+
+  /// A park at (41.0, -40.0) to start the replay from (`analyze(from:)`).
+  func parked(_ confidence: Confidence) -> DetectionState {
+    let location = LocationSample(latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(-3_600))
+    return .parked(ParkPoint(location: location, confidence: confidence, parkedAt: at(-3_600)))
+  }
+
+  /// Deferred negative decision: low park, warm-up fix (±150 m) confirms 400 m away, the first
+  /// good fix is 1.4 km from the park (> 1 km for a low park): no start point.
+  func testDeferredStartPointTooFar() {
+    let records = [
+      TraceRecord(time: at(100), event: .wake(.geofenceExit)),
+      TraceRecord(time: at(130), event: .location(fix(north: 400, at: 130, accuracy: 150))),
+      TraceRecord(time: at(150), event: .location(fix(north: 1_400, at: 150, accuracy: 10))),
+    ]
+    let r = TraceReport.analyze(records, from: parked(.low))
+    XCTAssertEqual(r.trips.count, 1)
+    XCTAssertEqual(r.trips[0].startPoint, .tooFar)
+    XCTAssertEqual(r.trips[0].startPointDistanceMeters, 1_400)
+    let text = r.text()
+    XCTAssertTrue(text.contains("Başlangıç noktası bekliyor: doğrulayan konumun doğruluğu ±150 m (sınır 100 m)"), text)
+    XCTAssertTrue(text.contains("Başlangıç noktası yok (ertelenmiş karar): park konuma 1400 m (sınır 1000 m)"), text)
+    XCTAssertTrue(text.contains("  Başlangıç noktası: yok, park uzak (park → konum 1400 m)"), text)
+    XCTAssertFalse(text.contains("eklendi"), text)
+  }
+
+  /// The 2 min window ends while the trip is in MAYBE_PARKED (false walking report at a light,
+  /// car link connected); the fix that brings it back to DRIVING after the window drops it.
+  func testPendingStartPointExpiresDuringMaybeParked() {
+    let records = [
+      TraceRecord(time: at(100), event: .wake(.geofenceExit)),
+      TraceRecord(time: at(101), event: .carLink(connected: true)),
+      TraceRecord(time: at(130), event: .location(fix(north: 500, at: 130, accuracy: 150))), // pending until 250
+      TraceRecord(time: at(140), event: .motion(.walking, startedAt: nil)),                  // → MAYBE_PARKED
+      TraceRecord(time: at(270), event: .location(fix(north: 800, at: 270, accuracy: 10))),  // → DRIVING, too late
+    ]
+    let r = TraceReport.analyze(records, from: parked(.high))
+    XCTAssertEqual(r.header.finalState, "DRIVING")
+    XCTAssertEqual(r.trips.count, 1)
+    XCTAssertEqual(r.trips[0].startPoint, .expired)
+    let text = r.text()
+    XCTAssertTrue(text.contains("MAYBE_PARKED → DRIVING (location: hız 10.0 m/s, ±10 m)"), text)
+    XCTAssertTrue(text.contains("Başlangıç noktası düştü: 120 sn (02:00) içinde yeterince doğru konum gelmedi"), text)
+    XCTAssertTrue(text.contains("  Başlangıç noktası: yok, süre doldu"), text)
+  }
+
+  /// The trip ends with a park while the start point is still pending (within the window):
+  /// reported as "not decided". Car link dropped, walked 60 m from the (poor) candidate → LOW
+  /// park (the candidate is not a good standstill fix).
+  func testTripEndingWhilePendingIsNotDecided() {
+    let records = [
+      TraceRecord(time: at(100), event: .wake(.geofenceExit)),
+      TraceRecord(time: at(101), event: .carLink(connected: true)),
+      TraceRecord(time: at(130), event: .location(fix(north: 500, at: 130, accuracy: 150))), // pending until 250
+      TraceRecord(time: at(135), event: .carLink(connected: false)),
+      TraceRecord(time: at(140), event: .motion(.walking, startedAt: nil)),
+      TraceRecord(time: at(160), event: .location(fix(north: 560, at: 160, speed: 1.2, accuracy: 10))),
+    ]
+    let r = TraceReport.analyze(records, from: parked(.high))
+    XCTAssertEqual(r.header.finalState, "PARKED")
+    XCTAssertEqual(r.trips.count, 1)
+    let trip = r.trips[0]
+    XCTAssertEqual(trip.status, "confirmed")
+    XCTAssertEqual(trip.park?.confidence, "low")
+    XCTAssertEqual(trip.startPoint, .notDecided)
+    XCTAssertTrue(r.text().contains("  Başlangıç noktası: yok, karar verilmeden bitti"), r.text())
+  }
+
+  // MARK: Restore
+
+  /// Open trip restored at launch (fresh DRIVING, no car link), then Karar B ends it: the trip
+  /// is reported as restored, with its start before the trace and the end at the stop time.
+  func testRestoredTripThenEndTrip() {
+    let stop = fix(north: 0, at: -60, speed: 0, accuracy: 5)
+    let trip = Trip(startedAt: at(-300), hadCarLink: false, buffer: [stop], lastMovingAt: at(-60),
+                    lastStopFix: stop, lastApproachFix: stop)
+    let records = [
+      TraceRecord(time: t0, restore: PersistedDetectionState(state: .driving(trip), savedAt: at(-10), tripID: 7)),
+      TraceRecord(time: at(900), event: .tick), // 960 s without movement, no car link
+    ]
+    let r = TraceReport.analyze(records)
+    XCTAssertEqual(r.header.finalState, "IDLE")
+    XCTAssertEqual(r.trips.count, 1)
+    let restored = r.trips[0]
+    XCTAssertEqual(restored.origin, "restore")
+    XCTAssertEqual(restored.startAt, -300)
+    XCTAssertEqual(restored.startPoint, .restored)
+    XCTAssertEqual(restored.status, "uncertain")
+    XCTAssertEqual(restored.endedAt, -60, "trip end = when the car stopped")
+    XCTAssertEqual(restored.endDetectedAt, 900)
+    XCTAssertNil(restored.park, "no car link: timeout writes no park")
+    let text = r.text()
+    XCTAssertTrue(text.contains("Uygulama yeniden başladı, geri yüklenen durum: DRIVING"), text)
+    XCTAssertTrue(text.contains("Yolculuk #1 geri yüklendi (başlangıcı -05:00)"), text)
+    XCTAssertTrue(text.contains("Yolculuk #1 bitti: belirsiz, bitişi -01:00"), text)
+    XCTAssertTrue(text.contains("Yolculuk #1 (geri yüklendi)"), text)
+  }
+
+  /// A stale DRIVING restore closes the trip in the restore itself (no open trip seen).
+  func testStaleRestoreClosesATripNeverSeenOpen() {
+    let trip = Trip(startedAt: at(-7_200), hadCarLink: false, buffer: [fix(north: 0, at: -3_700)])
+    let records = [TraceRecord(time: t0, restore: PersistedDetectionState(state: .driving(trip), savedAt: at(-3_600)))]
+    let r = TraceReport.analyze(records)
+    XCTAssertEqual(r.trips.count, 1)
+    XCTAssertEqual(r.trips[0].origin, "restore")
+    XCTAssertEqual(r.trips[0].startAt, -7_200)
+    XCTAssertEqual(r.trips[0].status, "uncertain")
+    XCTAssertEqual(r.trips[0].endedAt, -3_600, "stale restore: uncertain at the save time")
+  }
+
+  /// `restoreResting.state` is free text in the file: only IDLE / PARKED are echoed.
+  func testRestoreRestingNameIsNotEchoed() throws {
+    let lines = """
+      {"restoreResting":{"savedAt":1800000000,"state":"PARKED"},"t":1800000000}
+      {"restoreResting":{"savedAt":1800000000,"state":"Home 41.0123"},"t":1800000010}
+      """
+    let text = try TraceReport.analyze(jsonLines: Data(lines.utf8)).text()
+    XCTAssertTrue(text.contains("00:00  Uygulama yeniden başladı, geri yüklenen durum: PARKED"), text)
+    XCTAssertTrue(text.contains("00:10  Uygulama yeniden başladı, geri yüklenen durum: ?"), text)
+    XCTAssertFalse(text.contains("Home"), text)
   }
 
   // MARK: Car link (route records) and privacy

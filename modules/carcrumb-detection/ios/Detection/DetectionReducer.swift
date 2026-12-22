@@ -71,7 +71,7 @@ import Foundation
 ///   MAYBE_PARKED back to DRIVING) within `startPointPendingWindow` decides with the same limits
 ///   (`setTripStartPoint`, emitted before that fix is appended). Walking fixes that keep
 ///   MAYBE_PARKED do not decide; the fix that splits a trip at a short stop belongs to the new
-///   trip and decides nothing; a fix after the window drops the pending park. Unconfirmed
+///   trip and decides nothing; a route-point fix after the window drops it. Unconfirmed
 ///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
 ///   not forget where the car is. Short-stop splits never carry a start point.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended

@@ -54,17 +54,36 @@ jobs:
       - name: Test state machine
         working-directory: modules/carcrumb-detection
         run: swift test
-      - name: Trace replay tool (carcrumb-replay)
-        # docs/FIELD_TEST.md "Kayıt tekrar (replay)". Synthetic fixtures only.
+
+  replay-linux:
+    name: Trace replay tool (Linux)
+    # docs/FIELD_TEST.md "Kayıt tekrar (replay)": the tool must build where users run it
+    # (swift Docker image). Swift 6.1+: GRDB's manifest needs tools 6.1 (resolved, not built).
+    # Synthetic fixtures only. Not a dependency of ios-build.
+    runs-on: ubuntu-latest
+    container: swift:6.1
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
         working-directory: modules/carcrumb-detection
+    steps:
+      - uses: actions/checkout@v4
+      - name: Swift version
+        run: swift --version
+      - name: Build carcrumb-replay
+        run: swift build --product carcrumb-replay
+      - name: Replay a synthetic trace
         run: |
-          swift build --product carcrumb-replay
           out=$(swift run --skip-build carcrumb-replay ../../fixtures/traces/synthetic_normal_drive.jsonl)
           echo "$out"
           grep -q "Özet: 1 yolculuk" <<< "$out"
           swift run --skip-build carcrumb-replay --json ../../fixtures/traces/synthetic_fuel_stop_4min_split.jsonl > /dev/null
-          printf 'not a trace\n' > "$RUNNER_TEMP/bad.jsonl"
-          if swift run --skip-build carcrumb-replay "$RUNNER_TEMP/bad.jsonl"; then echo "decode error must exit non-zero"; exit 1; fi
+      - name: Decode error exits non-zero
+        run: |
+          bad=$(mktemp)
+          printf 'not a trace\n' > "$bad"
+          if swift run --skip-build carcrumb-replay "$bad"; then echo "decode error must exit non-zero"; exit 1; fi
 
   ios-build:
     name: iOS simulator build

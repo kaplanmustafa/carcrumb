@@ -90,7 +90,11 @@ public struct TraceReport: Equatable, Sendable {
 
   public struct Header: Equatable, Codable, Sendable {
     public var recordCount: Int
+    /// Latest minus earliest record time (records are normally in time order; a clock change
+    /// on the phone can break that, so this is not simply the last offset).
     public var spanSeconds: Double
+    /// Offset of the last record in file order (relative to the first record, may be negative
+    /// after a clock change).
     public var lastOffset: Double
     public var recordTypes: [String: Int]
     public var finalState: String
@@ -270,7 +274,9 @@ private struct Builder {
     case let .restore(persisted):
       add("restore", "Uygulama yeniden başladı, geri yüklenen durum: \(persisted.state.name)")
     case let .restoreResting(name, _):
-      add("restore", "Uygulama yeniden başladı, geri yüklenen durum: \(name)")
+      // Free text from the file: echoed only when it is one of the two expected names.
+      let shown = name == "IDLE" || name == "PARKED" ? name : "?"
+      add("restore", "Uygulama yeniden başladı, geri yüklenen durum: \(shown)")
     case let .route(route):
       // Port types only; uid / name are never read here.
       let outputs = route.ports.filter(\.output).map(\.type)
@@ -443,13 +449,15 @@ private struct Builder {
   func finish(recordCount: Int, records: [TraceRecord]) -> TraceReport {
     var types: [String: Int] = [:]
     for record in records { types[record.typeName, default: 0] += 1 }
-    let last = records.map { rel($0.time) }.max() ?? 0
+    let offsets = records.map { rel($0.time) }
+    let span = ReportFormat.round1((offsets.max() ?? 0) - (offsets.min() ?? 0))
+    let last = offsets.last ?? 0
     var trips = self.trips
     // Still pending at the end of the trace.
     for i in trips.indices where trips[i].startPoint == .pending && trips[i].status != nil {
       trips[i].startPoint = .notDecided
     }
-    let header = TraceReport.Header(recordCount: recordCount, spanSeconds: last, lastOffset: last,
+    let header = TraceReport.Header(recordCount: recordCount, spanSeconds: span, lastOffset: last,
                                     recordTypes: types, finalState: state.name)
     return TraceReport(header: header, timeline: timeline, trips: trips)
   }
@@ -480,7 +488,7 @@ extension TraceReport {
   public func text() -> String {
     var lines: [String] = []
     lines.append("CarCrumb kayıt tekrarı")
-    lines.append("Kayıt: \(header.recordCount) satır, süre \(ReportFormat.clock(header.spanSeconds)) (00:00 → \(ReportFormat.clock(header.lastOffset)))")
+    lines.append("Kayıt: \(header.recordCount) satır, süre \(ReportFormat.clock(header.spanSeconds)) (ilk kayıt 00:00, son kayıt \(ReportFormat.clock(header.lastOffset)))")
     let types = header.recordTypes.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", ")
     lines.append("Türler: \(types.isEmpty ? "-" : types)")
     lines.append("Son durum: \(header.finalState)")

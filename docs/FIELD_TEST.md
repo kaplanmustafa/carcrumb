@@ -70,14 +70,18 @@ Saha kaydını bilgisayarda algılama durum makinesinden yeniden geçirir: kalk�
 ```powershell
 node scripts/anonymize-trace.js "$HOME\Documents\carcrumb-ham\trace-2026-12-01.jsonl" "$HOME\Documents\carcrumb-ham\anon-2026-12-01.jsonl"
 ```
-3. Proje kök klasöründe çalıştır. Kayıt klasörü kapsayıcıya salt okunur bağlanır (kayıt repoya hiç girmez); derleme önbelleği `carcrumb-swift-build` adlı Docker biriminde kalır, ilk çalıştırma birkaç dakika sürer:
+3. Proje kök klasöründe çalıştır (`Test-Path package.json` `True` vermeli; komut `${PWD}`'yi bağladığı için başka klasörde çalışmaz). Kayıt klasörü kapsayıcıya salt okunur bağlanır (kayıt repoya hiç girmez); derleme önbelleği ve indirilen paketler `carcrumb-swift-build` adlı Docker biriminde kalır. **İlk çalıştırma** paketleri (GRDB) GitHub'dan indirmek için ağ ister ve birkaç dakika sürer:
 ```powershell
 docker run --rm -v "${PWD}:/w" -v "$HOME\Documents\carcrumb-ham:/traces:ro" -v carcrumb-swift-build:/build -w /w/modules/carcrumb-detection swift:6.1 swift run --scratch-path /build carcrumb-replay /traces/anon-2026-12-01.jsonl
+```
+   **Sonraki çalıştırmalarda** paketler birimde hazır olduğu için kapsayıcıyı ağsız çalıştır (`--network none`): anonim kayıt bile dışarı çıkamaz. Ağsız çalıştırma paket bulamadığını söylerse (birim silindiyse ya da Package.swift değiştiyse) bir kez ağla çalıştır:
+```powershell
+docker run --rm --network none -v "${PWD}:/w" -v "$HOME\Documents\carcrumb-ham:/traces:ro" -v carcrumb-swift-build:/build -w /w/modules/carcrumb-detection swift:6.1 swift run --scratch-path /build carcrumb-replay /traces/anon-2026-12-01.jsonl
 ```
    Makine okunur özet için dosya adından önce `--json` ekle. Swift 6.1 ya da daha yeni bir imaj gerekir (GRDB paketinin bildirimi 6.1 istiyor; araç GRDB'yi derlemez ama SwiftPM paketi çözer).
 4. Düzeltmeden önce ve sonra çıktıyı kayıt klasörüne yaz ve karşılaştır:
 ```powershell
-docker run ... /traces/anon-2026-12-01.jsonl | Out-File -Encoding utf8 "$HOME\Documents\carcrumb-ham\replay-once.txt"
+docker run --rm --network none ... /traces/anon-2026-12-01.jsonl | Out-File -Encoding utf8 "$HOME\Documents\carcrumb-ham\replay-once.txt"
 git diff --no-index "$HOME\Documents\carcrumb-ham\replay-once.txt" "$HOME\Documents\carcrumb-ham\replay-sonra.txt"
 ```
 
