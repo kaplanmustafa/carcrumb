@@ -32,7 +32,7 @@ final class ScenarioTimeoutTraceTests: XCTestCase {
   }
 
   func tripStarts(_ fx: [Effect]) -> [Date] {
-    fx.compactMap { if case let .beginTrip(d) = $0 { return d } else { return nil } }
+    fx.compactMap { if case let .beginTrip(d, _) = $0 { return d } else { return nil } }
   }
 
   func tripEnds(_ fx: [Effect]) -> [TripStatus] {

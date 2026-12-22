@@ -140,6 +140,26 @@ public struct RouteSampler: Equatable, Sendable {
     self = RouteSampler(config: config)
   }
 
+  /// "Başlangıç noktası" (docs/DECISIONS.md, 22 Dec 2026): the departure park chosen by the
+  /// reducer (`Effect.beginTrip(startPoint:)`) becomes the trip's first route point, before
+  /// any fix, bypassing the speed / accuracy rules (a park is a standstill point; a manual one
+  /// may carry no accuracy, stored as 0). Later fixes are spaced from it as usual and the store
+  /// adds the park → first fix leg to the distance like any other segment. Only as the very
+  /// first point of a begun trip (nothing pending or kept yet) and with valid coordinates.
+  /// Returns true if it was taken.
+  @discardableResult
+  public mutating func seedStart(_ sample: LocationSample) -> Bool {
+    guard tripID != nil, lastKept == nil, pending.isEmpty else { return false }
+    guard sample.latitude.isFinite, sample.longitude.isFinite,
+          abs(sample.latitude) <= 90, abs(sample.longitude) <= 180 else { return false }
+    let point = RoutePoint(latitude: sample.latitude, longitude: sample.longitude,
+                           accuracy: sample.accuracy.isFinite ? max(0, sample.accuracy) : 0,
+                           timestamp: sample.timestamp)
+    pending.append(point)
+    lastKept = point
+    return true
+  }
+
   /// Returns true if `sample` was taken as a route point.
   @discardableResult
   public mutating func offer(_ sample: LocationSample, driving: Bool) -> Bool {

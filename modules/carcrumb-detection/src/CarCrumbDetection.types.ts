@@ -24,6 +24,12 @@ export type LocationAuthorization =
   | 'unknown'
   | 'unavailable';
 
+/**
+ * Notification permission. Mirrors `ParkNotifier.name(of: UNAuthorizationStatus)`
+ * (ios/Engine/ParkNotifier.swift). Only 'authorized' / 'provisional' get park notifications.
+ */
+export type NotificationAuthorization = 'notDetermined' | 'denied' | 'authorized' | 'provisional';
+
 /** Mirrors `DetectionEngine.name(of: CMAuthorizationStatus)`. */
 export type MotionAuthorization = 'notDetermined' | 'restricted' | 'denied' | 'authorized' | 'unknown';
 

@@ -167,7 +167,8 @@ final class DetectionReducerTests: XCTestCase {
       (110, .location(sample(41.01, 29.01, speed: 12, at: 110))),
     ], from: parked)
     XCTAssertEqual(state.name, "DRIVING")
-    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: at(100))])
+    // The high park ~1.4 km away is the trip's start point ("Başlangıç noktası").
+    XCTAssertEqual(effects, [.startGPS, .beginTrip(startedAt: at(100), startPoint: sample(41.0, 29.0, speed: 0, at: 100))])
   }
 
   // MARK: Park point selection

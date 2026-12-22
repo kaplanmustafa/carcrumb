@@ -126,6 +126,18 @@ public struct DetectionConfig: Equatable, Sendable {
   public var shortStopMin: TimeInterval = 3 * 60
   /// "Kısa durak": cumulative walking / running needed during the stop.
   public var shortStopWalk: TimeInterval = 60
+  /// "Başlangıç noktası" (22 Dec 2026): a trip begun from a resting state with a known park
+  /// (PARKED, through MAYBE_DRIVING) starts its route at that park when the fix that confirmed
+  /// driving is within this distance (m) of a HIGH-confidence park (automatic high or manual).
+  /// The wake (geofence ~150 m, significant change ~500 m+) and the GPS warm-up otherwise cut
+  /// off the first part of the drive. Farther away the park is not plausibly the departure
+  /// point (car moved by someone else, a missed trip): no straight line is drawn.
+  public var startPointMaxDistance: Double = 3_000
+  /// Same for a LOW-confidence park ("Olası park", timeout parks): the park may not be where
+  /// the car was (bus, taxi, wrong spot), so it is used only when the confirming fix is this close.
+  public var startPointMaxDistanceLowPark: Double = 300
+  /// The confirming fix needs a valid accuracy at most this large (m) to judge the distance.
+  public var startPointMaxFixAccuracy: Double = 100
 
   public init() {}
 }
@@ -465,7 +477,13 @@ public struct ParkPoint: Equatable, Codable, Sendable {
 /// Codable (synthesized) so the engine can persist the last state across app termination.
 public enum DetectionState: Equatable, Codable, Sendable {
   case idle
-  case maybeDriving(since: Date, carLink: Bool)
+  /// `departure`: the park the state came from (PARKED), the candidate start point of the trip
+  /// ("Başlangıç noktası", 22 Dec 2026); nil when it came from IDLE. When driving is not
+  /// confirmed the state returns to PARKED with it (IDLE without), so the park survives a wake
+  /// that was not a drive (e.g. walking out of the geofence). Optional and last: a `state.json`
+  /// written before the field existed still decodes (synthesized Codable uses
+  /// `decodeIfPresent` for optional associated values, SE-0295).
+  case maybeDriving(since: Date, carLink: Bool, departure: ParkPoint? = nil)
   case driving(Trip)
   /// Walking started; `candidate` is the buffered location at the automotive → walking
   /// transition; `walkingSince` is the walking start reported by Core Motion (the event time
@@ -514,7 +532,11 @@ public enum DetectionEvent: Equatable, Sendable {
 public enum Effect: Equatable, Codable, Sendable {
   case startGPS
   case stopGPS
-  case beginTrip(startedAt: Date)
+  /// `startPoint`: the departure park, to be stored as the trip's first route point (timestamp
+  /// = the reducer's trip start, before the confirming fix), so the start pin, the route line
+  /// and the distance include the leg the late wake missed ("Başlangıç noktası", 22 Dec 2026).
+  /// nil: the route starts at the first recorded fix as before (always for a short-stop split).
+  case beginTrip(startedAt: Date, startPoint: LocationSample? = nil)
   case endTrip(status: TripStatus, endedAt: Date)
   /// Storage must not overwrite a high-confidence park with a low one and keeps the last 3.
   /// Follows the trip's `endTrip`; for an `uncertain` trip it is always low and comes without

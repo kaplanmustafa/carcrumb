@@ -223,6 +223,33 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    // MARK: Park notification (docs/DECISIONS.md "Park bildirimi")
+    //
+    // Local notification only (no network). The engine posts it after an automatic park only
+    // when authorized and the setting is on; it never asks for permission by itself.
+
+    /// "notDetermined" | "denied" | "authorized" | "provisional".
+    AsyncFunction("getNotificationAuthorization") { (promise: Promise) in
+      DetectionEngine.shared.notificationAuthorization { promise.resolve($0) }
+    }
+
+    /// Shows the system prompt (alert + sound) if it was never shown; resolves with the status
+    /// afterwards (same values). Call from a single-button explanation screen ("Devam").
+    AsyncFunction("requestNotificationAuthorization") { (promise: Promise) in
+      DetectionEngine.shared.requestNotificationAuthorization { promise.resolve($0) }
+    }
+
+    /// "Park bildirimi" setting; true until the user turns it off.
+    Function("getParkNotificationsEnabled") { () -> Bool in
+      DetectionEngine.shared.parkNotificationsEnabled
+    }
+
+    /// Saves the setting (UserDefaults, read by the engine also without JS). Off also removes a
+    /// delivered park notification.
+    Function("setParkNotificationsEnabled") { (enabled: Bool) in
+      DetectionEngine.shared.parkNotificationsEnabled = enabled
+    }
+
     // MARK: Car devices (docs/DECISIONS.md "Araç Bluetooth'u")
     //
     // Device ids and names are personal identifiers: they go to JS for display only and are

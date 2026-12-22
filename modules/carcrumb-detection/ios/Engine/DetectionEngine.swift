@@ -59,6 +59,10 @@ public final class DetectionEngine: @unchecked Sendable {
   private var route = RouteSampler()
   /// Route retention setting + last purge time (UserDefaults; readable without JS).
   private let retentionSettings = RouteRetentionSettings()
+  /// "Park bildirimi" (docs/DECISIONS.md, 22 Dec 2026): setting (UserDefaults, default on) and
+  /// the local notification poster. Posted after an automatic park was written (`apply`).
+  private let parkNotificationSettings = ParkNotificationSettings()
+  private let parkNotifier = ParkNotifier()
   private let stateFile = StateFile()
   private let recorder = TraceRecorder()
   private var lastPersistAt: Date?
@@ -499,8 +503,10 @@ public final class DetectionEngine: @unchecked Sendable {
         onMain { $0.startGPS() }
       case .stopGPS:
         onMain { $0.stopGPS() }
-      case let .beginTrip(startedAt):
+      case let .beginTrip(startedAt, startPoint):
         pendingTripStart = nil
+        // The car moves again: a "park yerin kaydedildi" notification is stale now.
+        parkNotifier.remove()
         // After a short-stop split the session list was handed to the closed trip and
         // cleared; the devices in the route right now belong to the new trip.
         if let devices = carLink.snapshot?.bluetoothDevices {
@@ -510,6 +516,9 @@ public final class DetectionEngine: @unchecked Sendable {
           let id = try store.beginTrip(startedAt: startedAt)
           tripID = id
           route.begin(tripID: id)
+          // "Başlangıç noktası": the departure park chosen by the reducer is the first route
+          // point (the confirming fix is offered right after `apply`, in `recordRoute`).
+          if let startPoint, route.seedStart(startPoint) { log.info("route starts at the departure park") }
           writeTripDevices(sessionDeviceList, tripID: id) // seen since MAYBE_DRIVING
           refineTripStart(tripID: id, reducerStart: startedAt, confirmedAt: now)
         } catch {
@@ -562,6 +571,12 @@ public final class DetectionEngine: @unchecked Sendable {
           let outcome = try store.saveParking(point, tripID: closedTripID ?? tripID)
           parkingRejected = !outcome.wasWritten
           log.info("parking \(outcome.rawValue, privacy: .public)")
+          // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
+          // not for a short-stop split (the next trip began in the same list).
+          if let content = ParkNotificationPolicy.content(
+            for: point, outcome: outcome, splitting: splitting, enabled: parkNotificationSettings.enabled) {
+            parkNotifier.post(content)
+          }
         } catch {
           log.error("store.saveParking failed (\(Self.storeErrorName(error), privacy: .public))")
         }
@@ -675,6 +690,28 @@ public final class DetectionEngine: @unchecked Sendable {
     }
   }
 
+  // MARK: Park notification (docs/DECISIONS.md "Park bildirimi")
+
+  /// "Park bildirimi" setting (UserDefaults, default true). Thread-safe.
+  public var parkNotificationsEnabled: Bool {
+    get { parkNotificationSettings.enabled }
+    set {
+      parkNotificationSettings.enabled = newValue
+      if !newValue { parkNotifier.remove() }
+    }
+  }
+
+  /// Notification authorization: "notDetermined" | "denied" | "authorized" | "provisional".
+  /// `completion` runs on the notification center's queue.
+  public func notificationAuthorization(completion: @escaping @Sendable (String) -> Void) {
+    parkNotifier.authorization(completion: completion)
+  }
+
+  /// System prompt (alert + sound). UI only (foreground); the engine never asks by itself.
+  public func requestNotificationAuthorization(completion: @escaping @Sendable (String) -> Void) {
+    parkNotifier.requestAuthorization(completion: completion)
+  }
+
   /// Current route retention setting (UserDefaults is thread-safe; no queue hop needed).
   public var routeRetention: RouteRetention {
     retentionSettings.retention
@@ -735,6 +772,8 @@ public final class DetectionEngine: @unchecked Sendable {
       // 5. Traces (before the asynchronous step 4): the recording switch goes off too
       //    (security review S5), which deletes `traces/`.
       do { try self.recorder.setEnabled(false, now: Date()) } catch { tracesFailed = true }
+      // A delivered park notification refers to a park that no longer exists.
+      self.parkNotifier.remove()
 
       if old.name != self.state.name {
         self.updateTickTimer()
@@ -1071,7 +1110,7 @@ extension DetectionState {
   /// Car link level the state believes in; nil where the reducer does not track it.
   var knownCarLinkLevel: Bool? {
     switch self {
-    case let .maybeDriving(_, carLink): return carLink
+    case let .maybeDriving(_, carLink, _): return carLink
     case let .driving(trip): return trip.carLinkConnected
     case let .maybeParked(trip, _, _): return trip.carLinkConnected
     case .idle, .parked: return nil
@@ -1084,7 +1123,7 @@ extension Effect {
     switch self {
     case .startGPS: return "startGPS"
     case .stopGPS: return "stopGPS"
-    case .beginTrip: return "beginTrip"
+    case .beginTrip(_, let start): return start == nil ? "beginTrip" : "beginTrip(fromPark)"
     case .endTrip(let status, _): return "endTrip(\(status.rawValue))"
     case .saveParking(let p): return "saveParking(\(p.confidence.rawValue))"
     case .setGeofence: return "setGeofence"

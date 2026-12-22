@@ -30,7 +30,7 @@ class StopRulesTestCase: XCTestCase {
   }
 
   func tripStarts(_ fx: [Effect]) -> [Date] {
-    fx.compactMap { if case let .beginTrip(d) = $0 { return d } else { return nil } }
+    fx.compactMap { if case let .beginTrip(d, _) = $0 { return d } else { return nil } }
   }
 
   func hasGeofence(_ fx: [Effect]) -> Bool {
@@ -1163,7 +1163,10 @@ final class StopScenarioTraceTests: XCTestCase {
       .endTrip(status: .uncertain, endedAt: at(682)),
       .saveParking(market),
       .startGPS,
-      .beginTrip(startedAt: at(1085)),
+      // The market "Olası park" (low) is ~170 m from the confirming fix: the drive home
+      // starts there ("Başlangıç noktası", 300 m limit for a low park).
+      .beginTrip(startedAt: at(1085), startPoint: LocationSample(
+        latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(1085))),
       .stopGPS,
       .endTrip(status: .uncertain, endedAt: at(1760)),
       .saveParking(home),
@@ -1190,7 +1193,8 @@ final class StopScenarioTraceTests: XCTestCase {
       .endTrip(status: .uncertain, endedAt: at(604)),
       .saveParking(market),
       .startGPS,
-      .beginTrip(startedAt: at(1262)),
+      .beginTrip(startedAt: at(1262), startPoint: LocationSample(
+        latitude: 41.0, longitude: -40.0, accuracy: 5, speed: 0, timestamp: at(1262))),
     ])
     XCTAssertFalse(result.effects.contains { if case .setGeofence = $0 { return true } else { return false } })
   }

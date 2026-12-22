@@ -59,6 +59,12 @@ import Foundation
 ///   still write no park, except the MAYBE_PARKED timeout safety net (`timeoutWalkPark`).
 /// - The geofence only changes with a new park of a car-linked trip (Karar D); the reducer
 ///   never clears it.
+/// - "Başlangıç noktası" (22 Dec 2026): MAYBE_DRIVING entered from PARKED carries that park
+///   (`departure`). When driving is confirmed, `beginTrip` carries it as `startPoint` (the
+///   route's first point) if the confirming fix is within `startPointMaxDistance` of a high park
+///   or `startPointMaxDistanceLowPark` of a low one (`startPoint(departure:…)`). Unconfirmed
+///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
+///   not forget where the car is. Short-stop splits never carry a start point.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
 ///   when it is entered, `stopAltimeter` is put first when it is left (any path).
 public struct DetectionReducer: Sendable {
@@ -83,8 +89,8 @@ public struct DetectionReducer: Sendable {
     switch state {
     case .idle, .parked:
       return reduceResting(state, event, now: now)
-    case let .maybeDriving(since, carLink):
-      return reduceMaybeDriving(since: since, carLink: carLink, event, now: now)
+    case let .maybeDriving(since, carLink, departure):
+      return reduceMaybeDriving(since: since, carLink: carLink, departure: departure, event, now: now)
     case let .driving(trip):
       return reduceDriving(trip, event, now: now)
     case let .maybeParked(trip, candidate, walkingSince):
@@ -95,13 +101,15 @@ public struct DetectionReducer: Sendable {
   // MARK: IDLE / PARKED → MAYBE_DRIVING
 
   private func reduceResting(_ state: DetectionState, _ event: DetectionEvent, now: Date) -> (DetectionState, [Effect]) {
+    // The park the car stands at (PARKED): candidate start point of the next trip.
+    let departure: ParkPoint? = { if case let .parked(point) = state { return point } else { return nil } }()
     switch event {
     case .wake, .motion(.automotive, _):
       // The engine re-reads the audio route after this startGPS and feeds `.carLink(true)`
       // if a car is already connected (the sensor itself only reports changes).
-      return (.maybeDriving(since: now, carLink: false), [.startGPS])
+      return (.maybeDriving(since: now, carLink: false, departure: departure), [.startGPS])
     case .carLink(connected: true):
-      return (.maybeDriving(since: now, carLink: true), [.startGPS])
+      return (.maybeDriving(since: now, carLink: true, departure: departure), [.startGPS])
     default:
       return (state, [])
     }
@@ -109,8 +117,10 @@ public struct DetectionReducer: Sendable {
 
   // MARK: MAYBE_DRIVING
 
-  private func reduceMaybeDriving(since: Date, carLink: Bool, _ event: DetectionEvent, now: Date) -> (DetectionState, [Effect]) {
-    let state = DetectionState.maybeDriving(since: since, carLink: carLink)
+  private func reduceMaybeDriving(
+    since: Date, carLink: Bool, departure: ParkPoint?, _ event: DetectionEvent, now: Date
+  ) -> (DetectionState, [Effect]) {
+    let state = DetectionState.maybeDriving(since: since, carLink: carLink, departure: departure)
     switch event {
     case let .location(sample) where sample.speed >= config.drivingSpeed:
       // Speed confirms driving. True start time is refined later from Core Motion history
@@ -118,13 +128,31 @@ public struct DetectionReducer: Sendable {
       let trip = Trip(startedAt: since, hadCarLink: carLink, buffer: [sample],
                       carLinkConnected: carLink, lastMovingAt: now,
                       lastStopFix: isGoodFix(sample) ? sample : nil, lastApproachFix: sample)
-      return (.driving(trip), [.beginTrip(startedAt: since)])
+      let start = startPoint(departure: departure, confirmingFix: sample, tripStart: since)
+      return (.driving(trip), [.beginTrip(startedAt: since, startPoint: start)])
     case let .carLink(connected):
-      return (.maybeDriving(since: since, carLink: connected), [])
+      return (.maybeDriving(since: since, carLink: connected, departure: departure), [])
     default:
       guard now.timeIntervalSince(since) >= config.maybeDrivingTimeout else { return (state, []) }
-      return (.idle, [.stopGPS])
+      // Not a drive: back to where we came from. The car is still at its park (IDLE and PARKED
+      // reduce alike; only the remembered park differs), so the next trip can start there.
+      return (departure.map { .parked($0) } ?? .idle, [.stopGPS])
     }
+  }
+
+  /// "Başlangıç noktası" (docs/DECISIONS.md, 22 Dec 2026): the departure park as the trip's
+  /// first route point, when it is plausibly where this drive began: the fix that confirmed
+  /// driving has a usable accuracy and lies within `startPointMaxDistance` of a high (automatic
+  /// or manual) park, or within `startPointMaxDistanceLowPark` of a low one. Its timestamp is
+  /// the reducer's trip start, kept before the confirming fix (route order). nil otherwise.
+  func startPoint(departure: ParkPoint?, confirmingFix fix: LocationSample, tripStart: Date) -> LocationSample? {
+    guard let park = departure else { return nil }
+    guard fix.accuracy >= 0, fix.accuracy <= config.startPointMaxFixAccuracy else { return nil }
+    let limit = park.confidence == .high ? config.startPointMaxDistance : config.startPointMaxDistanceLowPark
+    guard fix.distance(to: park.location) <= limit else { return nil }
+    var point = park.location
+    point.timestamp = min(tripStart, fix.timestamp.addingTimeInterval(-1))
+    return point
   }
 
   // MARK: DRIVING
