@@ -76,14 +76,128 @@ final class TripStartPointTests: XCTestCase {
                    "an 'Olası park' 1.2 km away may not be where the car was")
   }
 
-  func testLowParkWithin300mIsPrepended() {
+  /// 22 Dec 2026: 150 m wake geofence + late exit + GPS warm-up put the first confirming fix
+  /// 300–600 m from the park in the field; a low park counts up to 1 km.
+  func testLowParkWithin1kmIsPrepended() {
     XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 250, at: 130))), .some(expectedStart(at: 100)))
-    XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 320, at: 130))), .some(nil))
+    XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 320, at: 130))), .some(expectedStart(at: 100)))
+    XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 600, at: 130))), .some(expectedStart(at: 100)),
+                   "field case: first fix ~600 m away")
+    XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 990, at: 130))), .some(expectedStart(at: 100)))
+    XCTAssertEqual(startPoint(departFromPark(.low, firstFix: fix(north: 1_050, at: 130))), .some(nil))
+  }
+
+  func testHighParkLimitStaysThreeKilometres() {
+    XCTAssertEqual(DetectionConfig().startPointMaxDistance, 3_000)
+    XCTAssertEqual(DetectionConfig().startPointMaxDistanceLowPark, 1_000)
   }
 
   func testPoorAccuracyFixCannotJudgeTheDistance() {
     XCTAssertEqual(startPoint(departFromPark(.high, firstFix: fix(north: 500, at: 130, accuracy: 150))), .some(nil))
     XCTAssertEqual(startPoint(departFromPark(.high, firstFix: fix(north: 500, at: 130, accuracy: -1))), .some(nil))
+  }
+
+  // MARK: Pending start point (confirming fix too poor to judge)
+
+  func startPoints(_ fx: [Effect]) -> [LocationSample] {
+    fx.compactMap { if case let .setTripStartPoint(p) = $0 { return p } else { return nil } }
+  }
+
+  func pendingDeparture(_ state: DetectionState) -> PendingDeparture? {
+    if case let .driving(trip) = state { return trip.pendingDeparture }
+    if case let .maybeParked(trip, _, _) = state { return trip.pendingDeparture }
+    return nil
+  }
+
+  /// Warm-up fix at 150 m accuracy confirms driving; the next good fix (40 m) 30 s later is
+  /// 800 m from the high park: the start point follows as the first effect of that fix.
+  func testPoorConfirmingFixKeepsTheDeparturePendingUntilAGoodFix() {
+    let (driving, fx) = run([
+      (100, .wake(.geofenceExit)),
+      (130, .location(fix(north: 500, at: 130, accuracy: 150))),
+    ], from: parked(.high))
+    XCTAssertEqual(fx, [.startGPS, .beginTrip(startedAt: at(100))], "no start point yet")
+    XCTAssertEqual(pendingDeparture(driving)?.until, at(250), "confirmation + 2 min")
+
+    let (still, poorFx) = reducer.reduce(driving, .location(fix(north: 650, at: 145, accuracy: 300)), now: at(145))
+    XCTAssertEqual(startPoints(poorFx), [], "another poor fix cannot judge either")
+    XCTAssertNotNil(pendingDeparture(still))
+
+    let (resolved, goodFx) = reducer.reduce(still, .location(fix(north: 800, at: 160, accuracy: 40)), now: at(160))
+    XCTAssertEqual(goodFx.first, .setTripStartPoint(expectedStart(at: 100)), "first, before the fix is recorded")
+    XCTAssertEqual(startPoints(goodFx).count, 1)
+    XCTAssertNil(pendingDeparture(resolved), "decided once")
+    let (_, laterFx) = reducer.reduce(resolved, .location(fix(north: 950, at: 175)), now: at(175))
+    XCTAssertEqual(startPoints(laterFx), [])
+  }
+
+  /// Low park: the pending decision uses the same 1 km limit.
+  func testPendingLowParkUsesTheLowLimit() {
+    let (driving, _) = run([(100, .wake(.geofenceExit)), (130, .location(fix(north: 400, at: 130, accuracy: 200)))],
+                           from: parked(.low))
+    let (_, near) = reducer.reduce(driving, .location(fix(north: 700, at: 150, accuracy: 60)), now: at(150))
+    XCTAssertEqual(startPoints(near), [expectedStart(at: 100)])
+    let (far, farFx) = reducer.reduce(driving, .location(fix(north: 1_400, at: 150, accuracy: 60)), now: at(150))
+    XCTAssertEqual(startPoints(farFx), [], "1.4 km from an 'Olası park': no straight line")
+    XCTAssertNil(pendingDeparture(far), "a judging fix decides, also negatively")
+  }
+
+  /// No usable fix within 2 min of the confirmation: the start point is dropped, a good fix
+  /// later never adds it.
+  func testPendingDepartureExpiresAfterTwoMinutes() {
+    let (driving, _) = run([(100, .wake(.geofenceExit)), (130, .location(fix(north: 500, at: 130, accuracy: 150)))],
+                           from: parked(.high))
+    let (atLimit, limitFx) = reducer.reduce(driving, .location(fix(north: 900, at: 250, accuracy: 30)), now: at(250))
+    XCTAssertEqual(startPoints(limitFx), [expectedStart(at: 100)], "exactly 2 min: still decides")
+    XCTAssertNil(pendingDeparture(atLimit))
+
+    let (expired, lateFx) = reducer.reduce(driving, .location(fix(north: 1_000, at: 251, accuracy: 30)), now: at(251))
+    XCTAssertEqual(startPoints(lateFx), [])
+    XCTAssertNil(pendingDeparture(expired))
+  }
+
+  func testNoPendingDepartureFromIdleOrWithAGoodConfirmingFix() {
+    let (fromIdle, _) = run([(100, .wake(.significantLocationChange)), (130, .location(fix(north: 200, at: 130, accuracy: 150)))],
+                            from: .idle)
+    XCTAssertNil(pendingDeparture(fromIdle))
+    let (good, _) = run([(100, .wake(.geofenceExit)), (130, .location(fix(north: 5_000, at: 130)))], from: parked(.high))
+    XCTAssertNil(pendingDeparture(good), "a good fix already decided (too far): nothing pending")
+  }
+
+  func testTripWithPendingDepartureRoundTrips() throws {
+    var trip = Trip(startedAt: t0, hadCarLink: true)
+    trip.pendingDeparture = PendingDeparture(
+      park: ParkPoint(location: parkLocation, confidence: .low, parkedAt: parkLocation.timestamp), until: at(120))
+    let data = try TraceFormat.makeEncoder().encode(DetectionState.driving(trip))
+    XCTAssertEqual(try TraceFormat.makeDecoder().decode(DetectionState.self, from: data), .driving(trip))
+  }
+
+  /// Privacy (same rule as a PARKED restore): a trace restore never carries the previous park.
+  func testTraceRestoreDropsThePreviousPark() throws {
+    let park = ParkPoint(location: parkLocation, confidence: .high, parkedAt: parkLocation.timestamp)
+    let maybe = TraceRecord(time: at(10), restore: PersistedDetectionState(
+      state: .maybeDriving(since: t0, carLink: true, departure: park), savedAt: t0))
+    XCTAssertEqual(maybe.payload, .restore(PersistedDetectionState(
+      state: .maybeDriving(since: t0, carLink: true, departure: nil), savedAt: t0)))
+
+    var trip = Trip(startedAt: t0, hadCarLink: false, buffer: [fix(north: 400, at: 5)])
+    trip.pendingDeparture = PendingDeparture(park: park, until: at(120))
+    let driving = TraceRecord(time: at(10), restore: PersistedDetectionState(state: .driving(trip), savedAt: t0, tripID: 4))
+    var expected = trip
+    expected.pendingDeparture = nil
+    XCTAssertEqual(driving.payload, .restore(PersistedDetectionState(state: .driving(expected), savedAt: t0, tripID: 4)))
+
+    for record in [maybe, driving] {
+      let line = String(decoding: try TraceFormat.encodeLine(record), as: UTF8.self)
+      XCTAssertFalse(line.lowercased().contains("departure"), line)
+      XCTAssertFalse(line.contains("1799990000"), "park time absent")
+    }
+  }
+
+  func testSetTripStartPointRoundTrips() throws {
+    let effect = Effect.setTripStartPoint(expectedStart(at: 0))
+    let data = try JSONEncoder().encode(effect)
+    XCTAssertEqual(try JSONDecoder().decode(Effect.self, from: data), effect)
   }
 
   func testTripFromIdleHasNoStartPoint() {
@@ -194,5 +308,31 @@ final class TripStartPointTests: XCTestCase {
     let withoutLow = history.filter { $0.start != at(900) }
     XCTAssertEqual(DriveStartEstimator.estimateStart(history: withoutLow, detectedAt: detected), at(1_200),
                    "the old mapping (low entries dropped) dated the start 5 min late")
+  }
+
+  /// Negative case of the history mapping: a low-confidence automotive blip (phone moved at
+  /// the desk, a lift) separated from the real drive by more than 2 min of stationary does
+  /// not pull the start earlier, although it is now kept as automotive.
+  func testIsolatedLowConfidenceAutomotiveBlipDoesNotPullTheStartEarlier() throws {
+    let blip = try XCTUnwrap(DriveStartEstimator.historyActivity(
+      automotive: true, walking: false, running: false, cycling: false, stationary: false, lowConfidence: true))
+    let still = try XCTUnwrap(DriveStartEstimator.historyActivity(
+      automotive: false, walking: false, running: false, cycling: false, stationary: true, lowConfidence: false))
+    let drive = try XCTUnwrap(DriveStartEstimator.historyActivity(
+      automotive: true, walking: false, running: false, cycling: false, stationary: false, lowConfidence: false))
+    let history = [
+      ActivitySpan(start: at(600), activity: blip),    // 20 s low-confidence blip
+      ActivitySpan(start: at(620), activity: still),   // 160 s stationary (> 2 min)
+      ActivitySpan(start: at(780), activity: drive),   // the real drive
+    ]
+    XCTAssertEqual(DriveStartEstimator.estimateStart(history: history, detectedAt: at(1_200)), at(780))
+
+    // Within the 2 min tolerance the blip would join the run (control).
+    let close = [
+      ActivitySpan(start: at(600), activity: blip),
+      ActivitySpan(start: at(620), activity: still),   // 100 s
+      ActivitySpan(start: at(720), activity: drive),
+    ]
+    XCTAssertEqual(DriveStartEstimator.estimateStart(history: close, detectedAt: at(1_200)), at(600))
   }
 }

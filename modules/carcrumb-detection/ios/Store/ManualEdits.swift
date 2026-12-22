@@ -303,6 +303,46 @@ public enum ManualEdits {
   }
 }
 
+/// Engine state after a successful manual edit (`DetectionEngine.afterManualEdit`). Pure, so
+/// it is tested with `swift test`. The state follows the store wherever it remembers a park,
+/// so `state.json` never keeps a deleted / corrected point and such a point is never restored
+/// to PARKED nor used as a trip start ("Başlangıç noktası"):
+/// - PARKED takes the current park after the edit, IDLE when none is left;
+/// - IDLE becomes PARKED only after a manual park;
+/// - MAYBE_DRIVING that came from PARKED (`departure` set) takes the current park as its
+///   departure (nil when none is left); one that came from IDLE takes a manual park only
+///   (the same rule as IDLE: an older park the engine did not consider the car's spot is not
+///   adopted by an unrelated edit);
+/// - DRIVING / MAYBE_PARKED keep the running trip (its own park follows); only a start point
+///   still pending (`Trip.pendingDeparture`) follows the store the same way.
+public enum ManualEditStatePolicy {
+  public static func state(after state: DetectionState, currentParking: ParkPoint?, manualPark: Bool) -> DetectionState {
+    switch state {
+    case .parked:
+      return currentParking.map { .parked($0) } ?? .idle
+    case .idle:
+      guard manualPark, let park = currentParking else { return .idle }
+      return .parked(park)
+    case let .maybeDriving(since, carLink, departure):
+      guard departure != nil || manualPark else { return state }
+      return .maybeDriving(since: since, carLink: carLink, departure: currentParking)
+    case var .driving(trip):
+      refresh(&trip, currentParking)
+      return .driving(trip)
+    case .maybeParked(var trip, let candidate, let walkingSince):
+      refresh(&trip, currentParking)
+      return .maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince)
+    }
+  }
+
+  /// The running trip is kept; only a still pending start point candidate
+  /// (`Trip.pendingDeparture`, first ~2 min) follows the store like `departure`.
+  private static func refresh(_ trip: inout Trip, _ currentParking: ParkPoint?) {
+    guard let pending = trip.pendingDeparture else { return }
+    trip.pendingDeparture = currentParking.map { PendingDeparture(park: $0, until: pending.until) }
+  }
+}
+
 extension StoredParking {
   /// Reducer value for this park (the engine's PARKED state). Speed unknown.
   public var parkPoint: ParkPoint {

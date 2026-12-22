@@ -20,11 +20,17 @@ final class ParkNotifier: @unchecked Sendable {
 
   private let log = os.Logger(subsystem: "app.carcrumb", category: "notification")
   private var center: UNUserNotificationCenter { .current() }
+  /// `post` checks the authorization asynchronously before adding; a `remove` in between (the
+  /// next trip began, history deleted) must win. The add and the removal are issued under the
+  /// gate's lock, so the center receives them in a consistent order: either add then remove,
+  /// or remove and no add.
+  private let gate = NotificationPostGate()
 
   /// Posts `content` now if notifications are authorized; otherwise does nothing.
   func post(_ content: ParkNotificationContent) {
     let center = self.center
-    center.getNotificationSettings { [log] settings in
+    let generation = gate.current()
+    center.getNotificationSettings { [log, gate] settings in
       let status = Self.name(of: settings.authorizationStatus)
       guard ParkNotificationPolicy.canPost(authorization: status) else {
         log.info("park notification skipped (authorization: \(status, privacy: .public))")
@@ -36,16 +42,23 @@ final class ParkNotifier: @unchecked Sendable {
       body.sound = .default
       body.threadIdentifier = "park"
       let request = UNNotificationRequest(identifier: Self.identifier, content: body, trigger: nil)
-      center.add(request) { error in
-        if error != nil { log.error("park notification failed") } else { log.info("park notification posted") }
+      let added = gate.performIfCurrent(generation) {
+        center.add(request) { error in
+          if error != nil { log.error("park notification failed") } else { log.info("park notification posted") }
+        }
       }
+      if !added { log.info("park notification skipped (removed while posting)") }
     }
   }
 
-  /// Removes a pending or delivered park notification (next trip began, history deleted).
+  /// Removes a pending or delivered park notification (next trip began, history deleted), and
+  /// cancels a post still waiting for its authorization check.
   func remove() {
-    center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
-    center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+    let center = self.center
+    gate.advance {
+      center.removePendingNotificationRequests(withIdentifiers: [Self.identifier])
+      center.removeDeliveredNotifications(withIdentifiers: [Self.identifier])
+    }
   }
 
   /// "notDetermined" | "denied" | "authorized" | "provisional".

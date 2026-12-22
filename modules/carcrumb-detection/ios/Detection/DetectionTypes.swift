@@ -134,10 +134,17 @@ public struct DetectionConfig: Equatable, Sendable {
   /// point (car moved by someone else, a missed trip): no straight line is drawn.
   public var startPointMaxDistance: Double = 3_000
   /// Same for a LOW-confidence park ("Olası park", timeout parks): the park may not be where
-  /// the car was (bus, taxi, wrong spot), so it is used only when the confirming fix is this close.
-  public var startPointMaxDistanceLowPark: Double = 300
+  /// the car was (bus, taxi, wrong spot), so it is used only when the confirming fix is this
+  /// close. 1 km (22 Dec 2026, was 300 m): the 150 m wake geofence, the late exit event and the
+  /// GPS warm-up put the first confirming fix 300–600 m from the park in the field.
+  public var startPointMaxDistanceLowPark: Double = 1_000
   /// The confirming fix needs a valid accuracy at most this large (m) to judge the distance.
   public var startPointMaxFixAccuracy: Double = 100
+  /// When the confirming fix cannot judge the distance (accuracy invalid or above
+  /// `startPointMaxFixAccuracy`, typical right after the GPS warm-up), the departure stays
+  /// pending (`Trip.pendingDeparture`) and the first fix with a usable accuracy within this long
+  /// (s) after the driving confirmation decides instead (`Effect.setTripStartPoint`).
+  public var startPointPendingWindow: TimeInterval = 120
 
   public init() {}
 }
@@ -191,6 +198,10 @@ public struct Trip: Equatable, Sendable {
   /// CMPedometer available and authorized (engine-fed `.pedometerAvailability`). nil = unknown
   /// (older state, not fed yet): the "Adım şartı" is skipped, as when false.
   public var pedometerAvailable: Bool?
+  /// "Başlangıç noktası": the departure park whose distance the confirming fix could not judge
+  /// (poor accuracy). Decided by the first usable fix until `until`, then dropped. Never set
+  /// for a short-stop split. Contains the park's coordinates (never in a trace restore).
+  public var pendingDeparture: PendingDeparture?
 
   public init(
     startedAt: Date,
@@ -207,7 +218,8 @@ public struct Trip: Equatable, Sendable {
     pendingStop: PendingStop? = nil,
     gpsDegraded: Bool = false,
     candidateExcludedSince: Date? = nil,
-    pedometerAvailable: Bool? = nil
+    pedometerAvailable: Bool? = nil,
+    pendingDeparture: PendingDeparture? = nil
   ) {
     self.startedAt = startedAt
     self.hadCarLink = hadCarLink
@@ -224,6 +236,7 @@ public struct Trip: Equatable, Sendable {
     self.gpsDegraded = gpsDegraded
     self.candidateExcludedSince = candidateExcludedSince
     self.pedometerAvailable = pedometerAvailable
+    self.pendingDeparture = pendingDeparture
   }
 
   /// Start of the current standstill for the stationary timeouts; also the trip end they write.
@@ -233,7 +246,7 @@ public struct Trip: Equatable, Sendable {
 extension Trip: Codable {
   private enum CodingKeys: String, CodingKey {
     case startedAt, hadCarLink, buffer, carLinkConnected, lastMovingAt, stoppedAt, lastStopFix, lastApproachFix, lastActivity, anchor
-    case stopEvidence, pendingStop, gpsDegraded, candidateExcludedSince, pedometerAvailable
+    case stopEvidence, pendingStop, gpsDegraded, candidateExcludedSince, pedometerAvailable, pendingDeparture
   }
 
   /// Fields added after the first version are optional on decode, so a `state.json` written
@@ -257,7 +270,8 @@ extension Trip: Codable {
       pendingStop: try c.decodeIfPresent(PendingStop.self, forKey: .pendingStop),
       gpsDegraded: try c.decodeIfPresent(Bool.self, forKey: .gpsDegraded) ?? false,
       candidateExcludedSince: try c.decodeIfPresent(Date.self, forKey: .candidateExcludedSince),
-      pedometerAvailable: try c.decodeIfPresent(Bool.self, forKey: .pedometerAvailable))
+      pedometerAvailable: try c.decodeIfPresent(Bool.self, forKey: .pedometerAvailable),
+      pendingDeparture: try c.decodeIfPresent(PendingDeparture.self, forKey: .pendingDeparture))
   }
 
   public func encode(to encoder: Encoder) throws {
@@ -277,6 +291,20 @@ extension Trip: Codable {
     try c.encode(gpsDegraded, forKey: .gpsDegraded)
     try c.encodeIfPresent(candidateExcludedSince, forKey: .candidateExcludedSince)
     try c.encodeIfPresent(pedometerAvailable, forKey: .pedometerAvailable)
+    try c.encodeIfPresent(pendingDeparture, forKey: .pendingDeparture)
+  }
+}
+
+/// "Başlangıç noktası" (22 Dec 2026): a departure park waiting for a fix that can judge its
+/// distance (see `DetectionConfig.startPointPendingWindow`).
+public struct PendingDeparture: Equatable, Codable, Sendable {
+  public var park: ParkPoint
+  /// Last reducer time at which a fix may still decide it (driving confirmation + the window).
+  public var until: Date
+
+  public init(park: ParkPoint, until: Date) {
+    self.park = park
+    self.until = until
   }
 }
 
@@ -537,6 +565,11 @@ public enum Effect: Equatable, Codable, Sendable {
   /// and the distance include the leg the late wake missed ("Başlangıç noktası", 22 Dec 2026).
   /// nil: the route starts at the first recorded fix as before (always for a short-stop split).
   case beginTrip(startedAt: Date, startPoint: LocationSample? = nil)
+  /// "Başlangıç noktası", deferred: the confirming fix could not judge the distance to the
+  /// departure park and a later usable fix of the same trip did. Stored as the route's first
+  /// point like `beginTrip(startPoint:)` (timestamp = the trip start). First in its effect list,
+  /// so it is applied before the fix that decided it is recorded.
+  case setTripStartPoint(LocationSample)
   case endTrip(status: TripStatus, endedAt: Date)
   /// Storage must not overwrite a high-confidence park with a low one and keeps the last 3.
   /// Follows the trip's `endTrip`; for an `uncertain` trip it is always low. Always followed by

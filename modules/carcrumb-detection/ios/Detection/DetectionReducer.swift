@@ -64,7 +64,10 @@ import Foundation
 /// - "Başlangıç noktası" (22 Dec 2026): MAYBE_DRIVING entered from PARKED carries that park
 ///   (`departure`). When driving is confirmed, `beginTrip` carries it as `startPoint` (the
 ///   route's first point) if the confirming fix is within `startPointMaxDistance` of a high park
-///   or `startPointMaxDistanceLowPark` of a low one (`startPoint(departure:…)`). Unconfirmed
+///   or `startPointMaxDistanceLowPark` of a low one (`startPoint(departure:…)`). A confirming
+///   fix that cannot judge the distance (accuracy invalid or > `startPointMaxFixAccuracy`)
+///   leaves the park pending (`Trip.pendingDeparture`): the first usable fix in DRIVING within
+///   `startPointPendingWindow` decides with the same limits (`setTripStartPoint`). Unconfirmed
 ///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
 ///   not forget where the car is. Short-stop splits never carry a start point.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
@@ -94,7 +97,15 @@ public struct DetectionReducer: Sendable {
     case let .maybeDriving(since, carLink, departure):
       return reduceMaybeDriving(since: since, carLink: carLink, departure: departure, event, now: now)
     case let .driving(trip):
-      return reduceDriving(trip, event, now: now)
+      guard case let .location(sample) = event, trip.pendingDeparture != nil else {
+        return reduceDriving(trip, event, now: now)
+      }
+      var resolved = trip
+      let start = resolvePendingDeparture(&resolved, fix: sample, now: now)
+      let (next, effects) = reduceDriving(resolved, event, now: now)
+      // First: the start point is the route's first point, before this fix and before any
+      // endTrip in the same list flushes the route.
+      return (next, (start.map { [$0] } ?? []) + effects)
     case let .maybeParked(trip, candidate, walkingSince):
       return reduceMaybeParked(trip, candidate: candidate, walkingSince: walkingSince, event, now: now)
     }
@@ -127,10 +138,14 @@ public struct DetectionReducer: Sendable {
     case let .location(sample) where sample.speed >= config.drivingSpeed:
       // Speed confirms driving. True start time is refined later from Core Motion history
       // (queryActivityStarting), outside the reducer. No clearGeofence here (Karar D).
-      let trip = Trip(startedAt: since, hadCarLink: carLink, buffer: [sample],
+      var trip = Trip(startedAt: since, hadCarLink: carLink, buffer: [sample],
                       carLinkConnected: carLink, lastMovingAt: now,
                       lastStopFix: isGoodFix(sample) ? sample : nil, lastApproachFix: sample)
       let start = startPoint(departure: departure, confirmingFix: sample, tripStart: since)
+      if let departure, !canJudgeStartDistance(sample) {
+        // GPS still warming up: a later usable fix of this trip decides (`resolvePendingDeparture`).
+        trip.pendingDeparture = PendingDeparture(park: departure, until: now.addingTimeInterval(config.startPointPendingWindow))
+      }
       return (.driving(trip), [.beginTrip(startedAt: since, startPoint: start)])
     case let .carLink(connected):
       return (.maybeDriving(since: since, carLink: connected, departure: departure), [])
@@ -149,12 +164,31 @@ public struct DetectionReducer: Sendable {
   /// the reducer's trip start, kept before the confirming fix (route order). nil otherwise.
   func startPoint(departure: ParkPoint?, confirmingFix fix: LocationSample, tripStart: Date) -> LocationSample? {
     guard let park = departure else { return nil }
-    guard fix.accuracy >= 0, fix.accuracy <= config.startPointMaxFixAccuracy else { return nil }
+    guard canJudgeStartDistance(fix) else { return nil }
     let limit = park.confidence == .high ? config.startPointMaxDistance : config.startPointMaxDistanceLowPark
     guard fix.distance(to: park.location) <= limit else { return nil }
     var point = park.location
     point.timestamp = min(tripStart, fix.timestamp.addingTimeInterval(-1))
     return point
+  }
+
+  /// A fix whose accuracy is valid and at most `startPointMaxFixAccuracy`.
+  func canJudgeStartDistance(_ fix: LocationSample) -> Bool {
+    fix.accuracy >= 0 && fix.accuracy <= config.startPointMaxFixAccuracy
+  }
+
+  /// Deferred "Başlangıç noktası": in DRIVING, the first fix that can judge the distance to a
+  /// pending departure park decides it (`setTripStartPoint` when within the limit, nothing
+  /// otherwise); a fix after `until` drops it. Fixes that cannot judge leave it pending.
+  private func resolvePendingDeparture(_ trip: inout Trip, fix: LocationSample, now: Date) -> Effect? {
+    guard let pending = trip.pendingDeparture else { return nil }
+    guard now <= pending.until else {
+      trip.pendingDeparture = nil
+      return nil
+    }
+    guard canJudgeStartDistance(fix) else { return nil }
+    trip.pendingDeparture = nil
+    return startPoint(departure: pending.park, confirmingFix: fix, tripStart: trip.startedAt).map { .setTripStartPoint($0) }
   }
 
   // MARK: DRIVING

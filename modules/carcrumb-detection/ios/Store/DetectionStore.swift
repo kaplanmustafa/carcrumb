@@ -40,6 +40,12 @@ public protocol DetectionStore: AnyObject {
   /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome.
   @discardableResult
   func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome
+  /// Called for every park whose `saveParking` was deferred (threw `.unavailable`) when the
+  /// buffer is replayed, with the replay's outcome (nil: the write failed). Runs synchronously
+  /// inside the store call that opened the database (engine queue): the handler must not call
+  /// back into the store or the engine synchronously (the engine re-dispatches). Stores that
+  /// never defer (in-memory) never call it (default implementation).
+  func setDeferredParkingHandler(_ handler: @escaping (ParkPoint, ParkingWriteOutcome?) -> Void)
   /// Launch housekeeping: trips still open (no status) other than `tripID` were orphaned by a
   /// process death between `beginTrip` and the state save, or by a dropped buffered `endTrip`.
   /// They are closed as `uncertain` (out of statistics, like any trip we cannot vouch for),
@@ -190,6 +196,9 @@ public protocol DetectionStore: AnyObject {
 }
 
 extension DetectionStore {
+  /// Never deferring stores ignore the handler.
+  public func setDeferredParkingHandler(_ handler: @escaping (ParkPoint, ParkingWriteOutcome?) -> Void) {}
+
   /// Manual park without a named trip (12 h rule, see the protocol requirement).
   @discardableResult
   public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {

@@ -50,7 +50,10 @@ import Foundation
 // - `pedometerAvailability` events (21 Dec 2026, "Adım şartı"): CMPedometer available and
 //   authorized. A reducer input; copied unchanged.
 // - `restore` records may carry the trip's `stopEvidence` / `pendingStop` / `gpsDegraded` /
-//   `candidateExcludedSince` (optional keys).
+//   `candidateExcludedSince` (optional keys). They never carry the previous park: a
+//   MAYBE_DRIVING restore is written with `departure` removed and a trip without
+//   `pendingDeparture` ("Başlangıç noktası", 22 Dec 2026), so replay of such a restore has no
+//   start point and an unconfirmed wake replays back to IDLE (IDLE and PARKED reduce alike).
 //
 // Blank lines are ignored. Traces contain raw coordinates: they stay on the device
 // (Application Support/traces, excluded from backup) and are never logged or uploaded.
@@ -75,15 +78,26 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     self.payload = .event(event)
   }
 
-  /// Picks the privacy-preserving form: full state only for an open trip.
+  /// Picks the privacy-preserving form: full state only for an open trip, and even then
+  /// without the previous park's coordinates (MAYBE_DRIVING `departure`, the trip's
+  /// `pendingDeparture`), like a PARKED / IDLE restore.
   public init(time: Date, restore persisted: PersistedDetectionState) {
     self.time = time
+    var stripped = persisted
     switch persisted.state {
     case .idle, .parked:
       self.payload = .restoreResting(stateName: persisted.state.name, savedAt: persisted.savedAt)
-    case .maybeDriving, .driving, .maybeParked:
-      self.payload = .restore(persisted)
+      return
+    case let .maybeDriving(since, carLink, _):
+      stripped.state = .maybeDriving(since: since, carLink: carLink, departure: nil)
+    case var .driving(trip):
+      trip.pendingDeparture = nil
+      stripped.state = .driving(trip)
+    case .maybeParked(var trip, let candidate, let walkingSince):
+      trip.pendingDeparture = nil
+      stripped.state = .maybeParked(trip: trip, candidate: candidate, walkingSince: walkingSince)
     }
+    self.payload = .restore(stripped)
   }
 
   public init(time: Date, route: AudioRouteTrace) {
