@@ -76,7 +76,12 @@ export function SettingsPage({
               ? 'Park bildirimi için bildirim izni gerekir. Anahtarı açtığında izin istenir.'
               : 'Otomatik park kaydedilince kısa bir bildirim gelir; adres ya da konum içermez.'
         }>
-        <ToggleRow label="Park bildirimi" value={parkNotifications} onChange={onParkNotificationsChange} />
+        {/* Never asked: shown off, so switching it on is the tap that asks for permission. */}
+        <ToggleRow
+          label="Park bildirimi"
+          value={parkNotifications && notificationAuth !== 'notDetermined'}
+          onChange={onParkNotificationsChange}
+        />
       </Section>
 
       <Section

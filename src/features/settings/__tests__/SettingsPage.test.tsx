@@ -127,6 +127,11 @@ describe('SettingsPage park notifications (DECISIONS "Park bildirimi")', () => {
     expect(toggle(render({ parkNotifications: false }))[0].props.value).toBe(false);
   });
 
+  it('never asked → switch shown off even if the setting is on, so turning it on asks', () => {
+    expect(toggle(render({ parkNotifications: true, notificationAuth: 'notDetermined' }))[0].props.value).toBe(false);
+    expect(toggle(render({ parkNotifications: true, notificationAuth: 'denied' }))[0].props.value).toBe(true);
+  });
+
   it('passes the switch change up', () => {
     const r = render({ parkNotifications: true });
     (toggle(r)[0].props.onChange as (v: boolean) => void)(false);
