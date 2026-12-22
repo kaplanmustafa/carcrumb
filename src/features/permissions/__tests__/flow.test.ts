@@ -8,6 +8,7 @@ const fresh: PermissionSnapshot = {
   motionAsked: false,
   alwaysAsked: false,
   notifications: 'authorized',
+  notificationsAsked: false,
 };
 const snap = (over: Partial<PermissionSnapshot>): PermissionSnapshot => ({ ...fresh, ...over });
 
@@ -71,6 +72,11 @@ describe('nextOnboardingStep: park notifications (DECISIONS "Park bildirimi")', 
     }
     // Location Services off: the location step is skipped, notifications too.
     expect(nextOnboardingStep({ ...decided, location: 'notDetermined', servicesEnabled: false, notifications: 'notDetermined' })).toBe('done');
+  });
+
+  it('the asked mark keeps it from coming back after a failed / timed-out request', () => {
+    expect(nextOnboardingStep({ ...decided, notifications: 'notDetermined', notificationsAsked: true })).toBe('done');
+    expect(nextOnboardingStep({ ...decided, location: 'whenInUse', notifications: 'notDetermined', notificationsAsked: true })).toBe('done');
   });
 
   it('comes after location, motion and the Always upgrade', () => {

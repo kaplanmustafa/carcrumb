@@ -46,7 +46,7 @@ describe('requestedPreview with EXPO_PUBLIC_PREVIEW=1', () => {
     process.env[ENV] = '1';
   });
 
-  it.each([['states'], ['components'], ['permission']])('allowed value %p is returned', (value) => {
+  it.each([['states'], ['components'], ['permission'], ['motion'], ['always'], ['notifications']])('allowed value %p is returned', (value) => {
     settingsGet.mockReturnValue(value);
     expect(load().requestedPreview()).toBe(value);
     expect(settingsGet).toHaveBeenCalledWith('previewScreen');

@@ -1,5 +1,5 @@
 /** SettingsPage logic (design components are stubs; see src/__testutils__/elementTree.ts). */
-import type { CarDeviceRecord } from '../../../../modules/carcrumb-detection';
+import type { CarDeviceRecord, NotificationAuthorization } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts } from '../../../__testutils__/elementTree';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
@@ -16,7 +16,7 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
     carDevices: [] as CarDeviceRecord[] | null | 'failed',
     onRemoveCarDevice: jest.fn(),
     parkNotifications: true,
-    notificationsDenied: false,
+    notificationAuth: 'authorized' as NotificationAuthorization | null,
     onParkNotificationsChange: jest.fn(),
     ...over,
   };
@@ -133,15 +133,26 @@ describe('SettingsPage park notifications (DECISIONS "Park bildirimi")', () => {
     expect(r.props.onParkNotificationsChange).toHaveBeenCalledWith(false);
   });
 
-  it('footer: says no address/location while allowed; points to iOS Settings when denied', () => {
-    expect(section(render()).props.footer).toMatch(/adres ya da konum içermez/);
-    const denied = section(render({ notificationsDenied: true })).props.footer as string;
+  it('footer: says no address/location while allowed (also provisional / unreadable / loading)', () => {
+    for (const notificationAuth of ['authorized', 'provisional', null] as const) {
+      expect(section(render({ notificationAuth })).props.footer).toMatch(/adres ya da konum içermez/);
+    }
+  });
+
+  it('footer: points to iOS Settings when denied', () => {
+    const denied = section(render({ notificationAuth: 'denied' })).props.footer as string;
     expect(denied).toMatch(/Bildirim izni kapalı/);
-    expect(denied).toMatch(/Ayarlar/);
+    expect(denied).toMatch(/iPhone Ayarlar/);
+  });
+
+  it('footer: never asked → says the switch asks for the permission', () => {
+    expect(section(render({ notificationAuth: 'notDetermined' })).props.footer).toBe(
+      'Park bildirimi için bildirim izni gerekir. Anahtarı açtığında izin istenir.',
+    );
   });
 
   it('the switch stays usable when denied (the setting is kept for later)', () => {
-    expect(toggle(render({ notificationsDenied: true, parkNotifications: true }))[0].props.value).toBe(true);
+    expect(toggle(render({ notificationAuth: 'denied', parkNotifications: true }))[0].props.value).toBe(true);
   });
 
   it('comes after car devices and before privacy', () => {

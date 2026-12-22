@@ -162,6 +162,7 @@ describe('useHomeData', () => {
       motionAsked: false,
       alwaysAsked: false,
       notifications: 'authorized',
+      notificationsAsked: false,
     });
     expect(mockModule.addListener).toHaveBeenCalledWith('onStateChange', expect.any(Function));
     expect(mockAppState.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
@@ -346,6 +347,15 @@ describe('useHomeData', () => {
       await h.refresh();
       expect(h.data.notifications).toBe('denied');
       expect(mockModule.getNotificationAuthorization).toHaveBeenCalledTimes(2);
+    });
+
+    it('the "asked" mark is read initially and on every refresh', async () => {
+      const h = mount();
+      expect(h.data.notificationsAsked).toBe(false);
+      await flush();
+      mockDefaults['carcrumb.permissionAsked.notifications'] = true;
+      await h.refresh();
+      expect(h.data.notificationsAsked).toBe(true);
     });
 
     it('a failed read gives null and never blocks the rest of the data', async () => {
