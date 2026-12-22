@@ -185,7 +185,7 @@ export function HomeScreen({
         </Section>
       ) : null}
 
-      <Section title="Durum" footer="Konum verilerin yalnızca bu cihazda kalır.">
+      <Section title="Durum" footer="Konum verilerin yalnızca bu iPhone'da kalır.">
         <StatusLabel title={state.title} iconName={state.iconName} tone={state.tone} />
         <Txt tone="secondary">{state.description}</Txt>
       </Section>

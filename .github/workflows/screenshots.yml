@@ -6,6 +6,11 @@ name: Screenshots
 # Manual only (Actions → Screenshots → Run workflow): run when someone wants to see the UI.
 on:
   workflow_dispatch:
+    inputs:
+      store:
+        description: App Store set (6.9-inch iPhone Pro Max, light, store screens only)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +26,7 @@ jobs:
     env:
       EXPO_PUBLIC_PREVIEW: '1'
       BUNDLE_ID: app.carcrumb.ios
+      STORE: ${{ inputs.store }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,11 +52,12 @@ jobs:
       - name: Boot an iPhone simulator
         run: |
           UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
+          import json, os, sys
           d = json.load(sys.stdin)["devices"]
           ios = sorted((k for k in d if "iOS" in k), key=lambda k: [int(x) for x in k.rsplit("iOS-", 1)[1].split("-")])
           for rt in reversed(ios):
-              phones = [x for x in d[rt] if x["name"].startswith("iPhone") and "Pro" in x["name"] and "Max" not in x["name"]]
+              store = os.environ.get("STORE") == "true"
+              phones = [x for x in d[rt] if x["name"].startswith("iPhone") and "Pro" in x["name"] and ("Max" in x["name"]) == store]
               if phones:
                   print(phones[-1]["udid"]); break
           ')
@@ -78,6 +85,17 @@ jobs:
             sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
           }
+          if [ "$STORE" = "true" ]; then
+            shot store-1-home-parked   light large home-parked
+            shot store-2-history       light large history
+            shot store-3-trip          light large store-trip
+            shot store-4-home-dark     dark  large home-parked
+            shot store-5-home-off      light large home-off
+            shot store-6-always        light large always
+            sips -g pixelWidth screenshots/store-1-home-parked.png | grep -q 'pixelWidth: 1320' || { echo "Not a 6.9-inch screen (need 1320 px wide)"; exit 1; }
+            ls -la screenshots
+            exit 0
+          fi
           shot 01-home-light            light large app
           shot 02-states-light          light large states
           shot 03-states-dark           dark  large states

@@ -27,7 +27,8 @@ export type PreviewScreen =
   | 'home-low'
   | 'home-off'
   | 'history'
-  | 'trip';
+  | 'trip'
+  | 'store-trip';
 
 const SCREENS: readonly PreviewScreen[] = [
   'states',
@@ -40,6 +41,7 @@ const SCREENS: readonly PreviewScreen[] = [
   'home-off',
   'history',
   'trip',
+  'store-trip',
 ];
 
 /** The preview screen requested for this launch, or null for the real app. */
@@ -139,7 +141,30 @@ const previewRoute = Array.from({ length: 40 }, (_, i) => {
   return { latitude: 41.0 + 0.02 * Math.sin(a), longitude: -40.0 + 0.03 * (1 - Math.cos(a)), timestamp: minutesAgo(40 - (28 * i) / 39) };
 });
 
-function HistoryPreview({ withTrip }: { withTrip: boolean }) {
+/**
+ * App Store screenshot only (user decision, 21 Dec 2026): an invented drive along İzmir's Kordon
+ * (Atatürk Caddesi), a public seafront road, so the map shows a city instead of open ocean.
+ * Not anyone's real data; the synthetic-box rule for fixtures/traces is unaffected.
+ */
+const storeRouteCorners = [
+  [38.4189, 27.1287],
+  [38.4232, 27.1308],
+  [38.4286, 27.1362],
+  [38.433, 27.1392],
+  [38.4378, 27.142],
+  [38.441, 27.144],
+] as const;
+const storeRoute = storeRouteCorners.flatMap(([lat, lon], i) => {
+  if (i === storeRouteCorners.length - 1) return [];
+  const [nextLat, nextLon] = storeRouteCorners[i + 1];
+  return Array.from({ length: 8 }, (_, j) => ({
+    latitude: lat + ((nextLat - lat) * j) / 8,
+    longitude: lon + ((nextLon - lon) * j) / 8,
+    timestamp: minutesAgo(40 - (28 * (i * 8 + j)) / 40),
+  }));
+});
+
+function HistoryPreview({ withTrip, store = false }: { withTrip: boolean; store?: boolean }) {
   const path = withTrip ? [HISTORY, tripValue(5)] : [HISTORY];
   return (
     <HomeScreen
@@ -152,7 +177,12 @@ function HistoryPreview({ withTrip }: { withTrip: boolean }) {
         destinations: (
           <>
             <HistoryPage trips={previewTrips} loaded />
-            {withTrip ? <TripPage trip={previewTrips[0]} route={{ status: 'ready', points: previewRoute }} /> : null}
+            {withTrip ? (
+              <TripPage
+                trip={store ? { ...previewTrips[0], distanceMeters: 3_100 } : previewTrips[0]}
+                route={{ status: 'ready', points: store ? storeRoute : previewRoute }}
+              />
+            ) : null}
           </>
         ),
       }}
@@ -166,6 +196,7 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
   if (screen === 'always') return <OnboardingScreen step="always" onContinue={noop} />;
   if (screen === 'history') return <HistoryPreview withTrip={false} />;
   if (screen === 'trip') return <HistoryPreview withTrip />;
+  if (screen === 'store-trip') return <HistoryPreview withTrip store />;
   if (screen === 'home-parked' || screen === 'home-low' || screen === 'home-off') {
     return <HomeScreen data={homeData(screen)} actions={previewActions} />;
   }
