@@ -59,6 +59,7 @@ const mockModule = {
   listRecentParkings: jest.fn(),
   listTrips: jest.fn(),
   getCarDeviceSuggestion: jest.fn(),
+  getNotificationAuthorization: jest.fn(),
   addListener: jest.fn(),
 };
 // Getters: the factory runs when the hook module is imported, before these consts are set.
@@ -131,6 +132,7 @@ beforeEach(() => {
   mockModule.listRecentParkings.mockResolvedValue([park]);
   mockModule.listTrips.mockResolvedValue([trip]);
   mockModule.getCarDeviceSuggestion.mockResolvedValue(null);
+  mockModule.getNotificationAuthorization.mockResolvedValue('authorized');
   mockModule.addListener.mockImplementation((_name: string, fn: () => void) => {
     stateListener = fn;
     return stateSub;
@@ -159,6 +161,7 @@ describe('useHomeData', () => {
       storeUnavailable: false,
       motionAsked: false,
       alwaysAsked: false,
+      notifications: 'authorized',
     });
     expect(mockModule.addListener).toHaveBeenCalledWith('onStateChange', expect.any(Function));
     expect(mockAppState.addEventListener).toHaveBeenCalledWith('change', expect.any(Function));
@@ -326,6 +329,43 @@ describe('useHomeData', () => {
       stateListener!(); // native emits onStateChange after answerCarDevice
       await flush();
       expect(h.data.carSuggestion).toBeNull();
+    });
+  });
+
+  describe('notification permission (DECISIONS "Park bildirimi")', () => {
+    it('is null before the first read', () => {
+      expect(mount().data.notifications).toBeNull();
+    });
+
+    it('read on mount and again on every refresh (after the onboarding dialog)', async () => {
+      mockModule.getNotificationAuthorization.mockResolvedValue('notDetermined');
+      const h = mount();
+      await flush();
+      expect(h.data.notifications).toBe('notDetermined');
+      mockModule.getNotificationAuthorization.mockResolvedValue('denied');
+      await h.refresh();
+      expect(h.data.notifications).toBe('denied');
+      expect(mockModule.getNotificationAuthorization).toHaveBeenCalledTimes(2);
+    });
+
+    it('a failed read gives null and never blocks the rest of the data', async () => {
+      mockModule.getNotificationAuthorization.mockRejectedValue(new Error('UNUserNotificationCenter'));
+      const h = mount();
+      await flush();
+      expect(h.data).toMatchObject({ loaded: true, notifications: null, parking: park, trips: [trip], storeUnavailable: false });
+    });
+
+    it('an older refresh finishing last does not overwrite a newer status', async () => {
+      const h = mount();
+      await flush();
+      let resolveA!: (a: string) => void;
+      mockModule.getNotificationAuthorization.mockReturnValueOnce(new Promise((r) => (resolveA = r)));
+      const a = h.refresh();
+      mockModule.getNotificationAuthorization.mockResolvedValueOnce('authorized');
+      await h.refresh();
+      resolveA('notDetermined');
+      await a;
+      expect(h.data.notifications).toBe('authorized');
     });
   });
 

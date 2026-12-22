@@ -25,6 +25,10 @@ const mockModule = {
   listCarDevices: jest.fn(),
   removeCarDevice: jest.fn(),
   answerCarDevice: jest.fn(),
+  getNotificationAuthorization: jest.fn(),
+  requestNotificationAuthorization: jest.fn(),
+  getParkNotificationsEnabled: jest.fn(),
+  setParkNotificationsEnabled: jest.fn(),
 };
 jest.mock('../../../../modules/carcrumb-detection', () => ({
   __esModule: true,
@@ -57,7 +61,7 @@ const mockHome = {
   data: {
     loaded: true,
     state: 'IDLE',
-    diagnostics: null, // engine not running → home screen, no onboarding
+    diagnostics: null as unknown, // engine not running → home screen, no onboarding
     parking: null,
     recentParkings: [],
     trips: [],
@@ -65,6 +69,7 @@ const mockHome = {
     storeUnavailable: false,
     motionAsked: true,
     alwaysAsked: true,
+    notifications: 'authorized' as string | null,
   },
   refresh: jest.fn(),
 };
@@ -112,6 +117,10 @@ beforeEach(() => {
   mockModule.getRouteRetention.mockReturnValue('twelveMonths');
   mockModule.listCarDevices.mockResolvedValue([]);
   mockHome.data.carSuggestion = null;
+  mockHome.data.diagnostics = null;
+  mockHome.data.notifications = 'authorized';
+  mockModule.getParkNotificationsEnabled.mockReturnValue(true);
+  mockModule.getNotificationAuthorization.mockResolvedValue('authorized');
 });
 
 describe('Root navigation', () => {
@@ -152,6 +161,9 @@ describe('PushedSettings', () => {
       onDeleteHistory: () => void;
       carDevices: { uid: string; name: string; decidedAt: number; isCar: boolean }[] | null | 'failed';
       onRemoveCarDevice: (uid: string) => void;
+      parkNotifications: boolean;
+      notificationsDenied: boolean;
+      onParkNotificationsChange: (on: boolean) => void;
     };
     return { render, onDeleted, rootOnHistoryDeleted: onHistoryDeleted };
   }
@@ -228,6 +240,48 @@ describe('PushedSettings', () => {
     await flush();
     expect(render().deleteStatus).toBe('done');
     expect(mockModule.deleteAllHistory).toHaveBeenCalledTimes(2);
+  });
+
+  describe('park notifications (DECISIONS "Park bildirimi")', () => {
+    it('shows the stored setting', () => {
+      mockModule.getParkNotificationsEnabled.mockReturnValue(false);
+      expect(mount().render().parkNotifications).toBe(false);
+    });
+
+    it('denied only after the permission read says denied; read once on mount', async () => {
+      mockModule.getNotificationAuthorization.mockResolvedValue('denied');
+      const { render } = mount();
+      expect(render().notificationsDenied).toBe(false);
+      await flush();
+      expect(render().notificationsDenied).toBe(true);
+      expect(mockModule.getNotificationAuthorization).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['authorized', 'provisional', 'notDetermined'])('%s → not denied', async (status) => {
+      mockModule.getNotificationAuthorization.mockResolvedValue(status);
+      const { render } = mount();
+      render();
+      await flush();
+      expect(render().notificationsDenied).toBe(false);
+    });
+
+    it('a failed permission read keeps the footer neutral, no unhandled rejection', async () => {
+      mockModule.getNotificationAuthorization.mockRejectedValue(new Error('center'));
+      const { render } = mount();
+      render();
+      await flush();
+      expect(render().notificationsDenied).toBe(false);
+    });
+
+    it('switch change: shown at once and stored in the engine', () => {
+      const { render } = mount();
+      render().onParkNotificationsChange(false);
+      expect(render().parkNotifications).toBe(false);
+      expect(mockModule.setParkNotificationsEnabled).toHaveBeenCalledWith(false);
+      render().onParkNotificationsChange(true);
+      expect(render().parkNotifications).toBe(true);
+      expect(mockModule.setParkNotificationsEnabled).toHaveBeenLastCalledWith(true);
+    });
   });
 
   describe('car devices (DECISIONS "Araç Bluetooth\'u")', () => {
@@ -318,5 +372,51 @@ describe('Root: "Bu senin araban mı?" answer', () => {
     await flush();
     expect(mockHome.refresh).toHaveBeenCalledTimes(1);
     expect(mockHistory.refresh).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Root: notifications onboarding step (DECISIONS "Park bildirimi")', () => {
+  const diag = (authorization: string) => ({
+    location: { authorization, servicesEnabled: true },
+    motion: { authorization: 'authorized', available: true },
+  });
+  const rootEl = () => {
+    const Root = (App() as El).type as () => El;
+    return harness.render(Root);
+  };
+
+  it('location always + notDetermined → notifications screen; Devam asks iOS, then refreshes', async () => {
+    mockHome.data.diagnostics = diag('always');
+    mockHome.data.notifications = 'notDetermined';
+    mockModule.requestNotificationAuthorization.mockResolvedValue('authorized');
+    const el = rootEl();
+    expect(el.props.step).toBe('notifications');
+    (el.props.onContinue as () => void)();
+    expect(mockModule.requestNotificationAuthorization).toHaveBeenCalledTimes(1);
+    expect(mockModule.requestWhenInUseAuthorization).not.toHaveBeenCalled();
+    await flush();
+    expect(mockHome.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed request still refreshes (no unhandled rejection)', async () => {
+    mockHome.data.diagnostics = diag('always');
+    mockHome.data.notifications = 'notDetermined';
+    mockModule.requestNotificationAuthorization.mockRejectedValue(new Error('center'));
+    (rootEl().props.onContinue as () => void)();
+    await flush();
+    expect(mockHome.refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['always', 'authorized'],
+    ['always', 'denied'],
+    ['always', null],
+    ['denied', 'notDetermined'],
+  ])('location %s + notifications %s → home screen', (location, notifications) => {
+    mockHome.data.diagnostics = diag(location);
+    mockHome.data.notifications = notifications;
+    const el = rootEl();
+    expect(el.props.step).toBeUndefined();
+    expect(el.props.navigation).toBeDefined();
   });
 });
