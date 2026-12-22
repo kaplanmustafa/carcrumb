@@ -66,8 +66,12 @@ import Foundation
 ///   route's first point) if the confirming fix is within `startPointMaxDistance` of a high park
 ///   or `startPointMaxDistanceLowPark` of a low one (`startPoint(departure:…)`). A confirming
 ///   fix that cannot judge the distance (accuracy invalid or > `startPointMaxFixAccuracy`)
-///   leaves the park pending (`Trip.pendingDeparture`): the first usable fix in DRIVING within
-///   `startPointPendingWindow` decides with the same limits (`setTripStartPoint`). Unconfirmed
+///   leaves the park pending (`Trip.pendingDeparture`): the first usable fix of the same trip
+///   that the engine records as a route point (a fix reduced in DRIVING, or one that brings
+///   MAYBE_PARKED back to DRIVING) within `startPointPendingWindow` decides with the same limits
+///   (`setTripStartPoint`, emitted before that fix is appended). Walking fixes that keep
+///   MAYBE_PARKED do not decide; the fix that splits a trip at a short stop belongs to the new
+///   trip and decides nothing; a fix after the window drops the pending park. Unconfirmed
 ///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
 ///   not forget where the car is. Short-stop splits never carry a start point.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
@@ -103,12 +107,35 @@ public struct DetectionReducer: Sendable {
       var resolved = trip
       let start = resolvePendingDeparture(&resolved, fix: sample, now: now)
       let (next, effects) = reduceDriving(resolved, event, now: now)
+      // A short-stop split: the fix belongs to the new trip (which never has a start point),
+      // so it does not decide the old trip's start either.
+      if effects.contains(where: \.isBeginTrip) { return (next, effects) }
       // First: the start point is the route's first point, before this fix and before any
       // endTrip in the same list flushes the route.
       return (next, (start.map { [$0] } ?? []) + effects)
     case let .maybeParked(trip, candidate, walkingSince):
-      return reduceMaybeParked(trip, candidate: candidate, walkingSince: walkingSince, event, now: now)
+      let (next, effects) = reduceMaybeParked(trip, candidate: candidate, walkingSince: walkingSince, event, now: now)
+      return decidePendingDepartureOnReturn(from: trip, event, next: next, effects: effects, now: now)
     }
+  }
+
+  /// MAYBE_PARKED → DRIVING on the same trip because of a fix (vehicle-speed fix, or the
+  /// timeout with the car link connected while a fix is reduced): the engine records that fix
+  /// as a route point right after this reduction, so a pending departure must be decided now
+  /// or `seedStart` would later find the route non-empty and the start point would be lost.
+  /// The decision comes first in the effect list (after `stopAltimeter`, which `reduce` puts
+  /// first), before the fix is appended. Fixes that keep MAYBE_PARKED (walking, not route
+  /// points), end the trip (park) or split it (new trip) do not decide; `resolvePendingDeparture`
+  /// rules (accuracy, window expiry) are unchanged.
+  private func decidePendingDepartureOnReturn(
+    from trip: Trip, _ event: DetectionEvent, next: DetectionState, effects: [Effect], now: Date
+  ) -> (DetectionState, [Effect]) {
+    guard case let .location(sample) = event, trip.pendingDeparture != nil,
+          case var .driving(resumed) = next, !effects.contains(where: \.isBeginTrip) else {
+      return (next, effects)
+    }
+    let start = resolvePendingDeparture(&resumed, fix: sample, now: now)
+    return (.driving(resumed), (start.map { [$0] } ?? []) + effects)
   }
 
   // MARK: IDLE / PARKED → MAYBE_DRIVING

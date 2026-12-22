@@ -567,8 +567,9 @@ public enum Effect: Equatable, Codable, Sendable {
   case beginTrip(startedAt: Date, startPoint: LocationSample? = nil)
   /// "Başlangıç noktası", deferred: the confirming fix could not judge the distance to the
   /// departure park and a later usable fix of the same trip did. Stored as the route's first
-  /// point like `beginTrip(startPoint:)` (timestamp = the trip start). First in its effect list,
-  /// so it is applied before the fix that decided it is recorded.
+  /// point like `beginTrip(startPoint:)` (timestamp = the trip start). First in its effect list
+  /// (only `stopAltimeter` precedes it when the fix brings MAYBE_PARKED back to DRIVING), so it
+  /// is applied before the fix that decided it is recorded. Never in a short-stop split's list.
   case setTripStartPoint(LocationSample)
   case endTrip(status: TripStatus, endedAt: Date)
   /// Storage must not overwrite a high-confidence park with a low one and keeps the last 3.

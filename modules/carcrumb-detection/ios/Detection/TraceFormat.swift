@@ -349,31 +349,35 @@ public struct TraceReplayer: Sendable {
     self.reducer = reducer
   }
 
+  /// One record applied to `state`, exactly as `replay` does (also used by `TraceReport`).
+  public func step(_ state: DetectionState, _ record: TraceRecord) -> (DetectionState, [Effect]) {
+    switch record.payload {
+    case let .event(event):
+      return reducer.reduce(state, event, now: record.time)
+    case let .restore(persisted):
+      return StateRestorePolicy.restore(persisted, now: record.time, reducer: reducer)
+    case .restoreResting:
+      // The engine restored IDLE / PARKED without effects. The park point is not in the
+      // trace on purpose; keep the replay's own resting state if it has one (IDLE and
+      // PARKED reduce identically), else continue from IDLE.
+      switch state {
+      case .idle, .parked:
+        return (state, [])
+      case .maybeDriving, .driving, .maybeParked:
+        return (.idle, [])
+      }
+    case .route:
+      // Analysis only: the level reached the reducer as a recorded `carLink` event.
+      return (state, [])
+    }
+  }
+
   public func replay(_ records: [TraceRecord], from start: DetectionState = .idle) -> Result {
     var state = start
     var effects: [Effect] = []
     var transitions: [Transition] = []
     for record in records {
-      let result: (DetectionState, [Effect])
-      switch record.payload {
-      case let .event(event):
-        result = reducer.reduce(state, event, now: record.time)
-      case let .restore(persisted):
-        result = StateRestorePolicy.restore(persisted, now: record.time, reducer: reducer)
-      case .restoreResting:
-        // The engine restored IDLE / PARKED without effects. The park point is not in the
-        // trace on purpose; keep the replay's own resting state if it has one (IDLE and
-        // PARKED reduce identically), else continue from IDLE.
-        switch state {
-        case .idle, .parked:
-          result = (state, [])
-        case .maybeDriving, .driving, .maybeParked:
-          result = (.idle, [])
-        }
-      case .route:
-        // Analysis only: the level reached the reducer as a recorded `carLink` event.
-        result = (state, [])
-      }
+      let result = step(state, record)
       if result.0.name != state.name {
         transitions.append(Transition(at: record.time, from: state.name, to: result.0.name, eventType: record.typeName))
       }
