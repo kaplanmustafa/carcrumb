@@ -115,10 +115,10 @@ describe('TripPage', () => {
     expect(all(flatten(HistoryPage({ trips: [m], loaded: true })), 'DetailRow')[0].props.note).toBe('Elle eklendi');
   });
 
-  it('uncertain trip: "Belirsiz" with the no-park note', () => {
+  it('uncertain trip: "Belirsiz" with the no-car-link note (its park is still saved as "Olası park")', () => {
     const els = page(trip({ status: 'uncertain' }), { status: 'ready', points: [] });
     expect(info(els)['Durum']).toBe('Belirsiz');
-    expect(all(els, 'Section')[1].props.footer).toEqual(expect.stringContaining('park yeri yazılmadı'));
+    expect(all(els, 'Section')[1].props.footer).toBe('Araç bağlantısı olmadan kaydedildi (otobüs, taksi ya da başka bir araç olabilir).');
   });
 
   it('open trip: end "Devam ediyor", no duration; unknown distance hidden', () => {

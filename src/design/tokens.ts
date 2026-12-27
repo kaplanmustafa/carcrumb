@@ -113,6 +113,7 @@ export const icon = {
   addTrip: 'plus.circle.fill',
   record: 'record.circle',
   notification: 'bell.badge.fill',
+  external: 'arrow.up.right.square',
 } as const satisfies Record<string, SFSymbol>;
 
 export type IconName = keyof typeof icon;

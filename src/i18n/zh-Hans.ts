@@ -74,7 +74,7 @@ export const zhHans: Dictionary = {
   'home.openSettings': '打开设置',
   'home.car.title': '这是你的车吗？',
   'home.car.footer':
-    '如果选择“是”，连接此设备时的行程将计为你的车的行程，停车位置也会被确定地保存。你可以在“设置”中移除。',
+    '如果选择“是”，连接此设备时的行程将计为你的车的行程，停车位置也会以高可信度保存。你可以在“设置”中移除。',
   'home.car.body': {
     other: '你的 iPhone 在 {count} 次行程中连接到了“{name}”。这台设备属于你的车吗？',
   },
@@ -112,7 +112,7 @@ export const zhHans: Dictionary = {
   'trip.status.confirmed': '已确认',
   'trip.status.uncertain': '不确定',
   'trip.status.uncertainNote':
-    '在未连接车辆时记录（可能是公交车、出租车或其他交通工具）；未保存停车位置。',
+    '在未连接车辆时记录（可能是公交车、出租车或其他交通工具）。',
   'trip.status.recovered': '已恢复',
   'trip.status.recoveredNote': '事后从运动记录中找到；没有路线。',
   'trip.status.open': '进行中',
@@ -131,7 +131,7 @@ export const zhHans: Dictionary = {
   'edit.title': '更正',
   'edit.footer': '更正会永久更改此设备上的记录。',
   'edit.confirmMine': '这是我的车',
-  'edit.notCar': '我没在开车',
+  'edit.notCar': '这不是我的车',
   'edit.removeUnlinked.title': '删除可能的停车位置？',
   'edit.removeUnlinked.message': '此行程仍为不确定，其可能的停车位置将被删除。',
   'edit.removeUnlinked.confirm': '删除停车位置',
@@ -214,6 +214,7 @@ export const zhHans: Dictionary = {
   'settings.privacy.footer':
     '过期行程的路线会被删除；日期、时长和距离会保留。所有数据仅保存在此设备上。',
   'settings.retention.label': '保留路线',
+  'settings.privacy.policy': '隐私政策',
   'settings.data.title': '数据',
   'settings.data.footer': '所有行程、路线和停车位置将被永久删除。此操作无法撤销。',
   'settings.data.delete': '删除历史记录',

@@ -41,7 +41,7 @@ export const ar: Dictionary = {
     'يحتاج CarCrumb إلى الوصول إلى موقعك لحفظ مكان ركن سيارتك وتسجيل رحلاتك. مثلًا، عند عودتك إلى السيارة ترى على الخريطة أين ركنتها. تُخزَّن بيانات موقعك على هذا الـ iPhone فقط، ولا يرسلها CarCrumb إلى أي خادم.',
   'permission.motion.title': 'الوصول إلى الحركة',
   'permission.motion.explanation':
-    'باستخدام بيانات الحركة واللياقة، يميّز CarCrumb بين قيادتك ونزولك من السيارة وبدء المشي، ويتعرّف من الخطوات وتغيّر الطوابق على الركن في المرائب المغلقة أيضًا. تُعالَج هذه البيانات على هذا الـ iPhone فقط.',
+    'باستخدام بيانات الحركة واللياقة، يميّز CarCrumb بين قيادتك ونزولك من السيارة وبدء المشي، ويتعرّف من الخطوات وتغيّر الطوابق على الركن في مواقف السيارات المغلقة أيضًا. تُعالَج هذه البيانات على هذا الـ iPhone فقط.',
   'permission.always.title': 'التسجيل في الخلفية',
   'permission.always.explanation':
     'لكي تُحفظ رحلاتك ومكان ركنك تلقائيًا دون فتح التطبيق، يحتاج CarCrumb إلى الوصول إلى موقعك دائمًا. لا يعمل GPS إلا أثناء القيادة، وفي باقي الوقت تُستخدم إشعارات الموقع منخفضة الطاقة في iOS. يمكنك تحديد اختيارك في النافذة التالية.',
@@ -51,7 +51,7 @@ export const ar: Dictionary = {
 
   'park.confidence.high': 'عالية',
   'park.confidence.low': 'منخفضة',
-  'park.confidence.lowHint': 'موقع تقديري. في أماكن مثل المرائب المغلقة قد ينحرف بضع عشرات من الأمتار؛ أماكن الركن السابقة أدناه.',
+  'park.confidence.lowHint': 'موقع تقديري. في أماكن مثل مواقف السيارات المغلقة قد ينحرف بضع عشرات من الأمتار؛ أماكن الركن السابقة أدناه.',
   'park.confidenceRow.high': 'ثقة عالية',
   'park.confidenceRow.low': 'ثقة منخفضة',
   'park.unlinked.title': 'ركن محتمل',
@@ -74,7 +74,7 @@ export const ar: Dictionary = {
   'home.openSettings': 'فتح الإعدادات',
   'home.car.title': 'هل هذه سيارتك؟',
   'home.car.footer':
-    'إذا أجبت بنعم، تُحتسب الرحلات التي تتم أثناء الاتصال بهذا الجهاز رحلاتٍ لسيارتك ويُحفظ مكان الركن بثقة. يمكنك إزالته من الإعدادات.',
+    'إذا أجبت بنعم، تُحتسب الرحلات التي تتم أثناء الاتصال بهذا الجهاز رحلاتٍ لسيارتك ويُحفظ مكان الركن بثقة عالية. يمكنك إزالته من الإعدادات.',
   'home.car.body': {
     zero: 'كان هاتفك متصلًا بـ «{name}» في {count} رحلة. هل ينتمي هذا الجهاز إلى سيارتك؟',
     one: 'كان هاتفك متصلًا بـ «{name}» في رحلة واحدة. هل ينتمي هذا الجهاز إلى سيارتك؟',
@@ -117,7 +117,7 @@ export const ar: Dictionary = {
   'trip.status.confirmed': 'مؤكدة',
   'trip.status.uncertain': 'غير مؤكدة',
   'trip.status.uncertainNote':
-    'سُجّلت دون اتصال بالسيارة (ربما حافلة أو سيارة أجرة أو مركبة أخرى)؛ لم يُحفظ مكان ركن.',
+    'سُجّلت دون اتصال بالسيارة (ربما حافلة أو سيارة أجرة أو مركبة أخرى).',
   'trip.status.recovered': 'مستعادة',
   'trip.status.recoveredNote': 'عُثر عليها لاحقًا في سجل الحركة؛ دون مسار.',
   'trip.status.open': 'جارية',
@@ -136,7 +136,7 @@ export const ar: Dictionary = {
   'edit.title': 'تصحيح',
   'edit.footer': 'تغيّر التصحيحات السجلات على هذا الجهاز نهائيًا.',
   'edit.confirmMine': 'كانت سيارتي',
-  'edit.notCar': 'لم أكن في سيارتي',
+  'edit.notCar': 'لم تكن سيارتي',
   'edit.removeUnlinked.title': 'حذف الركن المحتمل؟',
   'edit.removeUnlinked.message': 'تبقى هذه الرحلة غير مؤكدة ويُحذف مكان ركنها المحتمل.',
   'edit.removeUnlinked.confirm': 'حذف الركن',
@@ -219,6 +219,7 @@ export const ar: Dictionary = {
   'settings.privacy.footer':
     'يُحذف مسار الرحلات المنتهية مدتها؛ ويبقى التاريخ والمدة والمسافة. تُحفظ جميع البيانات على هذا الجهاز فقط.',
   'settings.retention.label': 'الاحتفاظ بالمسارات',
+  'settings.privacy.policy': 'سياسة الخصوصية',
   'settings.data.title': 'البيانات',
   'settings.data.footer': 'تُحذف جميع الرحلات والمسارات وأماكن الركن نهائيًا. لا يمكن التراجع.',
   'settings.data.delete': 'حذف السجل',
@@ -266,7 +267,7 @@ export const ar: Dictionary = {
   'diag.session.authorizationRestricted': 'الإذن مقيّد',
   'diag.session.insufficientlyInUse': 'استخدام غير كافٍ (insufficientlyInUse)',
   'diag.session.serviceSessionRequired': 'تلزم جلسة خدمة',
-  'diag.session.fullAccuracyDenied': 'الدقة الكاملة مرفوضة',
+  'diag.session.fullAccuracyDenied': 'الموقع الدقيق مرفوض',
   'diag.session.alwaysAuthorizationDenied': '«دائمًا» مرفوض',
   'diag.session.authorizationRequestInProgress': 'طلب الإذن جارٍ',
   'diag.live.stationary': 'ثابت',
@@ -285,7 +286,7 @@ export const ar: Dictionary = {
   'diag.location.title': 'الموقع',
   'diag.location.authorization': 'الإذن',
   'diag.location.accuracy': 'الدقة',
-  'diag.location.accuracyFull': 'كاملة',
+  'diag.location.accuracyFull': 'دقيقة',
   'diag.location.accuracyReduced': 'تقريبية',
   'diag.location.services': 'خدمات الموقع',
   'diag.motion.title': 'الحركة',

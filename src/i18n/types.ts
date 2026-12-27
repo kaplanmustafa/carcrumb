@@ -1,6 +1,6 @@
 import type { tr } from './tr';
 
-/** CLDR plural categories (Intl.PluralRules). `other` is always required. */
+/** CLDR plural categories (CLDR; see plural.ts). `other` is always required. */
 export type PluralCategory = 'zero' | 'one' | 'two' | 'few' | 'many' | 'other';
 
 /** A string that depends on `{count}`: one entry per plural category of the language. */

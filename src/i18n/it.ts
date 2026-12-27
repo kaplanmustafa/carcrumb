@@ -44,7 +44,7 @@ export const it: Dictionary = {
     'Con i dati di Movimento e fitness, CarCrumb distingue quando guidi da quando scendi dall’auto e inizi a camminare; con i passi e i cambi di piano riconosce il parcheggio anche nei garage coperti. Questi dati vengono elaborati solo su questo iPhone.',
   'permission.always.title': 'Registrazione in background',
   'permission.always.explanation':
-    'Perché i tuoi viaggi e il parcheggio vengano salvati automaticamente senza aprire l’app, CarCrumb deve poter accedere sempre alla tua posizione. Il GPS si attiva solo durante la guida; il resto del tempo iOS usa notifiche di posizione a basso consumo. Potrai scegliere nella finestra successiva.',
+    'Perché i tuoi viaggi e il parcheggio vengano salvati automaticamente senza aprire l’app, CarCrumb deve poter accedere sempre alla tua posizione. Il GPS si attiva solo durante la guida; il resto del tempo CarCrumb usa gli aggiornamenti di posizione a basso consumo di iOS. Potrai scegliere nella finestra successiva.',
   'permission.notifications.title': 'Notifica di parcheggio',
   'permission.notifications.explanation':
     'Quando CarCrumb salva il parcheggio, ti invia una breve notifica. Poiché può comparire nella schermata di blocco, la notifica non contiene indirizzi né posizioni. Puoi disattivare le notifiche in Impostazioni in qualsiasi momento.',
@@ -66,7 +66,7 @@ export const it: Dictionary = {
   'map.splitPoint': 'Punto di divisione',
   'map.park': 'Parcheggio',
 
-  'home.directionsNote': 'Per il percorso a piedi, la posizione del parcheggio viene passata a Mappe di Apple solo quando tocchi.',
+  'home.directionsNote': 'Per il percorso a piedi, la posizione del parcheggio viene passata a Mappe di Apple solo quando tocchi il pulsante.',
   'home.locationOff.title': 'Posizione disattivata',
   'home.locationOff.footer': 'Il parcheggio salvato e la cronologia restano visibili.',
   'home.locationOff.status': 'Registrazione automatica disattivata',
@@ -74,7 +74,7 @@ export const it: Dictionary = {
   'home.openSettings': 'Apri Impostazioni',
   'home.car.title': 'È la tua auto?',
   'home.car.footer':
-    'Se rispondi sì, i viaggi fatti con l’iPhone collegato a questo dispositivo contano come della tua auto e il parcheggio viene salvato con certezza. Puoi rimuoverlo in Impostazioni.',
+    'Se rispondi sì, i viaggi fatti con l’iPhone collegato a questo dispositivo contano come della tua auto e il parcheggio viene salvato con affidabilità alta. Puoi rimuoverlo in Impostazioni.',
   'home.car.body': {
     one: 'Il tuo iPhone era collegato a «{name}» in {count} viaggio. Questo dispositivo appartiene alla tua auto?',
     many: 'Il tuo iPhone era collegato a «{name}» in {count} viaggi. Questo dispositivo appartiene alla tua auto?',
@@ -114,7 +114,7 @@ export const it: Dictionary = {
   'trip.status.confirmed': 'Confermato',
   'trip.status.uncertain': 'Incerto',
   'trip.status.uncertainNote':
-    'Registrato senza collegamento all’auto (potrebbe essere stato un autobus, un taxi o un altro veicolo); parcheggio non salvato.',
+    'Registrato senza collegamento all’auto (potrebbe essere stato un autobus, un taxi o un altro veicolo).',
   'trip.status.recovered': 'Recuperato',
   'trip.status.recoveredNote': 'Trovato in seguito nella cronologia di movimento; nessun percorso.',
   'trip.status.open': 'In corso',
@@ -133,7 +133,7 @@ export const it: Dictionary = {
   'edit.title': 'Correggi',
   'edit.footer': 'Le correzioni modificano in modo permanente i dati su questo dispositivo.',
   'edit.confirmMine': 'Era la mia auto',
-  'edit.notCar': 'Non ero in auto',
+  'edit.notCar': 'Non era la mia auto',
   'edit.removeUnlinked.title': 'Eliminare il possibile parcheggio?',
   'edit.removeUnlinked.message': 'Il viaggio resta incerto e il suo possibile parcheggio viene eliminato.',
   'edit.removeUnlinked.confirm': 'Elimina parcheggio',
@@ -143,7 +143,7 @@ export const it: Dictionary = {
   'edit.split': 'Dividi viaggio',
   'edit.merge': 'Unisci al viaggio successivo',
   'edit.merge.title': 'Unire i due viaggi?',
-  'edit.merge.message': 'Diventa un unico viaggio con quello delle {time}. Il parcheggio intermedio viene eliminato.',
+  'edit.merge.message': 'Diventa un unico viaggio con quello successivo ({time}). Il parcheggio intermedio viene eliminato.',
   'edit.merge.confirm': 'Unisci',
   'edit.delete': 'Elimina viaggio',
   'edit.delete.title': 'Eliminare il viaggio?',
@@ -191,7 +191,7 @@ export const it: Dictionary = {
   'settings.title': 'Impostazioni',
   'settings.retention.threeMonths': '3 mesi',
   'settings.retention.twelveMonths': '12 mesi',
-  'settings.retention.forever': 'Sempre',
+  'settings.retention.forever': 'Senza limiti',
   'settings.delete.deleting': 'Eliminazione…',
   'settings.delete.done': 'Cronologia eliminata.',
   'settings.delete.failed': 'Impossibile completare l’eliminazione. Riprova con l’iPhone sbloccato.',
@@ -216,6 +216,7 @@ export const it: Dictionary = {
   'settings.privacy.footer':
     'Il percorso dei viaggi scaduti viene eliminato; data, durata e distanza restano. Tutti i dati restano solo su questo dispositivo.',
   'settings.retention.label': 'Conserva percorsi',
+  'settings.privacy.policy': 'Informativa sulla privacy',
   'settings.data.title': 'Dati',
   'settings.data.footer': 'Tutti i viaggi, i percorsi e i parcheggi vengono eliminati definitivamente. Non si può annullare.',
   'settings.data.delete': 'Elimina cronologia',
@@ -224,7 +225,7 @@ export const it: Dictionary = {
     'I tuoi viaggi, percorsi e parcheggi salvati vengono eliminati definitivamente da questo dispositivo. I dispositivi dell’auto restano. Non si può annullare.',
 
   'diag.title': 'Diagnostica',
-  'diag.recordingUntil': 'Attivo fino al {date}',
+  'diag.recordingUntil': 'Attivo, scadenza: {date}',
   'diag.unavailable': 'Diagnostica non disponibile: il motore di rilevamento potrebbe non essere in funzione.',
   'diag.refreshFooter': 'I valori si aggiornano automaticamente ogni 5 secondi.',
   'diag.refresh': 'Aggiorna ora',

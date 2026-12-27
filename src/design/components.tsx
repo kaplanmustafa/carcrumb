@@ -284,6 +284,14 @@ export function PrimaryButton({ label, iconName, onPress }: { label: string; ico
   );
 }
 
+/**
+ * A tappable form row that leaves the app (e.g. the privacy policy in Safari): text in the
+ * accent colour with a trailing-style icon. Opens nothing by itself; the caller decides.
+ */
+export function LinkRow({ label, iconName = 'external', onPress }: { label: string; iconName?: IconName; onPress: () => void }) {
+  return <Button label={label} systemImage={icon[iconName]} onPress={onPress} />;
+}
+
 /** A secondary action next to a primary one. Not for permission screens (see PermissionScreen). */
 export function SecondaryButton({ label, iconName, onPress }: { label: string; iconName?: IconName; onPress: () => void }) {
   return (

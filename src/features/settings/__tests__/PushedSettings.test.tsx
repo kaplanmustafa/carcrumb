@@ -151,6 +151,21 @@ describe('Root navigation', () => {
   });
 });
 
+describe('PushedSettings: privacy policy', () => {
+  it('opens the policy in the browser only on tap; a failure is swallowed', async () => {
+    const { Linking } = jest.requireMock('react-native') as { Linking: { openURL: jest.Mock } };
+    const { type } = pushedSettings();
+    harness.reset();
+    Linking.openURL.mockClear();
+    const props = harness.render(() => type({ onHistoryDeleted: jest.fn() })).props as { onOpenPrivacyPolicy: () => void };
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    Linking.openURL.mockRejectedValueOnce(new Error('no browser'));
+    props.onOpenPrivacyPolicy();
+    expect(Linking.openURL).toHaveBeenCalledWith('https://kaplanmustafa.github.io/carcrumb/privacy/');
+    await Promise.resolve();
+  });
+});
+
 describe('PushedSettings', () => {
   function mount() {
     const { type, onHistoryDeleted } = pushedSettings();
@@ -167,6 +182,7 @@ describe('PushedSettings', () => {
       parkNotifications: boolean;
       notificationAuth: string | null;
       onParkNotificationsChange: (on: boolean) => void;
+      onOpenPrivacyPolicy: () => void;
     };
     return { render, onDeleted, rootOnHistoryDeleted: onHistoryDeleted };
   }

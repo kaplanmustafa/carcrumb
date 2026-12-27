@@ -1,11 +1,11 @@
 {
   "NSLocationWhenInUseUsageDescription": "CarCrumb utilise votre position pour mémoriser l’endroit où vous avez garé votre voiture et pour enregistrer vos trajets. Vos données de localisation sont stockées uniquement sur cet iPhone.",
-  "NSLocationAlwaysAndWhenInUseUsageDescription": "CarCrumb utilise aussi votre position en arrière-plan afin d’enregistrer automatiquement vos trajets et votre place de stationnement, sans que vous ayez à ouvrir l’app. Le GPS n’est activé que pendant la conduite. Vos données de localisation sont stockées uniquement sur cet iPhone.",
+  "NSLocationAlwaysAndWhenInUseUsageDescription": "CarCrumb utilise aussi votre position en arrière-plan afin d’enregistrer automatiquement vos trajets et votre emplacement de stationnement, sans que vous ayez à ouvrir l’app. Le GPS n’est activé que pendant la conduite. Vos données de localisation sont stockées uniquement sur cet iPhone.",
   "NSMotionUsageDescription": "CarCrumb utilise les données de mouvement et de pas pour distinguer quand vous conduisez et quand vous êtes descendu de voiture pour marcher, ainsi que les variations de pression pour détecter un changement d’étage dans un parking couvert. Ces données sont traitées uniquement sur cet iPhone.",
   "ios": {
     "Localizable.strings": {
-      "CarCrumbParkSavedTitle": "Place de stationnement enregistrée",
-      "CarCrumbParkPossibleTitle": "Stationnement probable enregistré",
+      "CarCrumbParkSavedTitle": "Emplacement enregistré",
+      "CarCrumbParkPossibleTitle": "Stationnement possible enregistré",
       "CarCrumbParkBody": "Sur le chemin du retour, retrouvez votre voiture dans CarCrumb."
     }
   }

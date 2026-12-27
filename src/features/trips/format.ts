@@ -1,5 +1,5 @@
 import type { TripRecord, TripStatusName } from '../../../modules/carcrumb-detection';
-import { formatLocale, localized, t } from '../../i18n';
+import { formatLocale, localized, t, uses24HourClock } from '../../i18n';
 
 /** "23 dk", "1 sa 5 dk", "2 sa". Under a minute shows "1 dk" (a trip is never 0 minutes). */
 export function formatDuration(ms: number): string {
@@ -19,10 +19,13 @@ export function formatDistance(meters: number): string {
   return t('unit.km', { value: km >= 100 ? formatNumber(Math.round(km)) : formatNumber(km, 1) });
 }
 
-/** Intl formatters are costly to build: one per (locale, kind). */
+/**
+ * Intl formatters are costly to build: one per (locale, 12/24-hour setting, kind). Only the Intl
+ * APIs Hermes on iOS has are used here: DateTimeFormat and NumberFormat (no formatToParts).
+ */
 const cache = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>();
 function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat>(kind: string, make: (locale: string) => T): T {
-  const key = `${formatLocale()}|${kind}`;
+  const key = `${formatLocale()}|${uses24HourClock()}|${kind}`;
   let f = cache.get(key) as T | undefined;
   if (!f) {
     f = make(formatLocale());
@@ -37,16 +40,22 @@ function formatNumber(n: number, fractionDigits = 0): string {
   ).format(n);
 }
 
+/** The device's 12/24-hour choice, when known (otherwise the language's default). */
+const hourOption = (): { hour12?: boolean } => {
+  const h24 = uses24HourClock();
+  return h24 === null ? {} : { hour12: !h24 };
+};
+
 /** "26 Kas 14:32". */
 export function formatDateTime(ms: number): string {
-  return cached('dateTime', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).format(
+  return cached('dateTime', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', ...hourOption() })).format(
     new Date(ms),
   );
 }
 
 /** "14:32". */
 export function formatTime(ms: number): string {
-  return cached('time', (l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit' })).format(new Date(ms));
+  return cached('time', (l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit', ...hourOption() })).format(new Date(ms));
 }
 
 /** "28 Aralık" (day and full month name). */

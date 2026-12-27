@@ -104,5 +104,16 @@ jobs:
             -configuration Debug \
             -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             build | tail -200
+      - name: Every language is in the app bundle
+        # Permission texts and the park notification fall back silently if a file is missing.
+        run: |
+          APP=$(ls -d build/Build/Products/Debug-iphonesimulator/*.app | head -1)
+          for f in locales/*.json; do
+            lang=$(basename "$f" .json)
+            for table in InfoPlist Localizable; do
+              test -s "$APP/$lang.lproj/$table.strings" || { echo "Missing $lang.lproj/$table.strings"; ls -d "$APP"/*.lproj; exit 1; }
+            done
+          done

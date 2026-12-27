@@ -4,7 +4,7 @@
  * Presentational: values and actions come in as props.
  */
 import type { CarDeviceRecord, NotificationAuthorization, RouteRetention } from '../../../modules/carcrumb-detection';
-import { ChoiceRow, Destination, DestructiveButton, InfoRow, Section, ToggleRow, Txt } from '../../design/components';
+import { ChoiceRow, Destination, DestructiveButton, InfoRow, LinkRow, Section, ToggleRow, Txt } from '../../design/components';
 import { t } from '../../i18n';
 
 export const SETTINGS = 'settings';
@@ -31,7 +31,10 @@ export function SettingsPage({
   parkNotifications,
   notificationAuth,
   onParkNotificationsChange,
+  onOpenPrivacyPolicy,
 }: {
+  /** Opens the privacy policy (Safari); only on the user's tap. */
+  onOpenPrivacyPolicy: () => void;
   /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
   parkNotifications: boolean;
   /** Notification permission; null while it is being read or unreadable. */
@@ -89,6 +92,7 @@ export function SettingsPage({
         ) : (
           <Txt tone="secondary">{t('common.loading')}</Txt>
         )}
+        <LinkRow label={t('settings.privacy.policy')} onPress={onOpenPrivacyPolicy} />
       </Section>
 
       <Section

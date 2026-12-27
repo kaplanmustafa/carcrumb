@@ -13,12 +13,23 @@ export const EARLIEST_MANUAL_TRIP = Date.UTC(2000, 0, 1);
 /** The store accepts an end up to 60 s in the future (clock skew); the UI never offers one. */
 const FUTURE_SLACK_MS = 60_000;
 
-/** "12,5" / "12.5" / "" → metres; null = left empty; 'invalid' = not a usable number. */
+/** Arabic-Indic (٠–٩) and Persian (۰–۹) digits → ASCII; Arabic decimal separator (٫) → '.'. */
+function asciiDigits(text: string): string {
+  return text
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0))
+    .replace(/\u066B/g, '.');
+}
+
+/**
+ * "12,5" / "12.5" / "١٢٫٥" / "" → metres; null = left empty; 'invalid' = not a usable number.
+ * The decimal pad types the device's own digits and separator (Arabic regions: ١٢٫٥).
+ */
 export function parseKm(text: string): number | null | 'invalid' {
-  const t = text.trim().replace(',', '.');
-  if (t === '') return null;
-  if (!/^\d+(\.\d+)?$/.test(t)) return 'invalid';
-  const km = Number(t);
+  const s = asciiDigits(text.trim()).replace(',', '.');
+  if (s === '') return null;
+  if (!/^\d+(\.\d+)?$/.test(s)) return 'invalid';
+  const km = Number(s);
   return Number.isFinite(km) && km <= MAX_MANUAL_TRIP_KM ? km * 1000 : 'invalid';
 }
 

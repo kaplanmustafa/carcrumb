@@ -4,7 +4,7 @@
   "NSMotionUsageDescription": "O CarCrumb usa dados de movimento e de passos para distinguir quando você está dirigindo e quando saiu do carro e está caminhando, e as variações de pressão para perceber quando você muda de andar em um estacionamento coberto. Esses dados são processados apenas neste iPhone.",
   "ios": {
     "Localizable.strings": {
-      "CarCrumbParkSavedTitle": "Local do estacionamento salvo",
+      "CarCrumbParkSavedTitle": "Vaga salva",
       "CarCrumbParkPossibleTitle": "Possível estacionamento salvo",
       "CarCrumbParkBody": "Na volta, encontre seu carro no CarCrumb."
     }

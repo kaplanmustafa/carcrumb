@@ -8,6 +8,7 @@ import { HomeScreen } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
 import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/diagnostics/useDiagnostics';
 import { useHomeData } from './src/features/home/useHomeData';
+import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
 import { SETTINGS, SettingsPage, type DeleteStatus, type RouteRetention } from './src/features/settings/SettingsPage';
 import { walkingDirectionsUrl } from './src/features/parking/directions';
 import { markAsked } from './src/features/permissions/asked';
@@ -419,6 +420,8 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
   }, [loadCarDevices]);
   return (
     <SettingsPage
+      // Opened only on tap; the URL has no user data. A failure (no browser) changes nothing.
+      onOpenPrivacyPolicy={() => void Linking.openURL(privacyPolicyUrl()).catch(() => undefined)}
       carDevices={carDevices}
       onRemoveCarDevice={(uid) => {
         setCarDevices((list) => (Array.isArray(list) ? list.filter((d) => d.uid !== uid) : list));

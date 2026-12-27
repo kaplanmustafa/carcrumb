@@ -66,7 +66,7 @@ export const ptBR: Dictionary = {
   'map.splitPoint': 'Ponto de divisão',
   'map.park': 'Vaga',
 
-  'home.directionsNote': 'Para a rota a pé, a localização da vaga só é passada ao Mapas da Apple quando você toca.',
+  'home.directionsNote': 'Para a rota a pé, a localização da vaga só é passada ao Mapas da Apple quando você toca no botão.',
   'home.locationOff.title': 'Localização desativada',
   'home.locationOff.footer': 'Sua vaga salva e seu histórico continuam visíveis.',
   'home.locationOff.status': 'Gravação automática desativada',
@@ -74,7 +74,7 @@ export const ptBR: Dictionary = {
   'home.openSettings': 'Abrir Ajustes',
   'home.car.title': 'Este é o seu carro?',
   'home.car.footer':
-    'Se você disser sim, as viagens feitas com o iPhone conectado a este dispositivo contam como do seu carro e a vaga é salva com certeza. Você pode remover nos Ajustes.',
+    'Se você disser sim, as viagens feitas com o iPhone conectado a este dispositivo contam como do seu carro e a vaga é salva com confiança alta. Você pode remover nos Ajustes.',
   'home.car.body': {
     one: 'Seu iPhone estava conectado a “{name}” em {count} viagem. Este dispositivo é do seu carro?',
     many: 'Seu iPhone estava conectado a “{name}” em {count} viagens. Este dispositivo é do seu carro?',
@@ -114,7 +114,7 @@ export const ptBR: Dictionary = {
   'trip.status.confirmed': 'Confirmada',
   'trip.status.uncertain': 'Incerta',
   'trip.status.uncertainNote':
-    'Gravada sem conexão com o carro (pode ter sido um ônibus, um táxi ou outro veículo); a vaga não foi salva.',
+    'Gravada sem conexão com o carro (pode ter sido um ônibus, um táxi ou outro veículo).',
   'trip.status.recovered': 'Recuperada',
   'trip.status.recoveredNote': 'Encontrada depois no histórico de movimento; sem rota.',
   'trip.status.open': 'Em andamento',
@@ -143,7 +143,7 @@ export const ptBR: Dictionary = {
   'edit.split': 'Dividir viagem',
   'edit.merge': 'Juntar com a próxima viagem',
   'edit.merge.title': 'Juntar as duas viagens?',
-  'edit.merge.message': 'Ela vira uma só viagem com a das {time}. A vaga entre elas é apagada.',
+  'edit.merge.message': 'Ela vira uma só viagem com a seguinte ({time}). A vaga entre elas é apagada.',
   'edit.merge.confirm': 'Juntar',
   'edit.delete': 'Apagar viagem',
   'edit.delete.title': 'Apagar a viagem?',
@@ -216,6 +216,7 @@ export const ptBR: Dictionary = {
   'settings.privacy.footer':
     'A rota das viagens expiradas é apagada; data, duração e distância permanecem. Todos os dados ficam apenas neste dispositivo.',
   'settings.retention.label': 'Manter rotas',
+  'settings.privacy.policy': 'Política de privacidade',
   'settings.data.title': 'Dados',
   'settings.data.footer': 'Todas as viagens, rotas e vagas são apagadas permanentemente. Não é possível desfazer.',
   'settings.data.delete': 'Apagar histórico',

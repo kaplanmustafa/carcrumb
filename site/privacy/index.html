@@ -71,7 +71,7 @@
 <li><strong>Location.</strong> In the background GPS is on only while you drive; while the app is open it also shows your position on the map. Otherwise the app relies on iOS low-power location events (significant location changes, visits and a region around your last parking spot). Background location lets trips be recorded without opening the app.</li>
 <li><strong>Motion &amp; Fitness.</strong> Motion activity and step counts tell driving apart from walking; pressure (relative altitude) changes detect a floor change in a parking garage. Steps and pressure are read only briefly while a possible parking event is being checked.</li>
 <li><strong>Audio output.</strong> Whether the phone is connected to car audio (CarPlay or Bluetooth). Names and identifiers of Bluetooth audio devices connected during a trip (e.g. your car, headphones) are stored with that trip to recognise your car and to ask "Is this your car?". Your yes/no answers are stored with the device name.</li>
-<li><strong>Notifications.</strong> If you allow it, CarCrumb shows a local notification on your iPhone when it saves a parking spot automatically ("Park yerin kaydedildi"). It is created on the device, never sent from a server, and contains no address, location or place name because it can appear on the lock screen. It is removed when your next trip starts or when you use Geçmişi sil (Delete history).</li>
+<li><strong>Notifications.</strong> If you allow it, CarCrumb shows a local notification on your iPhone when it saves a parking spot automatically ("Parking spot saved"). It is created on the device, never sent from a server, and contains no address, location or place name because it can appear on the lock screen. It is removed when your next trip starts or when you delete your history.</li>
 </ul>
 
 <h2>Storage and retention</h2>
@@ -81,15 +81,15 @@
 <li>If a trip starts near your last parking spot, that spot is stored as the first point of the trip's route.</li>
 <li>Trip summaries and the Bluetooth devices connected during them stay until you delete the trip or your history.</li>
 <li>Trip, route, parking and device data is kept in encrypted device storage and is <strong>excluded</strong> from iCloud and computer backups (only app settings such as the route retention period are backed up), so it does not move to a new phone and is gone when you delete the app.</li>
-<li><strong>Sensor recording</strong> (Teşhis / Diagnostics screen, off by default) runs only if you turn it on, switches itself off after 7 days, and its files are deleted after 14 days. They stay on the device; only you can export them via the share sheet. Sensor recordings contain raw location points and Bluetooth device names.</li>
+<li><strong>Sensor recording</strong> (Diagnostics screen, off by default) runs only if you turn it on, switches itself off after 7 days, and its files are deleted after 14 days. They stay on the device; only you can export them via the share sheet. Sensor recordings contain raw location points and Bluetooth device names.</li>
 </ul>
 
 <h2>Sharing</h2>
-<p>CarCrumb sends no data to us or to any third party. The app contains no advertising, analytics, crash-reporting or tracking software. Apple services are involved only when maps load tiles for the visible area (the route itself is drawn on the device and not sent) and when you tap "Yürüyüş rotası" (Walking route), which hands your parking spot to Apple Maps. <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a> applies there.</p>
+<p>CarCrumb sends no data to us or to any third party. The app contains no advertising, analytics, crash-reporting or tracking software. Apple services are involved only when maps load tiles for the visible area (the route itself is drawn on the device and not sent) and when you ask for walking directions, which hands your parking spot to Apple Maps. <a href="https://www.apple.com/legal/privacy/">Apple's privacy policy</a> applies there.</p>
 <p>If you choose to send us a sensor recording or a support e-mail, we use it only to investigate the issue and delete it afterwards.</p>
 
 <h2>Your control</h2>
-<p>Delete a single trip, or use <strong>Geçmişi sil</strong> (Delete history) in Settings (Ayarlar) to permanently erase all trips, routes, parking spots and sensor recordings, together with any delivered park notification. Your answers about car Bluetooth devices are kept as settings; remove them one by one from the car list in Settings. Change Location, Motion and Notification permissions in iPhone Settings at any time (park notifications can also be turned off in the app's Settings); without location the app still works with manual parking and manual trips. Deleting the app removes all CarCrumb data from the device.</p>
+<p>Delete a single trip, or use <strong>Delete History</strong> in the app's Settings to permanently erase all trips, routes, parking spots and sensor recordings, together with any delivered park notification. Your answers about car Bluetooth devices are kept as settings; remove them one by one from the car list in Settings. Change Location, Motion and Notification permissions in iPhone Settings at any time (park notifications can also be turned off in the app's Settings); without location the app still works with manual parking and manual trips. Deleting the app removes all CarCrumb data from the device.</p>
 
 <h2>Children</h2>
 <p>CarCrumb collects no personal data from anyone, including children.</p>

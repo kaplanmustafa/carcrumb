@@ -57,7 +57,7 @@ export const en: Dictionary = {
   'park.unlinked.title': 'Possible parking spot',
   'park.unlinked.label': 'No car connection',
   'park.unlinked.hint':
-    'Your iPhone wasn’t connected to a car on this trip; it may have been a bus or a taxi. If it was your car, confirm the trip in History with “This was my car”.',
+    'Your iPhone wasn’t connected to a car on this trip; it may have been a bus or a taxi. If it was your car, confirm the trip in History with “This Was My Car”.',
   'park.mark': 'Mark Parking Spot',
   'park.fix': 'Correct Parking Spot',
 
@@ -74,7 +74,7 @@ export const en: Dictionary = {
   'home.openSettings': 'Open Settings',
   'home.car.title': 'Is this your car?',
   'home.car.footer':
-    'If you say yes, trips made while connected to this device count as your car’s and the parking spot is saved with certainty. You can remove it in Settings.',
+    'If you say yes, trips made while connected to this device count as your car’s and the parking spot is saved with high confidence. You can remove it in Settings.',
   'home.car.body': {
     one: 'Your iPhone was connected to “{name}” on {count} trip. Does this device belong to your car?',
     other: 'Your iPhone was connected to “{name}” on {count} trips. Does this device belong to your car?',
@@ -113,7 +113,7 @@ export const en: Dictionary = {
   'trip.status.confirmed': 'Confirmed',
   'trip.status.uncertain': 'Uncertain',
   'trip.status.uncertainNote':
-    'Recorded without a car connection (it may have been a bus, a taxi or another vehicle); no parking spot was saved.',
+    'Recorded without a car connection (it may have been a bus, a taxi or another vehicle).',
   'trip.status.recovered': 'Recovered',
   'trip.status.recoveredNote': 'Found later in your motion history; no route.',
   'trip.status.open': 'In progress',
@@ -129,10 +129,10 @@ export const en: Dictionary = {
   'trip.duration': 'Duration',
   'trip.distance': 'Distance',
 
-  'edit.title': 'Correct',
+  'edit.title': 'Corrections',
   'edit.footer': 'Corrections permanently change the records on this device.',
   'edit.confirmMine': 'This Was My Car',
-  'edit.notCar': 'I Wasn’t in My Car',
+  'edit.notCar': 'This Wasn’t My Car',
   'edit.removeUnlinked.title': 'Delete possible parking spot?',
   'edit.removeUnlinked.message': 'This trip stays uncertain and its possible parking spot is deleted.',
   'edit.removeUnlinked.confirm': 'Delete Parking',
@@ -215,6 +215,7 @@ export const en: Dictionary = {
   'settings.privacy.footer':
     'Routes of expired trips are deleted; date, duration and distance remain. All data is kept only on this device.',
   'settings.retention.label': 'Keep Routes',
+  'settings.privacy.policy': 'Privacy Policy',
   'settings.data.title': 'Data',
   'settings.data.footer': 'All trips, routes and parking spots are permanently deleted. This can’t be undone.',
   'settings.data.delete': 'Delete History',
@@ -262,7 +263,7 @@ export const en: Dictionary = {
   'diag.session.authorizationRestricted': 'Authorization restricted',
   'diag.session.insufficientlyInUse': 'Insufficiently in use (insufficientlyInUse)',
   'diag.session.serviceSessionRequired': 'Service session required',
-  'diag.session.fullAccuracyDenied': 'Full accuracy denied',
+  'diag.session.fullAccuracyDenied': 'Precise Location denied',
   'diag.session.alwaysAuthorizationDenied': '“Always” denied',
   'diag.session.authorizationRequestInProgress': 'Permission request in progress',
   'diag.live.stationary': 'Stationary',
@@ -281,7 +282,7 @@ export const en: Dictionary = {
   'diag.location.title': 'Location',
   'diag.location.authorization': 'Authorization',
   'diag.location.accuracy': 'Accuracy',
-  'diag.location.accuracyFull': 'Full',
+  'diag.location.accuracyFull': 'Precise',
   'diag.location.accuracyReduced': 'Approximate',
   'diag.location.services': 'Location Services',
   'diag.motion.title': 'Motion',

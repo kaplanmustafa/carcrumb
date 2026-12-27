@@ -66,7 +66,7 @@ export const es: Dictionary = {
   'map.splitPoint': 'Punto de división',
   'map.park': 'Aparcamiento',
 
-  'home.directionsNote': 'Para la ruta a pie, la ubicación del aparcamiento se pasa a Mapas de Apple solo cuando tocas.',
+  'home.directionsNote': 'Para la ruta a pie, la ubicación del aparcamiento se pasa a Mapas de Apple solo cuando tocas el botón.',
   'home.locationOff.title': 'Ubicación desactivada',
   'home.locationOff.footer': 'Tu aparcamiento guardado y tu historial siguen visibles.',
   'home.locationOff.status': 'Registro automático desactivado',
@@ -74,7 +74,7 @@ export const es: Dictionary = {
   'home.openSettings': 'Abrir Ajustes',
   'home.car.title': '¿Es tu coche?',
   'home.car.footer':
-    'Si dices que sí, los viajes hechos con el iPhone conectado a este dispositivo cuentan como de tu coche y el aparcamiento se guarda con seguridad. Puedes quitarlo en Ajustes.',
+    'Si dices que sí, los viajes hechos con el iPhone conectado a este dispositivo cuentan como de tu coche y el aparcamiento se guarda con fiabilidad alta. Puedes quitarlo en Ajustes.',
   'home.car.body': {
     one: 'Tu iPhone estuvo conectado a «{name}» en {count} viaje. ¿Este dispositivo es de tu coche?',
     many: 'Tu iPhone estuvo conectado a «{name}» en {count} viajes. ¿Este dispositivo es de tu coche?',
@@ -114,7 +114,7 @@ export const es: Dictionary = {
   'trip.status.confirmed': 'Confirmado',
   'trip.status.uncertain': 'Incierto',
   'trip.status.uncertainNote':
-    'Registrado sin conexión al coche (pudo ser un autobús, un taxi u otro vehículo); no se guardó el aparcamiento.',
+    'Registrado sin conexión al coche (pudo ser un autobús, un taxi u otro vehículo).',
   'trip.status.recovered': 'Recuperado',
   'trip.status.recoveredNote': 'Encontrado después en el historial de movimiento; sin ruta.',
   'trip.status.open': 'En curso',
@@ -133,7 +133,7 @@ export const es: Dictionary = {
   'edit.title': 'Corregir',
   'edit.footer': 'Las correcciones cambian de forma permanente los datos de este dispositivo.',
   'edit.confirmMine': 'Era mi coche',
-  'edit.notCar': 'No iba en mi coche',
+  'edit.notCar': 'No era mi coche',
   'edit.removeUnlinked.title': '¿Eliminar el posible aparcamiento?',
   'edit.removeUnlinked.message': 'El viaje sigue siendo incierto y se elimina su posible aparcamiento.',
   'edit.removeUnlinked.confirm': 'Eliminar aparcamiento',
@@ -143,7 +143,7 @@ export const es: Dictionary = {
   'edit.split': 'Dividir viaje',
   'edit.merge': 'Unir con el siguiente viaje',
   'edit.merge.title': '¿Unir los dos viajes?',
-  'edit.merge.message': 'Se unirá con el viaje de las {time} en uno solo. Se elimina el aparcamiento intermedio.',
+  'edit.merge.message': 'Se unirá en uno solo con el viaje siguiente ({time}). Se elimina el aparcamiento intermedio.',
   'edit.merge.confirm': 'Unir',
   'edit.delete': 'Eliminar viaje',
   'edit.delete.title': '¿Eliminar el viaje?',
@@ -216,6 +216,7 @@ export const es: Dictionary = {
   'settings.privacy.footer':
     'Se elimina la ruta de los viajes caducados; se conservan la fecha, la duración y la distancia. Todos los datos se guardan solo en este dispositivo.',
   'settings.retention.label': 'Conservar rutas',
+  'settings.privacy.policy': 'Política de privacidad',
   'settings.data.title': 'Datos',
   'settings.data.footer': 'Todos los viajes, rutas y aparcamientos se eliminan para siempre. No se puede deshacer.',
   'settings.data.delete': 'Eliminar historial',

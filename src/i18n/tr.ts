@@ -2,7 +2,7 @@
  * Turkish source dictionary: every user-visible string of the app. Other locales are typed
  * against this file's keys (src/i18n/types.ts), so adding a key here without translating it
  * fails `tsc`. `{name}` is interpolated by t(); plural entries pick a form with
- * Intl.PluralRules on `{count}`. The app name "CarCrumb" is never translated.
+ * pluralCategory (src/i18n/plural.ts) on `{count}`. The app name "CarCrumb" is never translated.
  */
 import type { Entry } from './types';
 
@@ -128,7 +128,7 @@ export const tr = {
   'trip.status.confirmed': 'Onaylı',
   'trip.status.uncertain': 'Belirsiz',
   'trip.status.uncertainNote':
-    'Araç bağlantısı olmadan kaydedildi (otobüs, taksi ya da başka bir araç olabilir); park yeri yazılmadı.',
+    'Araç bağlantısı olmadan kaydedildi (otobüs, taksi ya da başka bir araç olabilir).',
   'trip.status.recovered': 'Kurtarılan',
   'trip.status.recoveredNote': 'Hareket geçmişinden sonradan bulundu; rotası yok.',
   'trip.status.open': 'Devam ediyor',
@@ -158,7 +158,7 @@ export const tr = {
   'edit.split': 'Yolculuğu böl',
   'edit.merge': 'Sonraki yolculukla birleştir',
   'edit.merge.title': 'İki yolculuk birleştirilsin mi?',
-  'edit.merge.message': "{time}'teki yolculukla tek yolculuk olur. Aradaki park yeri silinir.",
+  'edit.merge.message': 'Saat {time} yolculuğuyla tek yolculuk olur. Aradaki park yeri silinir.',
   'edit.merge.confirm': 'Birleştir',
   'edit.delete': 'Yolculuğu sil',
   'edit.delete.title': 'Yolculuk silinsin mi?',
@@ -233,6 +233,7 @@ export const tr = {
   'settings.privacy.footer':
     'Süresi dolan yolculukların rotası silinir; tarih, süre ve mesafe kalır. Tüm veriler yalnızca bu cihazda tutulur.',
   'settings.retention.label': 'Rotaları sakla',
+  'settings.privacy.policy': 'Gizlilik politikası',
   'settings.data.title': 'Veriler',
   'settings.data.footer': 'Tüm yolculuklar, rotalar ve park yerleri kalıcı olarak silinir. Geri alınamaz.',
   'settings.data.delete': 'Geçmişi sil',
