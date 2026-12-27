@@ -22,7 +22,7 @@ Açık kalanlar `{{...}}` ile işaretli.
 | Gizlilik politikası URL | https://kaplanmustafa.github.io/carcrumb/privacy/ (GitHub Pages açılınca) |
 | Destek URL | https://kaplanmustafa.github.io/carcrumb/support/ |
 | Pazarlama URL | https://kaplanmustafa.github.io/carcrumb/ (isteğe bağlı) |
-| Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026; arayüz şimdilik yalnızca Türkçe) |
+| Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026). Diller (22 Aralık 2026): tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans; her dil için ayrı mağaza sayfası, cihaz dili desteklenmiyorsa İngilizce |
 
 Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
 
@@ -80,6 +80,10 @@ Son cümle Apple'ın arka plan konum uygulamalarında beklediği pil uyarısıd�
 İlk sürüm.
 ```
 
+### Diğer diller
+
+Türkçe dışındaki 9 dilin adı, alt başlığı, anahtar kelimeleri, tanıtım metni ve açıklaması:  (açıklama satır satır dizidir). Türkçe metin değişirse hepsi birlikte güncellenir. Sınırlar: ad ve alt başlık 30, tanıtım 170, açıklama 4000 karakter; anahtar kelimeler 100 bayt. Gizlilik politikası sayfası şimdilik yalnızca Türkçe ve İngilizce.
+
 ## App Privacy (Uygulama Gizliliği) yanıtları
 
 - "Do you or your third-party partners collect data from this app?" → **No, we do not collect data from this app.**
@@ -104,7 +108,7 @@ Kontrol listesi:
 - [x] Hareket metni adım sayar ve basınç (CMPedometer, CMAltimeter) kullanımını da kapsıyor.
 - [x] Açıklama ekranlarında tek buton ("Devam"), reddetme sistem penceresinde (5.1.1(iv)).
 - [x] Konum izni olmadan uygulama çalışıyor (5.1.5, konumsuz mod).
-- [ ] İngilizce yerelleştirme yok; uygulama yalnızca Türkçe (`CFBundleLocalizations: tr`). İngilizce mağaza sayfası eklenirse `InfoPlist.strings` (en) de gerekir.
+- [x] İzin metinleri 10 dilde (`locales/<dil>.json` → `<dil>.lproj/InfoPlist.strings`; `CFBundleLocalizations` 10 dil, geliştirme bölgesi `en`). Her dilin mağaza sayfası aynı dilde olmalı.
 
 ## İnceleme notları (App Review Information)
 

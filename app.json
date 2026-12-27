@@ -19,9 +19,18 @@
         "UIBackgroundModes": [
           "location"
         ],
-        "CFBundleDevelopmentRegion": "tr",
+        "CFBundleDevelopmentRegion": "en",
         "CFBundleLocalizations": [
-          "tr"
+          "tr",
+          "en",
+          "de",
+          "fr",
+          "es",
+          "it",
+          "pt-BR",
+          "ar",
+          "ja",
+          "zh-Hans"
         ],
         "ITSAppUsesNonExemptEncryption": false
       },
@@ -56,6 +65,18 @@
         "tinted": "./assets/icon-tinted.png"
       }
     },
+    "locales": {
+      "tr": "./locales/tr.json",
+      "en": "./locales/en.json",
+      "de": "./locales/de.json",
+      "fr": "./locales/fr.json",
+      "es": "./locales/es.json",
+      "it": "./locales/it.json",
+      "pt-BR": "./locales/pt-BR.json",
+      "ar": "./locales/ar.json",
+      "ja": "./locales/ja.json",
+      "zh-Hans": "./locales/zh-Hans.json"
+    },
     "plugins": [
       [
         "expo-build-properties",
@@ -77,6 +98,12 @@
             "image": "./assets/icon-dark.png",
             "backgroundColor": "#000000"
           }
+        }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportsRTL": true
         }
       ]
     ],

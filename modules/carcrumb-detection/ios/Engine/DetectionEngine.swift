@@ -124,7 +124,8 @@ public final class DetectionEngine: @unchecked Sendable {
   private func handleDeferredParking(_ point: ParkPoint, outcome: ParkingWriteOutcome?) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard let content = deferredParkNotification.replayed(
-      point, outcome: outcome, enabled: parkNotificationSettings.enabled) else { return }
+      point, outcome: outcome, enabled: parkNotificationSettings.enabled,
+      strings: .localized(in: .main)) else { return }
     log.info("deferred parking written: notifying")
     parkNotifier.post(content)
   }
@@ -597,8 +598,11 @@ public final class DetectionEngine: @unchecked Sendable {
           log.info("parking \(outcome.rawValue, privacy: .public)")
           // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
           // not for a short-stop split (the next trip began in the same list).
+          // Texts in the device language from the app bundle (`<lang>.lproj/Localizable.strings`,
+          // written by Expo prebuild from locales/*.json), read natively so it works without JS.
           if let content = ParkNotificationPolicy.content(
-            for: point, outcome: outcome, splitting: splitting, enabled: parkNotificationSettings.enabled) {
+            for: point, outcome: outcome, splitting: splitting, enabled: parkNotificationSettings.enabled,
+            strings: .localized(in: .main)) {
             parkNotifier.post(content)
           }
         } catch {

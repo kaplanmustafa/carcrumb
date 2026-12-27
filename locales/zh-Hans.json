@@ -1,0 +1,12 @@
+{
+  "NSLocationWhenInUseUsageDescription": "CarCrumb 使用你的位置来记住你把车停在哪里，并记录你的行程。你的位置数据仅存储在这台 iPhone 上。",
+  "NSLocationAlwaysAndWhenInUseUsageDescription": "CarCrumb 也会在后台使用你的位置，这样无需打开 App，你的行程和停车位置就能自动保存。GPS 仅在驾驶时开启。你的位置数据仅存储在这台 iPhone 上。",
+  "NSMotionUsageDescription": "CarCrumb 使用运动和步数数据来区分你是在驾驶还是已下车步行，并使用气压变化来判断你在室内停车场中是否换了楼层。这些数据仅在这台 iPhone 上处理。",
+  "ios": {
+    "Localizable.strings": {
+      "CarCrumbParkSavedTitle": "停车位置已保存",
+      "CarCrumbParkPossibleTitle": "可能的停车位置已保存",
+      "CarCrumbParkBody": "返回时，可在 CarCrumb 中找到你的车。"
+    }
+  }
+}
