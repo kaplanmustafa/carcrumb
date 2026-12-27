@@ -1,6 +1,7 @@
 import type { TripRecord } from '../../../../modules/carcrumb-detection';
 import { cameraForRoute } from '../camera';
-import { formatDistance, formatDuration, sortTripsForHistory, tripSummary } from '../format';
+import { setLocale } from '../../../i18n';
+import { formatDateTime, formatDistance, formatDuration, formatTime, sortTripsForHistory, tripSummary } from '../format';
 import { tripIdFromValue, tripValue } from '../TripScreens';
 
 const MIN = 60_000;
@@ -83,5 +84,36 @@ describe('cameraForRoute', () => {
     expect(long.zoom).toBeLessThan(short.zoom);
     expect(short.zoom).toBeLessThanOrEqual(17);
     expect(cameraForRoute([{ latitude: 41.0, longitude: -40.0 }])!.zoom).toBeLessThanOrEqual(17);
+  });
+});
+
+describe('12/24-hour setting', () => {
+  afterEach(() => {
+    jest.restoreAllMocks();
+    setLocale('tr', 'tr-TR');
+  });
+
+  // Node formats both options the same way; Hermes on iOS does not. So check what is asked for.
+  it.each([
+    [true, 'h23'],
+    [false, 'h12'],
+  ])('24-hour %s asks Intl for hourCycle %s and never hour12', (clock24, hourCycle) => {
+    const spy = jest.spyOn(Intl, 'DateTimeFormat');
+    setLocale('en', clock24 ? 'en-NZ' : 'en-IE', clock24); // tags not cached by other tests
+    formatTime(0);
+    formatDateTime(0);
+    expect(spy).toHaveBeenCalledTimes(2);
+    for (const [, options] of spy.mock.calls) {
+      expect(options).toMatchObject({ hourCycle });
+      expect(options).not.toHaveProperty('hour12');
+    }
+  });
+
+  it('shows midnight as 00:05 and noon as 12:05', () => {
+    const at = (h: number) => new Date(2026, 0, 5, h, 5).getTime();
+    setLocale('en', 'en-US', true);
+    expect(formatTime(at(0))).toBe('00:05');
+    setLocale('de', 'de-DE', false);
+    expect(formatTime(at(12))).toContain('12:05');
   });
 });

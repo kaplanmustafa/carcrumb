@@ -1,0 +1,12 @@
+{
+  "NSLocationWhenInUseUsageDescription": "CarCrumbは、車を駐車した場所を記憶し、移動を記録するために位置情報を使用します。位置情報はこのiPhoneにのみ保存されます。",
+  "NSLocationAlwaysAndWhenInUseUsageDescription": "アプリを開かなくても移動と駐車位置が自動で保存されるよう、CarCrumbはバックグラウンドでも位置情報を使用します。GPSは運転中のみオンになります。位置情報はこのiPhoneにのみ保存されます。",
+  "NSMotionUsageDescription": "CarCrumbは、運転中か、車を降りて歩いているかを判別するためにモーションと歩数のデータを使用し、立体駐車場や屋内駐車場で階を移動したことを検知するために気圧の変化を使用します。これらのデータはこのiPhone上でのみ処理されます。",
+  "ios": {
+    "Localizable.strings": {
+      "CarCrumbParkSavedTitle": "駐車位置を保存しました",
+      "CarCrumbParkPossibleTitle": "駐車の可能性がある場所を保存しました",
+      "CarCrumbParkBody": "戻るときはCarCrumbで車の場所を確認できます。"
+    }
+  }
+}

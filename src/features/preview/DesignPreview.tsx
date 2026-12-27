@@ -16,6 +16,8 @@ import { HomeScreen } from '../home/HomeScreen';
 import type { HomeData } from '../home/useHomeData';
 import { OnboardingScreen } from '../permissions/OnboardingScreen';
 import { HISTORY, HistoryPage, TripPage, tripValue } from '../trips/TripScreens';
+import { formatDistance, formatDuration } from '../trips/format';
+import { t } from '../../i18n';
 
 export type PreviewScreen =
   | 'states'
@@ -210,33 +212,33 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
 
   if (screen === 'components') {
     return (
-      <Screen title="Bileşenler">
-        <Section title="Metin rolleri">
-          <Txt role="title">Başlık</Txt>
-          <Txt role="heading">Alt başlık</Txt>
-          <Txt>Gövde metni, Dynamic Type ile büyür.</Txt>
+      <Screen title={t('preview.components')}>
+        <Section title={t('preview.textRoles')}>
+          <Txt role="title">{t('preview.title')}</Txt>
+          <Txt role="heading">{t('preview.subtitle')}</Txt>
+          <Txt>{t('preview.body')}</Txt>
           <Txt role="secondary" tone="secondary">
-            İkincil metin
+            {t('preview.secondary')}
           </Txt>
-          <Txt role="metric">12,4 km · 23 dk</Txt>
+          <Txt role="metric">{`${formatDistance(12_400)} · ${formatDuration(23 * 60_000)}`}</Txt>
           <Txt role="caption" tone="tertiary">
-            Dipnot
+            {t('preview.caption')}
           </Txt>
         </Section>
-        <Section title="Bilgi satırları" footer="Ayarlar tarzı satırlar.">
-          <InfoRow label="Son park" value="14:32" />
-          <InfoRow label="Güven" value="Yüksek" />
+        <Section title={t('preview.infoRows')} footer={t('preview.infoRowsFooter')}>
+          <InfoRow label={t('preview.lastPark')} value="14:32" />
+          <InfoRow label={t('home.park.confidence')} value={t('park.confidence.high')} />
         </Section>
-        <Section title="Butonlar">
-          <PrimaryButton label="Yol tarifi al" iconName="directions" onPress={noop} />
-          <SecondaryButton label="Geçmiş" iconName="history" onPress={noop} />
+        <Section title={t('preview.buttons')}>
+          <PrimaryButton label={t('preview.directions')} iconName="directions" onPress={noop} />
+          <SecondaryButton label={t('home.history.title')} iconName="history" onPress={noop} />
         </Section>
       </Screen>
     );
   }
 
   return (
-    <Screen title="Durumlar">
+    <Screen title={t('preview.states')}>
       {Object.values(statePresentation).map((p) => (
         <Section key={p.title}>
           <StatusLabel title={p.title} iconName={p.iconName} tone={p.tone} />

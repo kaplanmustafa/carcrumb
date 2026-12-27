@@ -11,12 +11,18 @@ on:
         description: App Store set (6.9-inch iPhone Pro Max, light, store screens only)
         type: boolean
         default: false
+      language:
+        description: App language for the screenshots
+        type: choice
+        default: tr
+        options: [tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans]
 
 permissions:
   contents: read
 
 concurrency:
-  group: screenshots-${{ github.ref }}
+  # Per language and set, so the store runs for several languages do not cancel each other.
+  group: screenshots-${{ github.ref }}-${{ inputs.language }}-${{ inputs.store }}
   cancel-in-progress: true
 
 jobs:
@@ -27,6 +33,8 @@ jobs:
       EXPO_PUBLIC_PREVIEW: '1'
       BUNDLE_ID: app.carcrumb.ios
       STORE: ${{ inputs.store }}
+      # The app follows the device language; the simulator's own default is English.
+      APP_LANG: ${{ inputs.language }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -73,14 +81,20 @@ jobs:
       - name: Capture screenshots
         run: |
           mkdir -p screenshots
+          case "$APP_LANG" in
+            tr) LOC=tr_TR ;; en) LOC=en_US ;; de) LOC=de_DE ;; fr) LOC=fr_FR ;; es) LOC=es_ES ;;
+            it) LOC=it_IT ;; pt-BR) LOC=pt_BR ;; ar) LOC=ar_AE ;; ja) LOC=ja_JP ;; zh-Hans) LOC=zh_CN ;;
+            *) echo "Unknown language: $APP_LANG"; exit 1 ;;
+          esac
+          LANG_ARGS=(-AppleLanguages "($APP_LANG)" -AppleLocale "$LOC")
           shot() { # name appearance content_size screen
             xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
             xcrun simctl ui "$UDID" appearance "$2"
             xcrun simctl ui "$UDID" content_size "$3"
             if [ "$4" = "app" ]; then
-              xcrun simctl launch "$UDID" "$BUNDLE_ID"
+              xcrun simctl launch "$UDID" "$BUNDLE_ID" "${LANG_ARGS[@]}"
             else
-              xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen "$4"
+              xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen "$4" "${LANG_ARGS[@]}"
             fi
             sleep 8
             xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
@@ -113,6 +127,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ inputs.language }}
           path: screenshots/
           retention-days: 14

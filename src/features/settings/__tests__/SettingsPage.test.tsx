@@ -1,10 +1,12 @@
 /** SettingsPage logic (design components are stubs; see src/__testutils__/elementTree.ts). */
 import type { CarDeviceRecord, NotificationAuthorization } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts } from '../../../__testutils__/elementTree';
+import { setLocale } from '../../../i18n';
+import { PRIVACY_POLICY_URL, privacyPolicyUrl } from '../privacyPolicy';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
 jest.mock('../../../design/components', () =>
-  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'Section', 'ToggleRow', 'Txt']),
+  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'LinkRow', 'Section', 'ToggleRow', 'Txt']),
 );
 
 function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
@@ -18,6 +20,7 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
     parkNotifications: true,
     notificationAuth: 'authorized' as NotificationAuthorization | null,
     onParkNotificationsChange: jest.fn(),
+    onOpenPrivacyPolicy: jest.fn(),
     ...over,
   };
   const els = flatten(SettingsPage(props));
@@ -26,7 +29,7 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
 
 describe('SettingsPage', () => {
   it('offers exactly 3 ay / 12 ay / Süresiz, 12 ay selected by default', () => {
-    expect(retentionOptions.map((o) => o.label)).toEqual(['3 ay', '12 ay', 'Süresiz']);
+    expect(retentionOptions().map((o) => o.label)).toEqual(['3 ay', '12 ay', 'Süresiz']);
     const choice = all(render().els, 'ChoiceRow')[0];
     expect(choice.props.value).toBe('twelveMonths');
   });
@@ -164,5 +167,27 @@ describe('SettingsPage park notifications (DECISIONS "Park bildirimi")', () => {
     const titles = render().sections.map((s) => s.props.title);
     expect(titles.indexOf('Bildirimler')).toBeGreaterThan(titles.indexOf('Araç cihazları'));
     expect(titles.indexOf('Bildirimler')).toBeLessThan(titles.indexOf('Gizlilik'));
+  });
+});
+
+describe('privacy policy link', () => {
+  afterEach(() => setLocale('tr', 'tr-TR'));
+
+  it('is a row in Gizlilik that only calls back on tap', () => {
+    const { sections, props } = render();
+    const privacy = sections.find((s) => s.props.title === 'Gizlilik');
+    const link = all(flatten(privacy?.props.children), 'LinkRow');
+    expect(link.map((l) => l.props.label)).toEqual(['Gizlilik politikası']);
+    expect(props.onOpenPrivacyPolicy).not.toHaveBeenCalled();
+    (link[0].props.onPress as () => void)();
+    expect(props.onOpenPrivacyPolicy).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens the Turkish page in Turkish, the English section otherwise; no parameters', () => {
+    expect(privacyPolicyUrl()).toBe('https://kaplanmustafa.github.io/carcrumb/privacy/');
+    setLocale('de');
+    expect(privacyPolicyUrl()).toBe(`${PRIVACY_POLICY_URL}#en`);
+    expect(all(render().els, 'LinkRow')[0].props.label).toBe('Datenschutzerklärung');
+    expect(privacyPolicyUrl()).not.toMatch(/\?/);
   });
 });

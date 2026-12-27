@@ -43,6 +43,7 @@ import {
 import { useState, type ReactElement, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '../i18n';
 import { color, icon, radius, size, space, typography, type IconName, type StatusTone, type TypeRole } from './tokens';
 
 type TextTone = keyof typeof color.text;
@@ -163,7 +164,7 @@ export function PermissionScreen({
         title={title}
         systemImage={icon[iconName]}
         description={explanation}
-        actions={<PrimaryButton label="Devam" onPress={onContinue} />}
+        actions={<PrimaryButton label={t('common.continue')} onPress={onContinue} />}
       />
     </Host>
   );
@@ -221,7 +222,7 @@ export function StatusLabel({ title, iconName, tone }: { title: string; iconName
 
 /**
  * A moment shown relative to now ("12 dk", "2 sa") and kept current by SwiftUI as time
- * passes. Localised by the system (the app's development region is Turkish).
+ * passes. Localised by the system in the app language iOS picked (CFBundleLocalizations).
  */
 export function RelativeTime({ date, tone = 'secondary' }: { date: Date; tone?: TextTone }) {
   return (
@@ -281,6 +282,14 @@ export function PrimaryButton({ label, iconName, onPress }: { label: string; ico
       modifiers={[buttonStyle('borderedProminent'), controlSize('large'), tint(color.accent)]}
     />
   );
+}
+
+/**
+ * A tappable form row that leaves the app (e.g. the privacy policy in Safari): text in the
+ * accent colour with a trailing-style icon. Opens nothing by itself; the caller decides.
+ */
+export function LinkRow({ label, iconName = 'external', onPress }: { label: string; iconName?: IconName; onPress: () => void }) {
+  return <Button label={label} systemImage={icon[iconName]} onPress={onPress} />;
 }
 
 /** A secondary action next to a primary one. Not for permission screens (see PermissionScreen). */
@@ -412,7 +421,7 @@ export function DestructiveButton({
             onConfirm();
           }}
         />
-        <Button label="Vazgeç" role="cancel" onPress={() => setPresented(false)} />
+        <Button label={t('common.cancel')} role="cancel" onPress={() => setPresented(false)} />
       </ConfirmationDialog.Actions>
       <ConfirmationDialog.Message>
         <Text>{confirmMessage}</Text>

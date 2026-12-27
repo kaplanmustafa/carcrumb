@@ -19,10 +19,10 @@ Açık kalanlar `{{...}}` ile işaretli.
 | Fiyat | Ücretsiz (Pro, v2'de uygulama içi satın alma) |
 | Yaş sınırı | 4+ (anketin tüm sorularına "Hayır" / "Yok") |
 | Telif hakkı | 2026 {{SATICI_ADI}} |
-| Gizlilik politikası URL | https://kaplanmustafa.github.io/carcrumb/privacy/ (GitHub Pages açılınca) |
+| Gizlilik politikası URL | Türkçe: https://kaplanmustafa.github.io/carcrumb/privacy/ · diğer diller: https://kaplanmustafa.github.io/carcrumb/privacy/#en |
 | Destek URL | https://kaplanmustafa.github.io/carcrumb/support/ |
 | Pazarlama URL | https://kaplanmustafa.github.io/carcrumb/ (isteğe bağlı) |
-| Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026; arayüz şimdilik yalnızca Türkçe) |
+| Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026). Diller (22 Aralık 2026): tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans; her dil için ayrı mağaza sayfası, cihaz dili desteklenmiyorsa İngilizce |
 
 Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
 
@@ -80,6 +80,10 @@ Son cümle Apple'ın arka plan konum uygulamalarında beklediği pil uyarısıd�
 İlk sürüm.
 ```
 
+### Diğer diller
+
+Türkçe dışındaki 9 dilin adı, alt başlığı, anahtar kelimeleri, tanıtım metni ve açıklaması: `docs/store/listings.json` (açıklama satır satır dizidir). Türkçe metin değişirse hepsi birlikte güncellenir. Sınırlar: ad ve alt başlık 30, tanıtım 170, açıklama 4000 karakter; anahtar kelimeler 100 bayt. Gizlilik politikası sayfası şimdilik yalnızca Türkçe ve İngilizce.
+
 ## App Privacy (Uygulama Gizliliği) yanıtları
 
 - "Do you or your third-party partners collect data from this app?" → **No, we do not collect data from this app.**
@@ -104,7 +108,7 @@ Kontrol listesi:
 - [x] Hareket metni adım sayar ve basınç (CMPedometer, CMAltimeter) kullanımını da kapsıyor.
 - [x] Açıklama ekranlarında tek buton ("Devam"), reddetme sistem penceresinde (5.1.1(iv)).
 - [x] Konum izni olmadan uygulama çalışıyor (5.1.5, konumsuz mod).
-- [ ] İngilizce yerelleştirme yok; uygulama yalnızca Türkçe (`CFBundleLocalizations: tr`). İngilizce mağaza sayfası eklenirse `InfoPlist.strings` (en) de gerekir.
+- [x] İzin metinleri 10 dilde (`locales/<dil>.json` → `<dil>.lproj/InfoPlist.strings`; `CFBundleLocalizations` 10 dil, geliştirme bölgesi `en`). Her dilin mağaza sayfası aynı dilde olmalı.
 
 ## İnceleme notları (App Review Information)
 
@@ -119,9 +123,9 @@ Motion & Fitness is used to tell driving from walking, and step count / barometr
 
 All data stays on the device. There is no server, analytics or tracking.
 
-A Diagnostics screen (Teşhis) offers an opt-in, on-device sensor log that only the user can export via the share sheet.
+A Diagnostics screen offers an opt-in, on-device sensor log that only the user can export via the share sheet.
 
-The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuklar (trip history), Ayarlar (settings).
+The app follows the device language (10 languages; English if the device language is not supported). Main screens: Home (car location), Trips (history), Settings.
 ```
 
 - Demo videosu: telefon cepte, uygulama kapalı; kısa bir sürüş, park ve yürüme; ardından uygulamada yolculuk ve park. {{Saha testinden sonra kullanıcı çeker.}}
@@ -130,7 +134,7 @@ The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuk
 ## Ekran görüntüleri
 
 - Zorunlu boyut: 6,9 inç iPhone (1320 × 2868). Apple daha küçük ekranlar için bunu ölçekler. iPad yok (`supportsTablet: false`).
-- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli. iPhone Pro Max simülatöründe, saat 9:41, tam pil.
+- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli, **language** seçili (varsayılan `tr`; her mağaza dili için bir kez). iPhone Pro Max simülatöründe, saat 9:41, tam pil.
 - Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-home-off` (konumsuz mod), `store-6-always`.
 - Ekran Pro Max değilse (1320 piksel genişlik tutmazsa) iş akışı hata verir.
 - Veriler uydurmadır (`src/features/preview/DesignPreview.tsx`). Rota ekranı (`store-trip`) kullanıcı kararıyla (21 Aralık 2026) İzmir Kordon boyunca uydurma bir rota gösterir; bu yalnızca mağaza önizlemesidir, gerçek veri değildir ve `fixtures/traces` sentetik kutu kuralını etkilemez.

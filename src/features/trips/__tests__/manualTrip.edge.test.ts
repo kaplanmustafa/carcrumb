@@ -79,8 +79,8 @@ describe('manualTripProblem boundaries (same as native)', () => {
 });
 
 describe('parseKm edge cases', () => {
-  it('trailing / leading separators, signs and non-ASCII digits are invalid', () => {
-    for (const t of ['12,', ',5', '.5', '12.', '+5', '1 000', '١٢', 'Infinity', 'NaN']) {
+  it('trailing / leading separators, signs and other scripts are invalid', () => {
+    for (const t of ['12,', ',5', '.5', '12.', '+5', '1 000', '١٢٫', '٫٥', '१२', 'Infinity', 'NaN']) {
       expect(parseKm(t)).toBe('invalid');
     }
   });
@@ -90,6 +90,15 @@ describe('parseKm edge cases', () => {
     expect(parseKm('007')).toBe(7_000);
     expect(parseKm('0,001')).toBe(1);
     expect(parseKm('2000,0')).toBe(2_000_000);
+  });
+
+  it('Arabic-Indic and Persian digits and the Arabic decimal separator (decimal pad in Arabic regions)', () => {
+    expect(parseKm('١٢')).toBe(12_000);
+    expect(parseKm('١٢٫٥')).toBe(12_500);
+    expect(parseKm('12٫5')).toBe(12_500);
+    expect(parseKm('۱۲٫۵')).toBe(12_500);
+    expect(parseKm('٢٠٠٠')).toBe(2_000_000);
+    expect(parseKm('٢٠٠١')).toBe('invalid');
   });
 
   it('huge digit strings are invalid, not Infinity', () => {

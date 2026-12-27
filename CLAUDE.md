@@ -10,6 +10,7 @@ Tüm ürün ve mimari kararları: `docs/DECISIONS.md`. Yeni bir işe başlamadan
 - `App.tsx` — arayüz (şimdilik tek ekran)
 - `src/design/` — tasarım sistemi: `tokens.ts`, `components.tsx` (kurallar: `docs/DESIGN.md`)
 - `src/features/` — ekranlara özel mantık ve metinler (ör. `detection/presentation.ts`)
+- `src/i18n/` — arayüz metinleri, 10 dil (ana dosya `tr.ts`); ekranlara sabit metin yazılmaz, `t()` kullanılır. iOS izin ve bildirim metinleri: `locales/`
 - `modules/carcrumb-detection/` — yerel Expo modülü (yalnızca iOS)
   - `ios/Detection/` — saf tipler ve `DetectionReducer` (CoreLocation/CoreMotion import etmez)
   - `ios/Store/` — GRDB deposu, şema/migration, `ParkingPolicy` (CoreLocation içermez)

@@ -10,6 +10,8 @@ jest.mock('react-native', () => ({ Settings: { get: (key: string) => mockSetting
 // Keep the SwiftUI components out of the test: only the launch-argument logic is under test.
 jest.mock('../../../design/components', () => ({}));
 jest.mock('../../../design/RouteMap', () => ({}));
+// expo-localization pulls in the real react-native (mocked away above): the language is irrelevant here.
+jest.mock('expo-localization', () => ({ getLocales: () => [] }));
 
 const ENV = 'EXPO_PUBLIC_PREVIEW';
 const originalEnv = process.env[ENV];

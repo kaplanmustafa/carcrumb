@@ -166,3 +166,82 @@ final class WakeGeofenceTests: XCTestCase {
 final class GRDBWakeGeofenceTests: TemporaryDirectoryTestCase {
   func testGRDB() throws { try WakeGeofenceScenarios.run(makeStore()) }
 }
+
+// MARK: - Localized notification texts ("Diller", docs/DECISIONS.md, 22 Dec 2026)
+
+final class ParkNotificationStringsTests: XCTestCase {
+  let high = StoreFixtures.park(0, .high)
+  let low = StoreFixtures.park(0, .low)
+  static let languages = ["tr", "en", "de", "fr", "es", "it", "pt-BR", "ar", "ja", "zh-Hans"]
+  static let keys = [ParkNotificationStrings.titleHighKey, ParkNotificationStrings.titleLowKey,
+                     ParkNotificationStrings.bodyKey]
+
+  func testPolicyUsesTheGivenStrings() throws {
+    let en = ParkNotificationStrings(titleHigh: "Parking spot saved", titleLow: "Possible parking spot saved",
+                                     body: "On your way back, you can find your car in CarCrumb.")
+    let h = try XCTUnwrap(ParkNotificationPolicy.content(
+      for: high, outcome: .inserted, splitting: false, enabled: true, strings: en))
+    XCTAssertEqual(h, ParkNotificationContent(title: en.titleHigh, body: en.body))
+    let l = try XCTUnwrap(ParkNotificationPolicy.content(
+      for: low, outcome: .inserted, splitting: false, enabled: true, strings: en))
+    XCTAssertEqual(l.title, en.titleLow)
+    var deferred = DeferredParkNotification()
+    deferred.deferred(high, splitting: false)
+    XCTAssertEqual(deferred.replayed(high, outcome: .inserted, enabled: true, strings: en)?.title, en.titleHigh)
+  }
+
+  func testResolvedFallsBackToTurkishForMissingOrEmptyKeys() {
+    let translated = [ParkNotificationStrings.titleHighKey: "Parkplatz gespeichert",
+                      ParkNotificationStrings.titleLowKey: "  "]
+    let s = ParkNotificationStrings.resolved { key, fallback in translated[key] ?? fallback }
+    XCTAssertEqual(s.titleHigh, "Parkplatz gespeichert")
+    XCTAssertEqual(s.titleLow, ParkNotificationStrings.turkish.titleLow, "blank → fallback, never an empty title")
+    XCTAssertEqual(s.body, ParkNotificationStrings.turkish.body, "missing → fallback")
+    XCTAssertEqual(ParkNotificationStrings.resolved { _, fallback in fallback }, .turkish)
+  }
+
+  /// `localized(in:)` reads `Localizable.strings` through `Bundle.localizedString` (the same call
+  /// the engine makes with `Bundle.main`). A flat temporary bundle avoids depending on the test
+  /// process's language.
+  func testLocalizedReadsLocalizableStringsFromABundle() throws {
+    let dir = FileManager.default.temporaryDirectory.appendingPathComponent("carcrumb-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: dir) }
+    try "\"CarCrumbParkSavedTitle\" = \"Parking spot saved\";\n"
+      .write(to: dir.appendingPathComponent("Localizable.strings"), atomically: true, encoding: .utf8)
+    let bundle = try XCTUnwrap(Bundle(path: dir.path))
+    let s = ParkNotificationStrings.localized(in: bundle)
+    XCTAssertEqual(s.titleHigh, "Parking spot saved")
+    XCTAssertEqual(s.titleLow, ParkNotificationStrings.turkish.titleLow)
+  }
+
+  /// locales/<lang>.json (Expo `locales`, written to `<lang>.lproj/Localizable.strings` at
+  /// prebuild) must carry every key, non-empty and free of digits (no coordinates on the lock
+  /// screen); the Turkish file must match the Swift fallback.
+  func testLocaleFilesCarryEveryKey() throws {
+    let root = URL(fileURLWithPath: #filePath)
+      .deletingLastPathComponent() // StoreTests
+      .deletingLastPathComponent() // ios
+      .deletingLastPathComponent() // carcrumb-detection
+      .deletingLastPathComponent() // modules
+      .deletingLastPathComponent() // repo root
+    for lang in Self.languages {
+      let url = root.appendingPathComponent("locales/\(lang).json")
+      let json = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any], lang)
+      let ios = try XCTUnwrap(json["ios"] as? [String: Any], lang)
+      let strings = try XCTUnwrap(ios["Localizable.strings"] as? [String: String], lang)
+      for key in Self.keys {
+        let value = try XCTUnwrap(strings[key], "\(lang) \(key)")
+        XCTAssertFalse(value.trimmingCharacters(in: .whitespaces).isEmpty, "\(lang) \(key)")
+        XCTAssertNil(value.rangeOfCharacter(from: .decimalDigits), "\(lang) \(key): no numbers")
+      }
+      for key in ["NSLocationWhenInUseUsageDescription", "NSLocationAlwaysAndWhenInUseUsageDescription",
+                  "NSMotionUsageDescription"] {
+        XCTAssertFalse((json[key] as? String ?? "").isEmpty, "\(lang) \(key)")
+      }
+      if lang == "tr" {
+        XCTAssertEqual(ParkNotificationStrings.resolved { key, fallback in strings[key] ?? "" }, .turkish)
+      }
+    }
+  }
+}

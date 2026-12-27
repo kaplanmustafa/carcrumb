@@ -9,6 +9,7 @@ import { AppleMaps } from 'expo-maps';
 import { processColor, StyleSheet } from 'react-native';
 
 import type { MapCamera, RouteCoordinate } from '../features/trips/camera';
+import { t } from '../i18n';
 import { EmbeddedView } from './components';
 import { color, icon, size } from './tokens';
 
@@ -36,9 +37,9 @@ export function RouteMap({
         cameraPosition={camera}
         polylines={points.length > 1 ? [{ coordinates: [...points], color: line, width: LINE_WIDTH }] : []}
         markers={[
-          ...(start ? [{ id: 'start', coordinates: start, title: 'Başlangıç', systemImage: icon.car }] : []),
-          ...(end && points.length > 1 ? [{ id: 'end', coordinates: end, title: 'Varış', systemImage: icon.parked }] : []),
-          ...(highlight ? [{ id: 'highlight', coordinates: highlight, title: 'Bölme noktası', systemImage: icon.split }] : []),
+          ...(start ? [{ id: 'start', coordinates: start, title: t('map.start'), systemImage: icon.car }] : []),
+          ...(end && points.length > 1 ? [{ id: 'end', coordinates: end, title: t('map.end'), systemImage: icon.parked }] : []),
+          ...(highlight ? [{ id: 'highlight', coordinates: highlight, title: t('map.splitPoint'), systemImage: icon.split }] : []),
         ]}
         properties={{ isMyLocationEnabled: false, selectionEnabled: false }}
         uiSettings={{ myLocationButtonEnabled: false, compassEnabled: false, togglePitchEnabled: false }}
@@ -66,7 +67,7 @@ export function PickPointMap({
       <AppleMaps.View
         style={styles.fill}
         cameraPosition={camera}
-        markers={picked ? [{ id: 'picked', coordinates: picked, title: 'Park yeri', systemImage: icon.parked }] : []}
+        markers={picked ? [{ id: 'picked', coordinates: picked, title: t('map.park'), systemImage: icon.parked }] : []}
         onMapClick={(e) => {
           const { latitude, longitude } = e.coordinates;
           if (typeof latitude === 'number' && typeof longitude === 'number') onPick({ latitude, longitude });

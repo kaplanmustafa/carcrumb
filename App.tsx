@@ -3,10 +3,12 @@ import { Alert, Linking } from 'react-native';
 
 import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type NotificationAuthorization, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
 import { Screen } from './src/design/components';
+import { t } from './src/i18n';
 import { HomeScreen } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
 import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/diagnostics/useDiagnostics';
 import { useHomeData } from './src/features/home/useHomeData';
+import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
 import { SETTINGS, SettingsPage, type DeleteStatus, type RouteRetention } from './src/features/settings/SettingsPage';
 import { walkingDirectionsUrl } from './src/features/parking/directions';
 import { markAsked } from './src/features/permissions/asked';
@@ -65,7 +67,7 @@ function Root() {
   );
 
   /**
-   * Runs a manual correction, refreshes everything, reports a rejection in Turkish. `onDone`
+   * Runs a manual correction, refreshes everything, reports a rejection to the user. `onDone`
    * runs after the refresh: a new trip must be in the list before the path points at it, or
    * the render-time path pruning would drop its page.
    */
@@ -77,7 +79,7 @@ function Root() {
           onDone?.(result);
         },
         (e: unknown) => {
-          Alert.alert('Düzeltme yapılamadı', editErrorMessage(e));
+          Alert.alert(t('app.editFailed'), editErrorMessage(e));
           void refresh();
           void history.refresh();
         },
@@ -185,8 +187,8 @@ function Root() {
           void CarCrumbDetection.answerCarDevice(uid, isCar)
             .catch((e: unknown) =>
               Alert.alert(
-                'Cevap kaydedilemedi',
-                errorCodeOf(e) === 'ERR_STORE_UNAVAILABLE' ? 'Telefonun kilidi açıkken tekrar dene.' : 'Bir sorun oluştu, sonra tekrar dene.',
+                t('app.answerFailed'),
+                errorCodeOf(e) === 'ERR_STORE_UNAVAILABLE' ? t('common.retryUnlocked') : t('common.tryLater'),
               ),
             )
             .then(() => Promise.allSettled([refresh(), history.refresh()]))
@@ -223,7 +225,7 @@ function Root() {
                   key={value}
                   value={value}
                   // After adding a trip, or with no park yet, the page marks rather than corrects.
-                  title={tripId !== null || !data.parking ? 'Park yerini işaretle' : 'Park yerini düzelt'}
+                  title={tripId !== null || !data.parking ? t('park.mark') : t('park.fix')}
                   current={data.parking}
                   showUserLocation={showUserLocation}
                   onSave={(point) =>
@@ -321,7 +323,7 @@ function PushedAddTrip({
   const [form, setForm] = useState(() => ({ ...defaultManualTrip(now), km: '' }));
   // No second save while one is running (it would come back as an overlap with itself).
   const [saving, setSaving] = useState(false);
-  const problem = saving ? 'Kaydediliyor…' : manualTripProblem(form, trips, Date.now());
+  const problem = saving ? t('common.saving') : manualTripProblem(form, trips, Date.now());
   const km = parseKm(form.km);
   return (
     <AddTripPage
@@ -418,6 +420,8 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
   }, [loadCarDevices]);
   return (
     <SettingsPage
+      // Opened only on tap; the URL has no user data. A failure (no browser) changes nothing.
+      onOpenPrivacyPolicy={() => void Linking.openURL(privacyPolicyUrl()).catch(() => undefined)}
       carDevices={carDevices}
       onRemoveCarDevice={(uid) => {
         setCarDevices((list) => (Array.isArray(list) ? list.filter((d) => d.uid !== uid) : list));
