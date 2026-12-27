@@ -174,7 +174,7 @@ export type ParkingRecord = {
    * The park belongs to an 'uncertain' trip (no car link: maybe a bus or a taxi). Show it as
    * "Olası park (araç bağlantısı yok)". Always 'low' confidence. While it is the newest park
    * it holds the park geofence as a wake source only (22 Dec 2026); display rules are unchanged. "Bu benim aracımdı" (setTripConfirmed(tripId, true)) makes it a normal park;
-   * "Araç değildim" (setTripConfirmed(tripId, false)) or deleteTrip removes it.
+   * "Benim aracım değildi" (setTripConfirmed(tripId, false)) or deleteTrip removes it.
    */
   unlinked: boolean;
 };

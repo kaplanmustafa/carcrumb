@@ -456,7 +456,7 @@ final class GRDBManualEditTests: TemporaryDirectoryTestCase {
     XCTAssertEqual(try store.lastParking()?.tripID, kept)
   }
 
-  /// "Araç değildim" and merge delete parks: their coordinates go from disk as well.
+  /// "Benim aracım değildi" and merge delete parks: their coordinates go from disk as well.
   func testUnconfirmAndMergeLeaveNoParkCoordinatesOnDisk() throws {
     let store = makeStore()
     let a = try ManualEditFixtures.trip(store, at: 0, park: (.high, 41.0123))

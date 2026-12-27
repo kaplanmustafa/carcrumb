@@ -74,18 +74,18 @@ describe('TripEditSection', () => {
     expect(section(trip({ status: 'open', endedAt: null }), trip({ id: 5 }), true).els).toEqual([]);
   });
 
-  it('uncertain trip: "Bu benim aracımdı" confirms, no "Araç değildim"', () => {
+  it('uncertain trip: "Bu benim aracımdı" confirms, no "Benim aracım değildi"', () => {
     const { els, actions } = section(trip({ status: 'uncertain' }), null, false);
     expect(labels(els)).toEqual(['Bu benim aracımdı', 'Yolculuğu sil']);
     press(all(els, 'PrimaryButton')[0])();
     expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), true);
   });
 
-  it('uncertain trip with an "Olası park": "Araç değildim" removes it behind a confirmation', () => {
+  it('uncertain trip with an "Olası park": "Benim aracım değildi" removes it behind a confirmation', () => {
     const actions = makeActions();
     const els = flatten(TripEditSection({ trip: trip({ status: 'uncertain' }), next: null, canSplit: false, actions, hasUnlinkedPark: true }));
-    expect(labels(els)).toEqual(['Araç değildim', 'Bu benim aracımdı', 'Yolculuğu sil']);
-    const remove = all(els, 'DestructiveButton').find((b) => b.props.label === 'Araç değildim')!;
+    expect(labels(els)).toEqual(['Benim aracım değildi', 'Bu benim aracımdı', 'Yolculuğu sil']);
+    const remove = all(els, 'DestructiveButton').find((b) => b.props.label === 'Benim aracım değildi')!;
     expect(remove.props.confirmMessage).toEqual(expect.stringContaining('olası park yeri silinir'));
     press(remove)();
     expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), false);
@@ -99,13 +99,13 @@ describe('TripEditSection', () => {
         edit: { next: null, actions: makeActions(), hasUnlinkedPark: true },
       }),
     );
-    expect(labels(els)).toContain('Araç değildim');
+    expect(labels(els)).toContain('Benim aracım değildi');
   });
 
-  it('confirmed trip: "Araç değildim" behind a confirmation, unconfirms', () => {
+  it('confirmed trip: "Benim aracım değildi" behind a confirmation, unconfirms', () => {
     const { els, actions } = section(trip(), null, false);
-    expect(labels(els)).toEqual(['Araç değildim', 'Yolculuğu sil']);
-    const unconfirm = all(els, 'DestructiveButton').find((b) => b.props.label === 'Araç değildim')!;
+    expect(labels(els)).toEqual(['Benim aracım değildi', 'Yolculuğu sil']);
+    const unconfirm = all(els, 'DestructiveButton').find((b) => b.props.label === 'Benim aracım değildi')!;
     expect(unconfirm.props.confirmMessage).toEqual(expect.stringContaining('park yeri silinir'));
     press(unconfirm)();
     expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), false);

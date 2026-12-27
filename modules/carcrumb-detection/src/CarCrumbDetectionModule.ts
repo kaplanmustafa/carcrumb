@@ -68,7 +68,7 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   /**
    * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
    * written retroactively; its unlinked park becomes a normal park; the park geofence already
-   * follows the newest park). false: "Araç değildim" (→ uncertain; the trip's park is
+   * follows the newest park). false: "Benim aracım değildi" (→ uncertain; the trip's park is
    * deleted, also the unlinked park of an already uncertain trip). true on a confirmed trip:
    * resolves without change. false on a manual trip: ERR_MANUAL_TRIP.
    */

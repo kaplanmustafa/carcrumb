@@ -148,7 +148,7 @@ export const tr = {
   'edit.title': 'Düzelt',
   'edit.footer': 'Düzeltmeler bu cihazdaki kayıtları kalıcı olarak değiştirir.',
   'edit.confirmMine': 'Bu benim aracımdı',
-  'edit.notCar': 'Araç değildim',
+  'edit.notCar': 'Benim aracım değildi',
   'edit.removeUnlinked.title': 'Olası park silinsin mi?',
   'edit.removeUnlinked.message': 'Bu yolculuk belirsiz kalır ve onun olası park yeri silinir.',
   'edit.removeUnlinked.confirm': 'Parkı sil',
