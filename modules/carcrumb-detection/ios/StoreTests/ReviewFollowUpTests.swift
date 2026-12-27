@@ -298,4 +298,21 @@ final class DeferredStartPointRouteTests: XCTestCase {
     start.timestamp = StoreFixtures.date(0)
     XCTAssertEqual(m.sampler.pending, [RoutePoint(start), RoutePoint(RouteFixtures.sample(north: 600, at: 50, accuracy: 8))])
   }
+
+  /// Review follow-up: a false walking report (traffic light) puts the trip in MAYBE_PARKED
+  /// while the start point is pending; the fix that brings it back to DRIVING is the first
+  /// route point, so the start point must be decided before it (it used to be lost).
+  func testRouteStartsAtTheParkAfterAFalseStopWhilePending() {
+    var m = StartPointRouteMirror(state: .parked(park))
+    m.send(0, .wake(.geofenceExit))
+    m.send(1, .carLink(connected: true))
+    m.send(30, .location(RouteFixtures.sample(north: 500, at: 30, accuracy: 180)))
+    m.send(40, .motion(.walking, startedAt: nil))
+    XCTAssertEqual(m.state.name, "MAYBE_PARKED")
+    m.send(60, .location(RouteFixtures.sample(north: 600, at: 60, accuracy: 8)))
+    XCTAssertEqual(m.state.name, "DRIVING")
+    var start = park.location
+    start.timestamp = StoreFixtures.date(0)
+    XCTAssertEqual(m.sampler.pending, [RoutePoint(start), RoutePoint(RouteFixtures.sample(north: 600, at: 60, accuracy: 8))])
+  }
 }

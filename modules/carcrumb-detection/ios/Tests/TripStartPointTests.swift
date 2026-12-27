@@ -156,6 +156,134 @@ final class TripStartPointTests: XCTestCase {
     XCTAssertNil(pendingDeparture(expired))
   }
 
+  // MARK: Pending start point through MAYBE_PARKED (review follow-up)
+
+  /// Linked trip from a high park, poor confirming fix at 130 s (pending until 250 s), a false
+  /// walking report at 140 s (traffic light) → MAYBE_PARKED.
+  func pendingThenMaybeParked(from park: Confidence = .high, reducer: DetectionReducer? = nil,
+                              carLink: Bool = true) -> DetectionState {
+    let r = reducer ?? self.reducer
+    var state = parked(park)
+    var events: [(TimeInterval, DetectionEvent)] = [(100, .wake(.geofenceExit))]
+    if carLink { events.append((101, .carLink(connected: true))) }
+    events += [
+      (130, .location(fix(north: 500, at: 130, accuracy: 150))),
+      (140, .motion(.walking, startedAt: nil)),
+    ]
+    for (s, e) in events { state = r.reduce(state, e, now: at(s)).0 }
+    return state
+  }
+
+  /// DRIVING → MAYBE_PARKED → DRIVING within the window: the vehicle-speed fix that brings the
+  /// trip back is recorded as a route point by the engine, so it must decide the pending start
+  /// point first (before it, `seedStart` found a non-empty route and the start was lost).
+  func testFixReturningFromMaybeParkedResolvesThePendingDeparture() {
+    let maybe = pendingThenMaybeParked()
+    XCTAssertEqual(maybe.name, "MAYBE_PARKED")
+    XCTAssertEqual(pendingDeparture(maybe)?.until, at(250))
+
+    let (back, fx) = reducer.reduce(maybe, .location(fix(north: 800, at: 170, accuracy: 15)), now: at(170))
+    XCTAssertEqual(back.name, "DRIVING")
+    XCTAssertEqual(startPoints(fx), [expectedStart(at: 100)])
+    XCTAssertEqual(fx.first, .stopAltimeter, "leaving MAYBE_PARKED: altimeter off first (reduce)")
+    XCTAssertEqual(fx.firstIndex(of: .setTripStartPoint(expectedStart(at: 100))), 1,
+                   "right after stopAltimeter, before anything else (the fix is appended after apply)")
+    XCTAssertFalse(fx.contains(where: { $0.isEndTrip || $0.isBeginTrip }), "same trip")
+    XCTAssertNil(pendingDeparture(back), "decided once")
+    let (_, laterFx) = reducer.reduce(back, .location(fix(north: 950, at: 185)), now: at(185))
+    XCTAssertEqual(startPoints(laterFx), [])
+  }
+
+  /// A judging fix that brings the trip back decides negatively too (too far for a low park).
+  func testFixReturningFromMaybeParkedDecidesNegatively() {
+    let maybe = pendingThenMaybeParked(from: .low)
+    let (back, fx) = reducer.reduce(maybe, .location(fix(north: 1_400, at: 170, accuracy: 15)), now: at(170))
+    XCTAssertEqual(back.name, "DRIVING")
+    XCTAssertEqual(startPoints(fx), [])
+    XCTAssertNil(pendingDeparture(back))
+  }
+
+  /// A poor fix bringing the trip back (noisy fast fix) cannot judge: still pending, and the
+  /// next usable DRIVING fix decides as before.
+  func testPoorFixReturningFromMaybeParkedKeepsItPending() {
+    let maybe = pendingThenMaybeParked()
+    let (back, fx) = reducer.reduce(maybe, .location(fix(north: 700, at: 160, accuracy: 150)), now: at(160))
+    XCTAssertEqual(back.name, "DRIVING")
+    XCTAssertEqual(startPoints(fx), [])
+    XCTAssertNotNil(pendingDeparture(back))
+    let (_, goodFx) = reducer.reduce(back, .location(fix(north: 850, at: 175, accuracy: 20)), now: at(175))
+    XCTAssertEqual(goodFx.first, .setTripStartPoint(expectedStart(at: 100)))
+  }
+
+  /// A walking fix that keeps MAYBE_PARKED is not a route point and does not decide; the fix
+  /// that later brings the trip back does.
+  func testWalkingFixInMaybeParkedDoesNotDecide() {
+    let maybe = pendingThenMaybeParked()
+    let (still, walkFx) = reducer.reduce(maybe, .location(fix(north: 505, at: 150, speed: 1, accuracy: 10)), now: at(150))
+    XCTAssertEqual(still.name, "MAYBE_PARKED")
+    XCTAssertEqual(startPoints(walkFx), [])
+    XCTAssertNotNil(pendingDeparture(still))
+    let (_, fx) = reducer.reduce(still, .location(fix(north: 800, at: 170, accuracy: 15)), now: at(170))
+    XCTAssertEqual(startPoints(fx), [expectedStart(at: 100)])
+  }
+
+  /// The window still bounds it: a fix returning from MAYBE_PARKED after 2 min drops the park.
+  func testFixReturningFromMaybeParkedAfterTheWindowDropsIt() {
+    let maybe = pendingThenMaybeParked()
+    let (back, fx) = reducer.reduce(maybe, .location(fix(north: 800, at: 251, accuracy: 15)), now: at(251))
+    XCTAssertEqual(back.name, "DRIVING")
+    XCTAssertEqual(startPoints(fx), [])
+    XCTAssertNil(pendingDeparture(back), "expired: dropped, a later good fix never adds it")
+    let (_, laterFx) = reducer.reduce(back, .location(fix(north: 900, at: 260, accuracy: 15)), now: at(260))
+    XCTAssertEqual(startPoints(laterFx), [])
+  }
+
+  /// A short-stop split never carries a start point: neither the new piece (`beginTrip`
+  /// without one) nor the old trip from the fix that belongs to the new piece, even with the
+  /// window still open (widened here; with the defaults `shortStopMin` 3 min > 2 min window).
+  func testShortStopSplitWithPendingDepartureGetsNoStartPoint() {
+    var config = DetectionConfig()
+    config.startPointPendingWindow = 3_600
+    let wide = DetectionReducer(config: config)
+    var state = pendingThenMaybeParked(reducer: wide, carLink: false)
+    XCTAssertEqual(state.name, "MAYBE_PARKED")
+    var effects: [Effect] = []
+    // Walking near the car (good fixes at walking speed, GPS not weak, no 40 m away).
+    for s in stride(from: 150.0, through: 330, by: 10) {
+      let (next, fx) = wide.reduce(state, .location(fix(north: 500, at: s, speed: 1, accuracy: 10)), now: at(s))
+      state = next
+      effects += fx
+    }
+    XCTAssertEqual(state.name, "MAYBE_PARKED")
+    XCTAssertNotNil(pendingDeparture(state))
+    let (split, fx) = wide.reduce(state, .location(fix(north: 520, at: 340, accuracy: 10)), now: at(340))
+    effects += fx
+    XCTAssertTrue(fx.contains(where: \.isEndTrip), "split: \(fx)")
+    XCTAssertTrue(fx.contains(.beginTrip(startedAt: at(340))), "new piece without a start point: \(fx)")
+    XCTAssertEqual(startPoints(effects), [])
+    XCTAssertNil(pendingDeparture(split), "the new piece has nothing pending")
+  }
+
+  /// Same in DRIVING: a pending short stop split by a fast fix does not decide the old trip's
+  /// start from the new piece's fix.
+  func testSplitInDrivingDoesNotDecideTheOldTripsStart() {
+    var config = DetectionConfig()
+    config.startPointPendingWindow = 3_600
+    let wide = DetectionReducer(config: config)
+    var state = pendingThenMaybeParked(reducer: wide, carLink: false)
+    for s in stride(from: 150.0, through: 330, by: 10) {
+      state = wide.reduce(state, .location(fix(north: 500, at: s, speed: 1, accuracy: 10)), now: at(s)).0
+    }
+    // Core Motion says automotive: back to DRIVING with the qualified stop pending.
+    state = wide.reduce(state, .motion(.automotive, startedAt: nil), now: at(335)).0
+    guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertNotNil(trip.pendingStop)
+    XCTAssertNotNil(trip.pendingDeparture)
+    let (_, fx) = wide.reduce(state, .location(fix(north: 520, at: 340, accuracy: 10)), now: at(340))
+    XCTAssertTrue(fx.contains(where: \.isBeginTrip), "split: \(fx)")
+    XCTAssertEqual(startPoints(fx), [])
+  }
+
   func testNoPendingDepartureFromIdleOrWithAGoodConfirmingFix() {
     let (fromIdle, _) = run([(100, .wake(.significantLocationChange)), (130, .location(fix(north: 200, at: 130, accuracy: 150)))],
                             from: .idle)

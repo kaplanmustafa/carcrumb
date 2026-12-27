@@ -38,7 +38,9 @@ Pod::Spec.new do |s|
     products: ['GRDB'])
 
   s.source_files = '*.swift', 'Detection/**/*.swift', 'Sensors/**/*.swift', 'Engine/**/*.swift', 'Store/**/*.swift'
-  s.exclude_files = 'Tests/**/*', 'StoreTests/**/*'
+  # Replay/ is the SwiftPM-only `carcrumb-replay` command-line tool (its main.swift must never
+  # enter the app); source_files above does not match it, the exclude makes that explicit.
+  s.exclude_files = 'Tests/**/*', 'StoreTests/**/*', 'Replay/**/*'
 
   s.test_spec 'Tests' do |t|
     t.source_files = 'Tests/**/*.swift'
