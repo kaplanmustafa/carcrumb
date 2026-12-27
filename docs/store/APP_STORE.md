@@ -82,7 +82,7 @@ Son cümle Apple'ın arka plan konum uygulamalarında beklediği pil uyarısıd�
 
 ### Diğer diller
 
-Türkçe dışındaki 9 dilin adı, alt başlığı, anahtar kelimeleri, tanıtım metni ve açıklaması:  (açıklama satır satır dizidir). Türkçe metin değişirse hepsi birlikte güncellenir. Sınırlar: ad ve alt başlık 30, tanıtım 170, açıklama 4000 karakter; anahtar kelimeler 100 bayt. Gizlilik politikası sayfası şimdilik yalnızca Türkçe ve İngilizce.
+Türkçe dışındaki 9 dilin adı, alt başlığı, anahtar kelimeleri, tanıtım metni ve açıklaması: `docs/store/listings.json` (açıklama satır satır dizidir). Türkçe metin değişirse hepsi birlikte güncellenir. Sınırlar: ad ve alt başlık 30, tanıtım 170, açıklama 4000 karakter; anahtar kelimeler 100 bayt. Gizlilik politikası sayfası şimdilik yalnızca Türkçe ve İngilizce.
 
 ## App Privacy (Uygulama Gizliliği) yanıtları
 
