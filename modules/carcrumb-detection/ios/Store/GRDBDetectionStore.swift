@@ -553,7 +553,7 @@ public final class GRDBDetectionStore: DetectionStore {
           try db.execute(sql: "UPDATE trips SET status = 'confirmed' WHERE id = ?", arguments: [tripID])
         }
       } else {
-        // "Araç değildim": the trip's park goes, also the unlinked park of an already
+        // "Benim aracım değildi": the trip's park goes, also the unlinked park of an already
         // uncertain trip. Park first (the trigger only guards park inserts / updates, not a
         // status change of the trip; a high park must never sit on an uncertain trip).
         try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])

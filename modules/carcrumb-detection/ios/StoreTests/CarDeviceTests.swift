@@ -252,7 +252,7 @@ enum UnlinkedParkScenarios {
     XCTAssertFalse(result.currentParkingChanged, file: file, line: line)
   }
 
-  /// "Araç değildim" on an (already) uncertain trip deletes its unlinked park; the geofence
+  /// "Benim aracım değildi" on an (already) uncertain trip deletes its unlinked park; the geofence
   /// falls back to the car park (the newest left). Deleting the trip does the same.
   static func denyOrDeleteRemovesUnlinkedPark(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     let car = try trip(store, at: 0, status: .confirmed, lat: 41.02, confidence: .high)

@@ -138,7 +138,7 @@ public class CarCrumbDetectionModule: Module {
     // ERR_INVALID_ARGUMENT (nothing changed).
 
     /// true: "Bu benim aracımdı" (uncertain → confirmed, no park written retroactively).
-    /// false: "Araç değildim" (→ uncertain, the trip's park is deleted).
+    /// false: "Benim aracım değildi" (→ uncertain, the trip's park is deleted).
     AsyncFunction("setTripConfirmed") { (tripId: Double, confirmed: Bool, promise: Promise) in
       guard let id = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }
       DetectionEngine.shared.applyManualEdit(.setTripConfirmed(tripID: id, confirmed: confirmed)) {

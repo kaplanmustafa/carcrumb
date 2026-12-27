@@ -112,7 +112,7 @@ public protocol DetectionStore: AnyObject {
   /// "Bu benim aracımdı" (`true`): uncertain → confirmed; no park is written retroactively,
   /// but the trip's unlinked park (if any) becomes a normal park, so the geofence moves to it
   /// when it is the newest (`ManualEditResult.geofenceParkingChanged`).
-  /// "Araç değildim" (`false`): → uncertain, and the trip's park is deleted, also when the trip
+  /// "Benim aracım değildi" (`false`): → uncertain, and the trip's park is deleted, also when the trip
   /// was already uncertain (the unlinked "Olası park" goes away; docs/DECISIONS.md "Bağlantısız
   /// park"). Confirmed again: no-op.
   @discardableResult
@@ -610,7 +610,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     if confirmed {
       if tripRows[i].status == .uncertain { tripRows[i].status = .confirmed }
     } else {
-      // Also for an already uncertain trip: "Araç değildim" deletes its unlinked park.
+      // Also for an already uncertain trip: "Benim aracım değildi" deletes its unlinked park.
       removeParking(ofTrip: tripID)
       tripRows[i].status = .uncertain
     }

@@ -53,7 +53,7 @@ export function TripEditSection({
   hasUnlinkedPark = false,
 }: {
   trip: TripRecord;
-  /** Uncertain trip with an "Olası park": offer removing it ("Araç değildim"). */
+  /** Uncertain trip with an "Olası park": offer removing it ("Benim aracım değildi"). */
   hasUnlinkedPark?: boolean;
   /** The merge target (next trip), if any. */
   next: TripRecord | null;
