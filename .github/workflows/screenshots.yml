@@ -21,7 +21,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: screenshots-${{ github.ref }}
+  # Per language and set, so the store runs for several languages do not cancel each other.
+  group: screenshots-${{ github.ref }}-${{ inputs.language }}-${{ inputs.store }}
   cancel-in-progress: true
 
 jobs:

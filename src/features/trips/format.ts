@@ -40,10 +40,14 @@ function formatNumber(n: number, fractionDigits = 0): string {
   ).format(n);
 }
 
-/** The device's 12/24-hour choice, when known (otherwise the language's default). */
-const hourOption = (): { hour12?: boolean } => {
+/**
+ * The device's 12/24-hour choice, when known (otherwise the language's default).
+ * `hourCycle`, not `hour12`: Hermes turns `hour12: false` into 1–24 ("24:05") for languages that
+ * default to 12 hours, and `hour12: true` into 0–11 ("00:05 PM") for those that default to 24.
+ */
+const hourOption = (): { hourCycle?: 'h12' | 'h23' } => {
   const h24 = uses24HourClock();
-  return h24 === null ? {} : { hour12: !h24 };
+  return h24 === null ? {} : { hourCycle: h24 ? 'h23' : 'h12' };
 };
 
 /** "26 Kas 14:32". */
