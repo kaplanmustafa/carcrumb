@@ -141,7 +141,7 @@ The app UI is in Turkish. Main screens: Ana ekran (home: car location), Yolculuk
 Şu an cihaza kurulum EAS'in dahili dağıtımıyla (`preview` profili, ad hoc) yapılıyor. TestFlight bunun yerine:
 cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 
-1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb: Arabam Nerede", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb-ios`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir.
+1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb: Arabam Nerede", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir. (22 Aralık 2026: oluşturuldu, Apple ID 6850788598.)
 2. **Ben:** `eas.json` → `submit.production.ios.ascAppId` alanına bu sayı yazılır.
 3. **Onayla:** `eas build -p ios --profile production` (EAS ücretsiz planının aylık derleme kotasından düşer; ücret yok).
 4. **Onayla (gönderim):** `eas submit -p ios --latest`. İlk seferde EAS bir App Store Connect API anahtarı oluşturmak için Apple girişini ister; giriş kullanıcıda.
