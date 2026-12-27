@@ -18,8 +18,9 @@ import {
   TimeRow,
   Txt,
 } from '../../design/components';
+import { t } from '../../i18n';
 import { statePresentation } from '../detection/presentation';
-import { confidenceCopy, unlinkedParkCopy } from '../parking/presentation';
+import { confidenceCopy, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import type { HomeData } from './useHomeData';
 
@@ -29,8 +30,6 @@ export type HomeActions = {
   /** Answer to "Bu senin araban mı?"; omitted in previews (the card is then hidden). */
   onAnswerCar?: (uid: string, isCar: boolean) => void;
 };
-
-const DIRECTIONS_NOTE = 'Yürüyüş rotası için park konumu yalnızca dokunduğunda Apple Haritalar’a aktarılır.';
 
 /** Drill-down pages (history, trip detail) pushed from the home screen. */
 export type HomeNavigation = {
@@ -64,11 +63,11 @@ export function HomeScreen({
   const alternatives = park && park.confidence === 'low' ? data.recentParkings.filter((p) => p.id !== park.id) : [];
   const state = statePresentation[data.state];
   const suggestion = actions.onAnswerCar ? data.carSuggestion : null;
-  const parkTitle = !park ? '' : park.unlinked ? unlinkedParkCopy.title : park.confidence === 'high' ? 'Park yeri kayıtlı' : 'Park yeri (tahmini)';
+  const parkTitle = !park ? '' : park.unlinked ? unlinkedParkCopy.title : park.confidence === 'high' ? t('home.park.titleHigh') : t('home.park.titleLow');
   const parkLabel = !park
     ? ''
     : park.source === 'manual'
-      ? 'Elle düzeltildi'
+      ? t('home.park.manual')
       : park.unlinked
         ? unlinkedParkCopy.label
         : confidenceCopy[park.confidence].label;
@@ -76,12 +75,12 @@ export function HomeScreen({
   // DECISIONS "Konumsuz mod araçları": always available; up front while location is off.
   const parkRow = navigation?.fixParkValue ? (
     <NavRow value={navigation.fixParkValue}>
-      <NavLabel title={park ? 'Park yerini düzelt' : 'Park yerini işaretle'} iconName="edit" />
+      <NavLabel title={park ? t('park.fix') : t('park.mark')} iconName="edit" />
     </NavRow>
   ) : null;
   const addTripRow = navigation?.addTripValue ? (
     <NavRow value={navigation.addTripValue}>
-      <NavLabel title="Yolculuk ekle" iconName="addTrip" />
+      <NavLabel title={t('trips.add')} iconName="addTrip" />
     </NavRow>
   ) : null;
 
@@ -92,37 +91,31 @@ export function HomeScreen({
       onPathChange={navigation?.onPathChange}
       destinations={navigation?.destinations}>
       {locationOff ? (
-        <Section title="Konum kapalı" footer="Kayıtlı park yerin ve geçmişin görünmeye devam eder.">
-          <StatusLabel title="Otomatik kayıt kapalı" iconName="locationOff" tone="uncertain" />
-          <Txt tone="secondary">
-            Yolculuklarını ve park yerini otomatik kaydetmek için Ayarlar'dan CarCrumb'a konum izni ver.
-          </Txt>
-          <PrimaryButton label="Ayarları aç" iconName="settings" onPress={actions.onOpenSettings} />
+        <Section title={t('home.locationOff.title')} footer={t('home.locationOff.footer')}>
+          <StatusLabel title={t('home.locationOff.status')} iconName="locationOff" tone="uncertain" />
+          <Txt tone="secondary">{t('home.locationOff.body')}</Txt>
+          <PrimaryButton label={t('home.openSettings')} iconName="settings" onPress={actions.onOpenSettings} />
         </Section>
       ) : null}
 
       {suggestion ? (
-        <Section
-          title="Bu senin araban mı?"
-          footer="Evet dersen bu cihaza bağlıyken yapılan yolculuklar aracın sayılır ve park yeri kesin kaydedilir. Ayarlar’dan kaldırabilirsin.">
-          <Txt>
-            {`Telefonun ${suggestion.trips} yolculukta “${suggestion.name}” cihazına bağlıydı. Bu cihaz aracına mı ait?`}
-          </Txt>
-          <PrimaryButton label="Evet, aracım" iconName="car" onPress={() => actions.onAnswerCar?.(suggestion.uid, true)} />
-          <SecondaryButton label="Hayır" onPress={() => actions.onAnswerCar?.(suggestion.uid, false)} />
+        <Section title={t('home.car.title')} footer={t('home.car.footer')}>
+          <Txt>{t('home.car.body', { count: suggestion.trips, name: suggestion.name })}</Txt>
+          <PrimaryButton label={t('home.car.yes')} iconName="car" onPress={() => actions.onAnswerCar?.(suggestion.uid, true)} />
+          <SecondaryButton label={t('home.car.no')} onPress={() => actions.onAnswerCar?.(suggestion.uid, false)} />
         </Section>
       ) : null}
 
       {locationOff && (parkRow || addTripRow) ? (
-        <Section title="Elle kaydet" footer="Konum kapalıyken park yerini haritada işaretleyebilir, yolculuğu elle ekleyebilirsin.">
+        <Section title={t('home.manual.title')} footer={t('home.manual.footer')}>
           {parkRow}
           {addTripRow}
         </Section>
       ) : null}
 
       <Section
-        title="Aracın"
-        footer={park ? [parkHint, DIRECTIONS_NOTE].filter(Boolean).join(' ') : undefined}>
+        title={t('home.park.section')}
+        footer={park ? [parkHint, t('home.directionsNote')].filter(Boolean).join(' ') : undefined}>
         {park ? (
           <>
             <StatusLabel
@@ -130,18 +123,18 @@ export function HomeScreen({
               iconName="parked"
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
-            <TimeRow label="Park edildi" date={new Date(park.parkedAt)} />
-            <InfoRow label="Güven" value={parkLabel} />
-            <PrimaryButton label="Yürüyüş rotası" iconName="directions" onPress={() => actions.onDirections(park)} />
+            <TimeRow label={t('home.park.parkedAt')} date={new Date(park.parkedAt)} />
+            <InfoRow label={t('home.park.confidence')} value={parkLabel} />
+            <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
             {locationOff ? null : parkRow}
           </>
         ) : (
           <>
-            <Txt>{data.storeUnavailable ? 'Kayıtlar telefonun kilidi açılınca görünür.' : 'Henüz park kaydı yok.'}</Txt>
+            <Txt>{data.storeUnavailable ? t('home.park.storeUnavailable') : t('home.park.none')}</Txt>
             <Txt tone="secondary">
               {locationOff
-                ? 'Konum kapalıyken park yeri kendiliğinden kaydedilmez; haritada işaretleyebilirsin.'
-                : 'Araçtan inip uzaklaştığında park yerin kendiliğinden kaydedilir.'}
+                ? t('home.park.noneLocationOff')
+                : t('home.park.noneHint')}
             </Txt>
             {locationOff ? null : parkRow}
           </>
@@ -149,7 +142,7 @@ export function HomeScreen({
       </Section>
 
       {alternatives.length > 0 ? (
-        <Section title="Önceki parklar" footer="Son park tahmini ise aracın bunlardan birinde olabilir.">
+        <Section title={t('home.previous.title')} footer={t('home.previous.footer')}>
           {alternatives.map((p) => (
             <ParkAlternative key={p.id} park={p} onDirections={actions.onDirections} />
           ))}
@@ -157,35 +150,32 @@ export function HomeScreen({
       ) : null}
 
       {alwaysInSettings ? (
-        <Section title="Arka planda kayıt kapalı" footer="Ayarlar › Konum bölümünden “Her Zaman” seçeneğini açabilirsin.">
-          <Txt>
-            Yolculuk ve park yeri yalnızca uygulama açıkken kaydediliyor. Uygulama kapalıyken de kaydetmek için konuma
-            her zaman erişim gerekiyor.
-          </Txt>
-          <PrimaryButton label="Ayarları aç" iconName="settings" onPress={actions.onOpenSettings} />
+        <Section title={t('home.always.title')} footer={t('home.always.footer')}>
+          <Txt>{t('home.always.body')}</Txt>
+          <PrimaryButton label={t('home.openSettings')} iconName="settings" onPress={actions.onOpenSettings} />
         </Section>
       ) : null}
 
       {navigation ? (
-        <Section title="Geçmiş">
+        <Section title={t('home.history.title')}>
           <NavRow value={navigation.historyValue}>
-            <NavLabel title="Yolculuklar" iconName="history" />
+            <NavLabel title={t('trips.title')} iconName="history" />
           </NavRow>
           {locationOff ? null : addTripRow}
           {navigation.diagnosticsValue ? (
             <NavRow value={navigation.diagnosticsValue}>
-              <NavLabel title="Teşhis" iconName="diagnostics" />
+              <NavLabel title={t('diag.title')} iconName="diagnostics" />
             </NavRow>
           ) : null}
           {navigation.settingsValue ? (
             <NavRow value={navigation.settingsValue}>
-              <NavLabel title="Ayarlar" iconName="settings" />
+              <NavLabel title={t('settings.title')} iconName="settings" />
             </NavRow>
           ) : null}
         </Section>
       ) : null}
 
-      <Section title="Durum" footer="Konum verilerin yalnızca bu iPhone'da kalır.">
+      <Section title={t('home.status.title')} footer={t('home.status.footer')}>
         <StatusLabel title={state.title} iconName={state.iconName} tone={state.tone} />
         <Txt tone="secondary">{state.description}</Txt>
       </Section>
@@ -197,10 +187,10 @@ function ParkAlternative({ park, onDirections }: { park: ParkingRecord; onDirect
   return (
     <>
       <TimeRow
-        label={park.unlinked ? unlinkedParkCopy.title : `${confidenceCopy[park.confidence].label} güven`}
+        label={park.unlinked ? unlinkedParkCopy.title : confidenceRowLabel(park.confidence)}
         date={new Date(park.parkedAt)}
       />
-      <SecondaryButton label="Bu parka rota" iconName="directions" onPress={() => onDirections(park)} />
+      <SecondaryButton label={t('home.previous.directions')} iconName="directions" onPress={() => onDirections(park)} />
     </>
   );
 }

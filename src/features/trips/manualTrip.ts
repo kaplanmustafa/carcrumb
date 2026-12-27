@@ -3,6 +3,7 @@
  * has the last word; these checks only give the user a precise message before saving.
  */
 import type { TripRecord } from '../../../modules/carcrumb-detection';
+import { t } from '../../i18n';
 
 const MIN = 60_000;
 export const MAX_MANUAL_TRIP_MS = 24 * 60 * MIN;
@@ -27,22 +28,22 @@ export function defaultManualTrip(now: number): { startedAt: number; endedAt: nu
   return { startedAt: end - 30 * MIN, endedAt: end };
 }
 
-/** First problem with the form as Turkish text, or null when it can be saved. */
+/** First problem with the form as user text, or null when it can be saved. */
 export function manualTripProblem(
   form: { startedAt: number; endedAt: number; km: string },
   trips: readonly TripRecord[],
   now: number,
 ): string | null {
   const { startedAt, endedAt } = form;
-  if (startedAt < EARLIEST_MANUAL_TRIP) return 'Başlangıç 2000 yılından önce olamaz.';
-  if (!(endedAt > startedAt)) return 'Bitiş, başlangıçtan sonra olmalı.';
-  if (endedAt > now + FUTURE_SLACK_MS) return 'Bitiş ileri bir zamanda olamaz.';
-  if (endedAt - startedAt > MAX_MANUAL_TRIP_MS) return 'Bir yolculuk en çok 24 saat sürebilir.';
-  if (parseKm(form.km) === 'invalid') return `Mesafeyi km olarak gir (en çok ${MAX_MANUAL_TRIP_KM}).`;
-  if (trips.some((t) => t.endedAt === null)) return 'Süren bir yolculuk varken yolculuk eklenemez.';
+  if (startedAt < EARLIEST_MANUAL_TRIP) return t('addTrip.problem.tooEarly');
+  if (!(endedAt > startedAt)) return t('addTrip.problem.endBeforeStart');
+  if (endedAt > now + FUTURE_SLACK_MS) return t('addTrip.problem.endInFuture');
+  if (endedAt - startedAt > MAX_MANUAL_TRIP_MS) return t('addTrip.problem.tooLong');
+  if (parseKm(form.km) === 'invalid') return t('addTrip.problem.invalidKm', { max: MAX_MANUAL_TRIP_KM });
+  if (trips.some((t) => t.endedAt === null)) return t('addTrip.problem.openTrip');
   // Touching endpoints are fine (one trip ends as the next starts).
   if (trips.some((t) => startedAt < (t.endedAt ?? now) && t.startedAt < endedAt)) {
-    return 'Bu saatlerde kayıtlı başka bir yolculuk var.';
+    return t('addTrip.problem.overlap');
   }
   return null;
 }

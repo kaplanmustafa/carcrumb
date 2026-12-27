@@ -17,6 +17,7 @@ import {
   Txt,
 } from '../../design/components';
 import { PickPointMap, RouteMap } from '../../design/RouteMap';
+import { t } from '../../i18n';
 import { cameraForRoute, type RouteCoordinate } from './camera';
 import { canEdit, splitPreview, splitRange } from './edit';
 import { EARLIEST_MANUAL_TRIP } from './manualTrip';
@@ -63,53 +64,57 @@ export function TripEditSection({
   // DECISIONS "Konumsuz mod araçları": a hand-added trip can only be deleted.
   const manual = trip.source === 'manual';
   return (
-    <Section title="Düzelt" footer="Düzeltmeler bu cihazdaki kayıtları kalıcı olarak değiştirir.">
+    <Section title={t('edit.title')} footer={t('edit.footer')}>
       {manual ? null : trip.status === 'uncertain' ? (
         <>
-          <PrimaryButton label="Bu benim aracımdı" iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
+          <PrimaryButton label={t('edit.confirmMine')} iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
           {hasUnlinkedPark ? (
             <DestructiveButton
-              label="Araç değildim"
-              confirmTitle="Olası park silinsin mi?"
-              confirmMessage="Bu yolculuk belirsiz kalır ve onun olası park yeri silinir."
-              confirmLabel="Parkı sil"
+              label={t('edit.notCar')}
+              confirmTitle={t('edit.removeUnlinked.title')}
+              confirmMessage={t('edit.removeUnlinked.message')}
+              confirmLabel={t('edit.removeUnlinked.confirm')}
               onConfirm={() => actions.onSetConfirmed(trip, false)}
             />
           ) : null}
         </>
       ) : (
         <DestructiveButton
-          label="Araç değildim"
-          confirmTitle="Yolculuk belirsiz olarak işaretlensin mi?"
-          confirmMessage="Bu yolculuk istatistiklerden çıkar ve kayıtlı park yeri silinir."
-          confirmLabel="Belirsiz yap"
+          label={t('edit.notCar')}
+          confirmTitle={t('edit.markUncertain.title')}
+          confirmMessage={t('edit.markUncertain.message')}
+          confirmLabel={t('edit.markUncertain.confirm')}
           onConfirm={() => actions.onSetConfirmed(trip, false)}
         />
       )}
       {canSplit && !manual ? (
         <NavRow value={splitValue(trip.id)}>
-          <NavLabel title="Yolculuğu böl" iconName="split" />
+          <NavLabel title={t('edit.split')} iconName="split" />
         </NavRow>
       ) : null}
       {next && !manual ? (
         <DestructiveButton
-          label="Sonraki yolculukla birleştir"
-          confirmTitle="İki yolculuk birleştirilsin mi?"
-          confirmMessage={`${formatTime(next.startedAt)}'teki yolculukla tek yolculuk olur. Aradaki park yeri silinir.`}
-          confirmLabel="Birleştir"
+          label={t('edit.merge')}
+          confirmTitle={t('edit.merge.title')}
+          confirmMessage={t('edit.merge.message', { time: formatTime(next.startedAt) })}
+          confirmLabel={t('edit.merge.confirm')}
           onConfirm={() => actions.onMergeWithNext(trip, next)}
         />
       ) : null}
       <DestructiveButton
-        label="Yolculuğu sil"
-        confirmTitle="Yolculuk silinsin mi?"
-        confirmMessage="Yolculuk, rotası ve park yeri bu cihazdan kalıcı olarak silinir. Geri alınamaz."
-        confirmLabel="Sil"
+        label={t('edit.delete')}
+        confirmTitle={t('edit.delete.title')}
+        confirmMessage={t('edit.delete.message')}
+        confirmLabel={t('common.delete')}
         onConfirm={() => actions.onDelete(trip)}
       />
     </Section>
   );
 }
+
+/** "10:05–10:20 · 3,1 km": one part of a split preview. */
+const partText = (part: { startedAt: number; endedAt: number; distanceMeters: number }) =>
+  t('split.part', { start: formatTime(part.startedAt), end: formatTime(part.endedAt), distance: formatDistance(part.distanceMeters) });
 
 /** Choose a route point and split the trip there. */
 export function SplitPage({
@@ -132,33 +137,33 @@ export function SplitPage({
   const preview = range ? splitPreview(trip, route, index) : null;
   const camera = cameraForRoute(route);
   return (
-    <Destination value={splitValue(trip.id)} title="Yolculuğu böl">
+    <Destination value={splitValue(trip.id)} title={t('edit.split')}>
       {range && preview && camera ? (
         <>
-          <Section footer="Kaydırıcıyla bölme noktasını rota üzerinde seç.">
+          <Section footer={t('split.footer')}>
             <RouteMap points={route} camera={camera} highlight={route[index]} />
             <RangeRow value={index} min={range.min} max={range.max} onChange={onIndexChange} />
           </Section>
-          <Section title="Sonuç" footer="Park yeri ikinci yolculukta kalır.">
+          <Section title={t('split.result')} footer={t('split.resultFooter')}>
             <InfoRow
-              label="1. yolculuk"
-              value={`${formatTime(preview[0].startedAt)}–${formatTime(preview[0].endedAt)} · ${formatDistance(preview[0].distanceMeters)}`}
+              label={t('split.first')}
+              value={partText(preview[0])}
             />
             <InfoRow
-              label="2. yolculuk"
-              value={`${formatTime(preview[1].startedAt)}–${formatTime(preview[1].endedAt)} · ${formatDistance(preview[1].distanceMeters)}`}
+              label={t('split.second')}
+              value={partText(preview[1])}
             />
-            <PrimaryButton label="Burada böl" iconName="split" onPress={() => onSplit(trip, index)} />
+            <PrimaryButton label={t('split.action')} iconName="split" onPress={() => onSplit(trip, index)} />
           </Section>
         </>
       ) : (
         <Section>
           <Txt tone="secondary">
             {status === 'loading'
-              ? 'Rota yükleniyor…'
+              ? t('trip.routeLoading')
               : status === 'error'
-                ? 'Rota şu an okunamadı.'
-                : 'Bu yolculuğun rotası bölmek için yeterli değil.'}
+                ? t('trip.routeError')
+                : t('split.notEnough')}
           </Txt>
         </Section>
       )}
@@ -169,7 +174,7 @@ export function SplitPage({
 /** Tap the map where the car is; save makes it a manual, high-confidence park. */
 export function FixParkPage({
   value = FIX_PARK,
-  title = 'Park yerini düzelt',
+  title,
   center,
   picked,
   onPick,
@@ -178,6 +183,7 @@ export function FixParkPage({
 }: {
   /** Navigation value of this page (FIX_PARK or fixParkValue(tripId)). */
   value?: string;
+  /** Defaults to "Park yerini düzelt". */
   title?: string;
   /** Fixed camera centre chosen when the page opens (current park); taps do not move it. */
   center: RouteCoordinate | null;
@@ -187,14 +193,8 @@ export function FixParkPage({
   showUserLocation: boolean;
 }) {
   return (
-    <Destination value={value} title={title}>
-      <Section
-        footer={
-          showUserLocation
-            ? 'Haritada aracının olduğu yere dokun. Mavi nokta şu anki konumun.'
-            : 'Haritada aracının olduğu yere dokun.'
-        }
-      >
+    <Destination value={value} title={title ?? t('park.fix')}>
+      <Section footer={showUserLocation ? t('fixPark.hintWithLocation') : t('fixPark.hint')}>
         {center ? (
           <PickPointMap
             camera={{ coordinates: center, zoom: 17 }}
@@ -212,8 +212,8 @@ export function FixParkPage({
         )}
       </Section>
       {picked ? (
-        <Section footer="Elle seçtiğin yer, otomatik kayıtların önüne geçer; sonraki yolculuğun parkı onun yerini alır.">
-          <PrimaryButton label="Park yerini kaydet" iconName="edit" onPress={() => onSave(picked)} />
+        <Section footer={t('fixPark.saveFooter')}>
+          <PrimaryButton label={t('fixPark.save')} iconName="edit" onPress={() => onSave(picked)} />
         </Section>
       ) : null}
     </Destination>
@@ -241,14 +241,14 @@ export function AddTripPage({
   onSave: () => void;
 }) {
   return (
-    <Destination value={ADD_TRIP} title="Yolculuk ekle">
-      <Section footer="Rota kaydedilmez; yolculuk geçmişte “Elle eklendi” olarak görünür.">
-        <DateTimeRow label="Başlangıç" value={startedAt} min={EARLIEST_MANUAL_TRIP} max={now} onChange={onStartChange} />
-        <DateTimeRow label="Bitiş" value={endedAt} max={now} onChange={onEndChange} />
-        <NumberField label="Mesafe (km)" placeholder="İsteğe bağlı" onChange={onKmChange} />
+    <Destination value={ADD_TRIP} title={t('trips.add')}>
+      <Section footer={t('addTrip.footer')}>
+        <DateTimeRow label={t('trip.start')} value={startedAt} min={EARLIEST_MANUAL_TRIP} max={now} onChange={onStartChange} />
+        <DateTimeRow label={t('trip.end')} value={endedAt} max={now} onChange={onEndChange} />
+        <NumberField label={t('addTrip.distance')} placeholder={t('addTrip.optional')} onChange={onKmChange} />
       </Section>
-      <Section footer={problem ?? 'Kaydedince park yerini haritada işaretleyebilirsin.'}>
-        {problem ? null : <PrimaryButton label="Kaydet" iconName="confirm" onPress={onSave} />}
+      <Section footer={problem ?? t('addTrip.saveFooter')}>
+        {problem ? null : <PrimaryButton label={t('addTrip.save')} iconName="confirm" onPress={onSave} />}
       </Section>
     </Destination>
   );

@@ -26,7 +26,7 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
 
 describe('SettingsPage', () => {
   it('offers exactly 3 ay / 12 ay / Süresiz, 12 ay selected by default', () => {
-    expect(retentionOptions.map((o) => o.label)).toEqual(['3 ay', '12 ay', 'Süresiz']);
+    expect(retentionOptions().map((o) => o.label)).toEqual(['3 ay', '12 ay', 'Süresiz']);
     const choice = all(render().els, 'ChoiceRow')[0];
     expect(choice.props.value).toBe('twelveMonths');
   });

@@ -1,46 +1,82 @@
 import type { TripRecord, TripStatusName } from '../../../modules/carcrumb-detection';
+import { formatLocale, localized, t } from '../../i18n';
 
 /** "23 dk", "1 sa 5 dk", "2 sa". Under a minute shows "1 dk" (a trip is never 0 minutes). */
 export function formatDuration(ms: number): string {
   const totalMin = Math.max(1, Math.round(ms / 60_000));
-  const h = Math.floor(totalMin / 60);
-  const m = totalMin % 60;
-  if (h === 0) return `${m} dk`;
-  return m === 0 ? `${h} sa` : `${h} sa ${m} dk`;
+  const hours = Math.floor(totalMin / 60);
+  const minutes = totalMin % 60;
+  if (hours === 0) return t('unit.minutes', { minutes: formatNumber(minutes) });
+  return minutes === 0
+    ? t('unit.hours', { hours: formatNumber(hours) })
+    : t('unit.hoursMinutes', { hours: formatNumber(hours), minutes: formatNumber(minutes) });
 }
 
-/** "850 m", "12,4 km" (Turkish decimal comma), "125 km" for long trips. */
+/** "850 m", "12,4 km" (decimal separator of the app language), "125 km" for long trips. */
 export function formatDistance(meters: number): string {
-  if (meters < 1000) return `${Math.round(meters / 10) * 10} m`;
+  if (meters < 1000) return t('unit.meters', { value: formatNumber(Math.round(meters / 10) * 10) });
   const km = meters / 1000;
-  return km >= 100 ? `${Math.round(km)} km` : `${km.toFixed(1).replace('.', ',')} km`;
+  return t('unit.km', { value: km >= 100 ? formatNumber(Math.round(km)) : formatNumber(km, 1) });
 }
 
-const dateTime = new Intl.DateTimeFormat('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-const timeOnly = new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' });
+/** Intl formatters are costly to build: one per (locale, kind). */
+const cache = new Map<string, Intl.DateTimeFormat | Intl.NumberFormat>();
+function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat>(kind: string, make: (locale: string) => T): T {
+  const key = `${formatLocale()}|${kind}`;
+  let f = cache.get(key) as T | undefined;
+  if (!f) {
+    f = make(formatLocale());
+    cache.set(key, f);
+  }
+  return f;
+}
+
+function formatNumber(n: number, fractionDigits = 0): string {
+  return cached(`n${fractionDigits}`, (l) =>
+    new Intl.NumberFormat(l, { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits, useGrouping: false }),
+  ).format(n);
+}
 
 /** "26 Kas 14:32". */
 export function formatDateTime(ms: number): string {
-  return dateTime.format(new Date(ms));
+  return cached('dateTime', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })).format(
+    new Date(ms),
+  );
 }
 
 /** "14:32". */
 export function formatTime(ms: number): string {
-  return timeOnly.format(new Date(ms));
+  return cached('time', (l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit' })).format(new Date(ms));
 }
 
-export const statusCopy: Record<TripStatusName, { label: string; note?: string }> = {
-  confirmed: { label: 'Onaylı' },
-  uncertain: {
-    label: 'Belirsiz',
-    note: 'Araç bağlantısı olmadan kaydedildi (otobüs, taksi ya da başka bir araç olabilir); park yeri yazılmadı.',
+/** "28 Aralık" (day and full month name). */
+export function formatDayMonth(date: Date): string {
+  return cached('dayMonth', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' })).format(date);
+}
+
+export const statusCopy: Record<TripStatusName, { label: string; note?: string }> = localized(
+  ['confirmed', 'uncertain', 'recovered', 'open'] as const,
+  (s) => {
+    switch (s) {
+      case 'uncertain':
+        return { label: t('trip.status.uncertain'), note: t('trip.status.uncertainNote') };
+      case 'recovered':
+        return { label: t('trip.status.recovered'), note: t('trip.status.recoveredNote') };
+      default:
+        return { label: t(`trip.status.${s}`) };
+    }
   },
-  recovered: { label: 'Kurtarılan', note: 'Hareket geçmişinden sonradan bulundu; rotası yok.' },
-  open: { label: 'Devam ediyor' },
-};
+);
 
 /** Label of a trip the user added by hand (source 'manual'); shown instead of its status. */
-export const MANUAL_TRIP = { label: 'Elle eklendi', note: 'Bu yolculuğu sen ekledin; rotası yok.' } as const;
+export const MANUAL_TRIP = {
+  get label() {
+    return t('trip.manual');
+  },
+  get note() {
+    return t('trip.manualNote');
+  },
+};
 
 /** "23 dk · 12,4 km", or just the duration while distance is unknown. Open trips: "Devam ediyor". */
 export function tripSummary(trip: TripRecord): string {

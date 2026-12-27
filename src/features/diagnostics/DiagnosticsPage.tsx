@@ -5,6 +5,8 @@
  */
 import type { Diagnostics } from '../../../modules/carcrumb-detection';
 import { DestructiveButton, Destination, FlagRow, SecondaryButton, Section, Txt } from '../../design/components';
+import { t } from '../../i18n';
+import { formatDayMonth } from '../trips/format';
 import { carAudioProbeRows, diagnosticsGroups, type DiagRow } from './rows';
 
 export const DIAGNOSTICS = 'diagnostics';
@@ -15,8 +17,7 @@ export type ProbeState = 'idle' | 'running' | 'failed' | { current: string[]; am
 /** Sensor recording: off, on until a date, or unknown (bridge failed). */
 export type RecordingState = { enabled: false } | { enabled: true; until: Date | null } | null;
 
-const untilText = (d: Date | null) =>
-  d ? `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} tarihine kadar açık` : 'Açık';
+const untilText = (d: Date | null) => (d ? t('diag.recordingUntil', { date: formatDayMonth(d) }) : t('common.on'));
 
 export function DiagnosticsPage({
   diagnostics,
@@ -45,7 +46,7 @@ export function DiagnosticsPage({
 }) {
   const probeRows: DiagRow[] | null = typeof probe === 'object' ? carAudioProbeRows(probe) : null;
   return (
-    <Destination value={DIAGNOSTICS} title="Teşhis">
+    <Destination value={DIAGNOSTICS} title={t('diag.title')}>
       {diagnostics ? (
         diagnosticsGroups(diagnostics).map((g) => (
           <Section key={g.title} title={g.title} footer={g.footer}>
@@ -56,21 +57,21 @@ export function DiagnosticsPage({
         ))
       ) : (
         <Section>
-          <Txt tone="secondary">Teşhis bilgisi alınamadı: algılama motoru çalışmıyor olabilir.</Txt>
+          <Txt tone="secondary">{t('diag.unavailable')}</Txt>
         </Section>
       )}
 
-      <Section footer="Değerler her 5 saniyede bir kendiliğinden yenilenir.">
-        <SecondaryButton label="Şimdi yenile" iconName="refresh" onPress={onRefresh} />
+      <Section footer={t('diag.refreshFooter')}>
+        <SecondaryButton label={t('diag.refresh')} iconName="refresh" onPress={onRefresh} />
       </Section>
 
       <Section
-        title="Araç sesi denemesi"
-        footer="Araçtayken ve telefon CarPlay'e bağlıyken dokun. Çalan sesi kesmez, mikrofon izni istemez; yalnızca bağlantı türlerini gösterir.">
+        title={t('diag.probe.title')}
+        footer={t('diag.probe.footer')}>
         {probeRows?.map((r) => <FlagRow key={r.label} label={r.label} value={r.value} />)}
-        {probe === 'failed' ? <Txt tone="secondary">Deneme yapılamadı.</Txt> : null}
+        {probe === 'failed' ? <Txt tone="secondary">{t('diag.probe.failed')}</Txt> : null}
         <SecondaryButton
-          label={probe === 'running' ? 'Deneniyor…' : 'Araç sesini dene'}
+          label={probe === 'running' ? t('diag.probe.running') : t('diag.probe.run')}
           iconName="carLink"
           onPress={() => {
             if (probe !== 'running') onProbe();
@@ -79,42 +80,42 @@ export function DiagnosticsPage({
       </Section>
 
       <Section
-        title="Sensör kaydı"
-        footer="Kayıt gerçek konum ve rota içerir; yalnızca bu telefonda tutulur, hiçbir yere gönderilmez. 7 gün sonra kendiliğinden kapanır. Kapatınca kayıtlar silinir. Geçmişten sildiğin yolculuklar da kayıt silinene kadar bu dosyalarda kalır.">
+        title={t('diag.recording.title')}
+        footer={t('diag.recording.footer')}>
         {recording === null ? (
-          <Txt tone="secondary">Kayıt durumu okunamadı.</Txt>
+          <Txt tone="secondary">{t('diag.recording.unreadable')}</Txt>
         ) : recording.enabled ? (
           <>
-            <FlagRow label="Durum" value={untilText(recording.until)} />
+            <FlagRow label={t('common.status')} value={untilText(recording.until)} />
             <DestructiveButton
-              label="Kaydı kapat"
-              confirmTitle="Sensör kaydı kapatılsın mı?"
-              confirmMessage="Telefondaki tüm sensör kayıtları silinir."
-              confirmLabel="Kapat ve sil"
+              label={t('diag.recording.off')}
+              confirmTitle={t('diag.recording.offTitle')}
+              confirmMessage={t('diag.recording.offMessage')}
+              confirmLabel={t('diag.recording.offConfirm')}
               onConfirm={() => onSetRecording(false)}
             />
           </>
         ) : (
           <>
-            <SecondaryButton label="Kaydı aç (7 gün)" iconName="record" onPress={() => onSetRecording(true)} />
+            <SecondaryButton label={t('diag.recording.on')} iconName="record" onPress={() => onSetRecording(true)} />
             {traces.length > 0 ? (
               <DestructiveButton
-                label="Kayıtları sil"
-                confirmTitle="Sensör kayıtları silinsin mi?"
-                confirmMessage="Telefondaki tüm sensör kayıtları silinir. Bu geri alınamaz."
-                confirmLabel="Sil"
+                label={t('diag.recording.delete')}
+                confirmTitle={t('diag.recording.deleteTitle')}
+                confirmMessage={t('diag.recording.deleteMessage')}
+                confirmLabel={t('common.delete')}
                 onConfirm={onDeleteTraces}
               />
             ) : null}
           </>
         )}
-        {deleteFailed ? <Txt tone="secondary">Kayıtlar silinemedi. Tekrar dene.</Txt> : null}
+        {deleteFailed ? <Txt tone="secondary">{t('diag.recording.deleteFailed')}</Txt> : null}
       </Section>
 
       {traces.length > 0 ? (
         <Section
-          title="Kayıt dosyaları"
-          footer="Yalnızca kendin paylaş; dosyayı repoya ya da başka bir yere ekleme. 14 günden eski kayıtlar kendiliğinden silinir.">
+          title={t('diag.files.title')}
+          footer={t('diag.files.footer')}>
           {traces.map((name) => (
             <SecondaryButton key={name} label={name} iconName="share" onPress={() => onShareTrace(name)} />
           ))}

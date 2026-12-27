@@ -5,6 +5,7 @@
 import type { TripRecord } from '../../../modules/carcrumb-detection';
 import { DetailRow, Destination, EmptyState, InfoRow, NavRow, Section, Txt } from '../../design/components';
 import { RouteMap } from '../../design/RouteMap';
+import { t } from '../../i18n';
 import { cameraForRoute } from './camera';
 import { formatDateTime, formatDistance, formatDuration, formatTime, MANUAL_TRIP, statusCopy, tripSummary } from './format';
 import { TripEditSection, type TripEditActions } from './EditScreens';
@@ -19,21 +20,21 @@ export const tripIdFromValue = (value: string): number | null => {
 
 export function HistoryPage({ trips, loaded }: { trips: TripRecord[]; loaded: boolean }) {
   return (
-    <Destination value={HISTORY} title="Yolculuklar">
+    <Destination value={HISTORY} title={t('trips.title')}>
       {loaded && trips.length === 0 ? (
         <EmptyState
-          title="Henüz yolculuk yok"
+          title={t('trips.empty.title')}
           iconName="history"
-          description="Araç kullandığında yolculukların burada kendiliğinden listelenir."
+          description={t('trips.empty.description')}
         />
       ) : (
-        <Section footer="Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; parkları “Olası park” olarak yazılır.">
-          {trips.map((t) => (
-            <NavRow key={t.id} value={tripValue(t.id)}>
+        <Section footer={t('trips.footer')}>
+          {trips.map((trip) => (
+            <NavRow key={trip.id} value={tripValue(trip.id)}>
               <DetailRow
-                title={formatDateTime(t.startedAt)}
-                detail={tripSummary(t)}
-                note={t.source === 'manual' ? MANUAL_TRIP.label : t.status === 'confirmed' ? undefined : statusCopy[t.status].label}
+                title={formatDateTime(trip.startedAt)}
+                detail={tripSummary(trip)}
+                note={trip.source === 'manual' ? MANUAL_TRIP.label : trip.status === 'confirmed' ? undefined : statusCopy[trip.status].label}
               />
             </NavRow>
           ))}
@@ -59,22 +60,22 @@ export function TripPage({
   const status = manual ? MANUAL_TRIP : statusCopy[trip.status];
   return (
     <Destination value={tripValue(trip.id)} title={formatDateTime(trip.startedAt)}>
-      <Section footer="Rota yalnızca bu cihazda saklanır ve çizilir.">
-        {route.status === 'loading' ? <Txt tone="secondary">Rota yükleniyor…</Txt> : null}
-        {route.status === 'error' ? <Txt tone="secondary">Rota şu an okunamadı.</Txt> : null}
+      <Section footer={t('trip.routeFooter')}>
+        {route.status === 'loading' ? <Txt tone="secondary">{t('trip.routeLoading')}</Txt> : null}
+        {route.status === 'error' ? <Txt tone="secondary">{t('trip.routeError')}</Txt> : null}
         {route.status === 'ready' && camera && route.points.length > 1 ? (
           <RouteMap points={route.points} camera={camera} />
         ) : null}
         {route.status === 'ready' && route.points.length < 2 ? (
-          <Txt tone="secondary">{manual ? 'Elle eklenen yolculukların rotası olmaz.' : 'Bu yolculuk için rota kaydı yok.'}</Txt>
+          <Txt tone="secondary">{manual ? t('trip.noRouteManual') : t('trip.noRoute')}</Txt>
         ) : null}
       </Section>
       <Section footer={status.note}>
-        <InfoRow label="Başlangıç" value={formatTime(trip.startedAt)} />
-        <InfoRow label="Bitiş" value={trip.endedAt === null ? statusCopy.open.label : formatTime(trip.endedAt)} />
-        {trip.endedAt !== null ? <InfoRow label="Süre" value={formatDuration(trip.endedAt - trip.startedAt)} /> : null}
-        {trip.distanceMeters !== null ? <InfoRow label="Mesafe" value={formatDistance(trip.distanceMeters)} /> : null}
-        <InfoRow label="Durum" value={status.label} />
+        <InfoRow label={t('trip.start')} value={formatTime(trip.startedAt)} />
+        <InfoRow label={t('trip.end')} value={trip.endedAt === null ? statusCopy.open.label : formatTime(trip.endedAt)} />
+        {trip.endedAt !== null ? <InfoRow label={t('trip.duration')} value={formatDuration(trip.endedAt - trip.startedAt)} /> : null}
+        {trip.distanceMeters !== null ? <InfoRow label={t('trip.distance')} value={formatDistance(trip.distanceMeters)} /> : null}
+        <InfoRow label={t('common.status')} value={status.label} />
       </Section>
       {edit ? (
         <TripEditSection
