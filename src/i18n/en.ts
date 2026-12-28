@@ -44,7 +44,7 @@ export const en: Dictionary = {
     'With Motion & Fitness data, CarCrumb tells driving apart from getting out of the car and walking, and uses steps and floor changes to recognize parking in indoor garages too. This data is processed only on this iPhone.',
   'permission.always.title': 'Background Recording',
   'permission.always.explanation':
-    'For your trips and parking spot to be saved automatically without opening the app, CarCrumb needs access to your location at all times. GPS is turned on only while you drive; the rest of the time iOS’s low-power location updates are used. You can make your choice in the next window.',
+    'For your trips and parking spot to be saved automatically without opening the app, CarCrumb needs access to your location at all times. GPS is turned on only when a possible drive is detected; the rest of the time iOS’s low-power location updates are used. You can make your choice in the next window.',
   'permission.notifications.title': 'Parking Notification',
   'permission.notifications.explanation':
     'When CarCrumb saves your parking spot, it sends you a short notification. Because it can appear on the Lock Screen, the notification contains no address or location. You can turn notifications off in Settings at any time.',

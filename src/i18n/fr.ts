@@ -45,7 +45,7 @@ export const fr: Dictionary = {
     'Grâce aux données Mouvements et forme, CarCrumb distingue la conduite du moment où vous descendez de voiture et commencez à marcher ; avec les pas et les changements d’étage, il reconnaît aussi le stationnement dans un parking couvert. Ces données sont traitées uniquement sur cet iPhone.',
   'permission.always.title': 'Enregistrement en arrière-plan',
   'permission.always.explanation':
-    'Pour que vos trajets et votre emplacement soient enregistrés automatiquement sans ouvrir l’app, CarCrumb doit toujours pouvoir accéder à votre position. Le GPS n’est activé que pendant la conduite ; le reste du temps, CarCrumb utilise les mises à jour de position à faible consommation d’iOS. Vous ferez votre choix dans la fenêtre suivante.',
+    'Pour que vos trajets et votre emplacement soient enregistrés automatiquement sans ouvrir l’app, CarCrumb doit toujours pouvoir accéder à votre position. Le GPS n’est activé que lorsqu’un trajet en voiture possible est détecté ; le reste du temps, CarCrumb utilise les mises à jour de position à faible consommation d’iOS. Vous ferez votre choix dans la fenêtre suivante.',
   'permission.notifications.title': 'Notification de stationnement',
   'permission.notifications.explanation':
     'Quand CarCrumb enregistre votre emplacement, il vous envoie une courte notification. Comme elle peut apparaître sur l’écran verrouillé, elle ne contient ni adresse ni position. Vous pouvez désactiver les notifications à tout moment dans Réglages.',

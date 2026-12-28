@@ -55,7 +55,7 @@ export const tr = {
     "Hareket ve Fitness verileriyle CarCrumb, sürdüğünü ve araçtan inip yürümeye başladığını ayırt eder; adım ve kat değişimiyle kapalı otoparkta da park ettiğini anlar. Bu veriler yalnızca bu iPhone'da işlenir.",
   'permission.always.title': 'Arka planda kayıt',
   'permission.always.explanation':
-    "Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb'ın konumuna her zaman erişmesi gerekir. GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.",
+    "Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb'ın konumuna her zaman erişmesi gerekir. GPS yalnızca olası bir sürüş algılandığında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.",
   'permission.notifications.title': 'Park bildirimi',
   'permission.notifications.explanation':
     "CarCrumb park yerini kaydettiğinde sana kısa bir bildirim gönderir. Kilit ekranında görünebileceği için bildirimde adres ya da konum yer almaz. Bildirimleri Ayarlar'dan istediğin zaman kapatabilirsin.",

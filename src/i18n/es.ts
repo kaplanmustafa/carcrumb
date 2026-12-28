@@ -44,7 +44,7 @@ export const es: Dictionary = {
     'Con los datos de Movimiento y forma física, CarCrumb distingue cuándo conduces y cuándo bajas del coche y empiezas a caminar; con los pasos y los cambios de planta reconoce también que aparcaste en un aparcamiento cubierto. Estos datos se procesan solo en este iPhone.',
   'permission.always.title': 'Registro en segundo plano',
   'permission.always.explanation':
-    'Para que tus viajes y tu lugar de aparcamiento se guarden automáticamente sin abrir la app, CarCrumb necesita acceder siempre a tu ubicación. El GPS solo se activa mientras conduces; el resto del tiempo se usan las notificaciones de ubicación de bajo consumo de iOS. Podrás elegir en la siguiente ventana.',
+    'Para que tus viajes y tu lugar de aparcamiento se guarden automáticamente sin abrir la app, CarCrumb necesita acceder siempre a tu ubicación. El GPS solo se activa cuando se detecta un posible viaje en coche; el resto del tiempo se usan las notificaciones de ubicación de bajo consumo de iOS. Podrás elegir en la siguiente ventana.',
   'permission.notifications.title': 'Aviso de aparcamiento',
   'permission.notifications.explanation':
     'Cuando CarCrumb guarda tu lugar de aparcamiento, te envía una breve notificación. Como puede verse en la pantalla bloqueada, no incluye dirección ni ubicación. Puedes desactivar las notificaciones en Ajustes cuando quieras.',

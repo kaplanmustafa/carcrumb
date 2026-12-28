@@ -64,7 +64,7 @@ PARK BİLDİRİMİ
 • Park yerin kaydedilince kısa bir bildirim gelir; kilit ekranında adres ya da konum göstermez.
 
 PİLİNE SAYGILI
-• GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır.
+• GPS yalnızca olası bir sürüş algılandığında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır.
 
 İZİNLER
 Otomatik kayıt için konum iznini "Her Zaman" olarak, Hareket ve Fitness iznini de açık vermen gerekir. Park bildirimi için bildirim izni istenir; vermesen de uygulama çalışır. Konum izni vermezsen CarCrumb yine çalışır: park yerini ve yolculukları elle kaydedebilirsin.
@@ -99,12 +99,12 @@ Sistem penceresinde görünen metinler (`app.json` → `ios.infoPlist`) ve tek b
 | Anahtar | Metin |
 | --- | --- |
 | `NSLocationWhenInUseUsageDescription` | CarCrumb, aracını nereye park ettiğini hatırlamak ve yolculuklarını kaydetmek için konumunu kullanır. Konum verilerin yalnızca bu iPhone'da saklanır. |
-| `NSLocationAlwaysAndWhenInUseUsageDescription` | Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilebilmesi için CarCrumb konumunu arka planda da kullanır. GPS yalnızca sürüş sırasında açılır. Konum verilerin yalnızca bu iPhone'da saklanır. |
+| `NSLocationAlwaysAndWhenInUseUsageDescription` | Uygulamayı açmana gerek kalmadan yolculukların ve park yerin otomatik kaydedilebilmesi için CarCrumb konumunu arka planda da kullanır. GPS yalnızca olası bir sürüş algılandığında açılır. Konum verilerin yalnızca bu iPhone'da saklanır. |
 | `NSMotionUsageDescription` | CarCrumb, sürdüğünü ve araçtan inip yürüdüğünü ayırt etmek için hareket ve adım verilerini, kapalı otoparkta kat değiştirdiğini anlamak için de basınç değişimini kullanır. Bu veriler yalnızca bu iPhone'da işlenir. |
 
 Kontrol listesi:
 - [x] Her metin amacı ve verinin cihazda kaldığını söylüyor.
-- [x] "Always" metni arka plan kullanımının nedenini ve GPS'in yalnızca sürüşte açıldığını söylüyor (2.5.4).
+- [x] "Always" metni arka plan kullanımının nedenini ve GPS'in yalnızca olası bir sürüş algılandığında açıldığını söylüyor (2.5.4).
 - [x] Hareket metni adım sayar ve basınç (CMPedometer, CMAltimeter) kullanımını da kapsıyor.
 - [x] Açıklama ekranlarında tek buton ("Devam"), reddetme sistem penceresinde (5.1.1(iv)).
 - [x] Konum izni olmadan uygulama çalışıyor (5.1.5, konumsuz mod).
@@ -115,11 +115,11 @@ Kontrol listesi:
 ```
 CarCrumb records car trips and parking spots automatically, without extra hardware. No account or login is required.
 
-Why background location (2.5.4): trips and parking are detected while the app is closed and the phone is in a pocket. GPS is turned on only during a drive; otherwise the app uses significant-location changes, visits and a geofence around the last parking spot. The attached video shows a trip and a parking spot recorded with the app closed.
+Why background location (2.5.4): trips and parking are detected while the app is closed and the phone is in a pocket. GPS is turned on only when a possible drive is detected, and off again within a few minutes if the drive is not confirmed; otherwise the app uses significant-location changes, visits and a geofence around the last parking spot. If there is no parking spot yet, or it is far away, one extra geofence is set around the place where the phone is resting. It only wakes the app when the user leaves; the place is not shown or added to the history. The attached video shows a trip and a parking spot recorded with the app closed.
 
 Without location permission the app still works: manual parking pin, manual trips and history (5.1.5).
 
-Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages.
+Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. Motion history of at most the last 7 days (never from before the first launch) is read on the device to add drives the app missed; they are listed as "Recovered", without a route or location.
 
 All data stays on the device. There is no server, analytics or tracking.
 

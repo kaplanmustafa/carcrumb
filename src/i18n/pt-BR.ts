@@ -44,7 +44,7 @@ export const ptBR: Dictionary = {
     'Com os dados de Movimento e Preparo Físico, o CarCrumb diferencia quando você dirige de quando desce do carro e começa a andar; com os passos e as mudanças de andar, reconhece também que você estacionou em garagens cobertas. Esses dados são processados apenas neste iPhone.',
   'permission.always.title': 'Gravação em segundo plano',
   'permission.always.explanation':
-    'Para que suas viagens e sua vaga sejam salvas automaticamente sem abrir o app, o CarCrumb precisa acessar sua localização sempre. O GPS só é ativado enquanto você dirige; no resto do tempo são usadas as notificações de localização de baixo consumo do iOS. Você faz sua escolha na próxima janela.',
+    'Para que suas viagens e sua vaga sejam salvas automaticamente sem abrir o app, o CarCrumb precisa acessar sua localização sempre. O GPS só é ativado quando uma possível viagem de carro é detectada; no resto do tempo são usadas as notificações de localização de baixo consumo do iOS. Você faz sua escolha na próxima janela.',
   'permission.notifications.title': 'Aviso de estacionamento',
   'permission.notifications.explanation':
     'Quando o CarCrumb salva sua vaga, ele envia uma notificação curta. Como ela pode aparecer na Tela Bloqueada, não contém endereço nem localização. Você pode desativar as notificações nos Ajustes quando quiser.',
