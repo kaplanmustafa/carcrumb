@@ -332,3 +332,62 @@ export type CarDeviceRecord = {
  * getCarDeviceSuggestion / listCarDevices reject like the history reads (HistoryErrorCode).
  */
 export type CarDeviceErrorCode = 'ERR_INVALID_ARGUMENT' | 'ERR_UNKNOWN_DEVICE' | 'ERR_STORE_UNAVAILABLE' | 'ERR_STORE';
+
+/**
+ * What the engine decided (DECISIONS "Karar günlüğü"). The names equal Swift's
+ * `DecisionLogCode` raw values. No coordinates, names or ids.
+ */
+export type DecisionLogCode =
+  | 'engineStarted'
+  /** Why MAYBE_DRIVING began. */
+  | 'wakeParkGeofence'
+  | 'wakeRestGeofence'
+  | 'wakeSignificantChange'
+  | 'wakeVisit'
+  | 'wakeMotion'
+  | 'wakeCarLink'
+  | 'drivingStarted'
+  /** MAYBE_DRIVING timed out. value: highest speed seen, km/h; limit: speed that confirms. */
+  | 'driveNotConfirmed'
+  | 'maybeParked'
+  /** MAYBE_PARKED went back to the same trip. */
+  | 'drivingResumed'
+  | 'tripSavedConfirmed'
+  | 'tripSavedUncertain'
+  | 'parkSavedHigh'
+  | 'parkSavedLow'
+  /** Low park of a trip without car link ("Olası park"). */
+  | 'parkSavedUnlinked'
+  | 'parkNotSaved'
+  | 'shortTripRecorded'
+  /** Why the very short trip rule wrote nothing at the timeout (one per timeout). */
+  | 'shortTripNoPark'
+  | 'shortTripMotionUnavailable'
+  | 'shortTripNoAnswer'
+  | 'shortTripNoDrive'
+  /** Seconds in the car / needed. */
+  | 'shortTripDriveTooShort'
+  /** Minutes since the drive ended / allowed. */
+  | 'shortTripDriveTooOld'
+  | 'shortTripDeletedTrip'
+  | 'shortTripNoWalking'
+  /** Steps after the drive / needed. */
+  | 'shortTripTooFewSteps'
+  | 'shortTripWalkingPace'
+  | 'shortTripCarLinkConnected'
+  | 'shortTripNoFix'
+  /** Metres from the old park (rounded to 10) / needed. */
+  | 'shortTripTooClose'
+  | 'restGeofenceSet'
+  /** value: number of recovered trips (only when > 0). */
+  | 'tripsRecovered'
+  | 'storeFailed';
+
+export type DecisionLogEntry = {
+  /** Epoch ms. */
+  at: number;
+  code: DecisionLogCode;
+  /** Measured value and threshold; the unit depends on `code`. */
+  value: number | null;
+  limit: number | null;
+};

@@ -5,7 +5,9 @@ import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type No
 import { Screen } from './src/design/components';
 import { t } from './src/i18n';
 import { HomeScreen } from './src/features/home/HomeScreen';
+import { DECISION_LOG, DecisionLogPage } from './src/features/diagnostics/DecisionLogPage';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
+import { useDecisionLog } from './src/features/diagnostics/useDecisionLog';
 import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/diagnostics/useDiagnostics';
 import { useHomeData } from './src/features/home/useHomeData';
 import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
@@ -210,6 +212,7 @@ function Root() {
             <HistoryPage trips={history.trips} loaded={history.loaded} addTripValue={ADD_TRIP} />
             {/* One destination per trip on the stack (built on demand, see NavigationDestination). */}
             {path.includes(DIAGNOSTICS) ? <PushedDiagnostics /> : null}
+            {path.includes(DECISION_LOG) ? <PushedDecisionLog /> : null}
             {path.includes(SETTINGS) ? (
               <PushedSettings
                 onHistoryDeleted={() => {
@@ -383,6 +386,7 @@ function PushedDiagnostics() {
   useEffect(refreshRecording, [diagnostics, refreshRecording]);
   return (
     <DiagnosticsPage
+      decisionLogValue={DECISION_LOG}
       diagnostics={diagnostics}
       traces={traces}
       probe={probe}
@@ -395,6 +399,11 @@ function PushedDiagnostics() {
       onDeleteTraces={deleteTraces}
     />
   );
+}
+
+/** Mounted only while the decision log page is pushed. */
+function PushedDecisionLog() {
+  return <DecisionLogPage log={useDecisionLog()} />;
 }
 
 /** Mounted only while the settings page is pushed. */

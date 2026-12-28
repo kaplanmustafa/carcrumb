@@ -109,6 +109,16 @@ public final class DetectionEngine: @unchecked Sendable {
   /// A MAYBE_DRIVING lasts minutes; its drive cannot lie further back than this.
   private static let shortTripLookback: TimeInterval = 2 * 60 * 60
 
+  /// "Karar günlüğü" (docs/DECISIONS.md). Written only through `note`, never read by the detection.
+  private let decisionLog = DecisionLogFile()
+  private var decisionLogSaveQueued = false
+  /// Bumped by "Geçmişi sil": an entry decided before it but arriving later is dropped.
+  private var decisionLogGeneration = 0
+  /// Highest known speed (m/s) of the running GPS session.
+  private var sessionMaxSpeed: Double?
+  /// The `.wake(.geofenceExit)` that comes next is from the rest geofence.
+  private var leftRestGeofence = false
+
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
   private let persistInterval: TimeInterval = 15
@@ -140,6 +150,48 @@ public final class DetectionEngine: @unchecked Sendable {
       guard let self else { return }
       self.queue.async { self.handleDeferredParking(point, outcome: outcome) }
     }
+    store.setDeferredWriteHandler { [weak self] result in
+      guard let self else { return }
+      let generation = self.decisionLogGeneration
+      self.queue.async { self.note(result.logCode, at: Date(), generation: generation) }
+    }
+  }
+
+  // MARK: Decision log (docs/DECISIONS.md "Karar günlüğü")
+
+  /// Newest first. While the phone is locked since boot: only the entries of this process.
+  /// `completion` runs on the engine queue.
+  public func decisionLogEntries(completion: @escaping @Sendable ([DecisionLogEntry]) -> Void) {
+    queue.async { completion(self.decisionLog.entries(now: Date())) }
+  }
+
+  private func note(_ entries: [DecisionLogEntry], now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard !entries.isEmpty else { return }
+    decisionLog.append(entries, now: now)
+    // Right after the current event, once for all of its entries.
+    guard !decisionLogSaveQueued else { return }
+    decisionLogSaveQueued = true
+    queue.async {
+      self.decisionLogSaveQueued = false
+      self.decisionLog.saveIfNeeded(now: Date())
+    }
+  }
+
+  private func note(_ code: DecisionLogCode, value: Double? = nil, at now: Date) {
+    note([DecisionLogEntry(at: now, code: code, value: value)], now: now)
+  }
+
+  /// For results that arrive later: `generation` is `decisionLogGeneration` at the decision.
+  private func note(_ code: DecisionLogCode, at now: Date, generation: Int) {
+    guard generation == decisionLogGeneration else { return }
+    note(code, at: now)
+  }
+
+  /// `.unavailable` is not a failure: the write is deferred and its result is noted at the
+  /// replay (`setDeferredWriteHandler`), or it is tried again later.
+  private func noteStoreFailure(_ error: Error, at now: Date) {
+    if (error as? StoreError) != .unavailable { note(.storeFailed, at: now) }
   }
 
   /// "Park bildirimi" for a park the store wrote only at its buffer replay.
@@ -190,6 +242,10 @@ public final class DetectionEngine: @unchecked Sendable {
     // 2. Sensors.
     let location = LocationSensor()
     location.onEvent = { [weak self] event in self?.send(event) }
+    location.onRestGeofenceExit = { [weak self] in
+      guard let self else { return }
+      self.queue.async { self.leftRestGeofence = true } // before the event itself (FIFO)
+    }
     location.onVisitArrival = { [weak self] place in self?.offerRestGeofence(place, source: .visitArrival) }
     location.onStationaryChange = { [weak self] stationary in
       guard let self else { return }
@@ -229,6 +285,7 @@ public final class DetectionEngine: @unchecked Sendable {
     queue.async {
       self.syncCarLinkLevel(now: Date())
       self.scanForMissedTrips(now: Date())
+      self.decisionLog.saveIfNeeded(now: Date()) // an earlier write may have failed (locked)
     }
     offerCurrentLocationForRest()
   }
@@ -291,9 +348,13 @@ public final class DetectionEngine: @unchecked Sendable {
       ledger.prune(now: queriedAt)
       saveMissedTripLedger(ledger)
       log.info("missed trips: \(candidates.count, privacy: .public) found, \(ids.count, privacy: .public) written")
-      if !ids.isEmpty { notifyObservers() } // the trip list refreshes
+      if !ids.isEmpty {
+        note(.tripsRecovered, value: Double(ids.count), at: Date())
+        notifyObservers() // the trip list refreshes
+      }
     } catch {
       lastMissedTripScanAt = nil
+      noteStoreFailure(error, at: Date())
       log.error("store.saveRecoveredTrips failed (\(Self.storeErrorName(error), privacy: .public))")
     }
   }
@@ -340,7 +401,7 @@ public final class DetectionEngine: @unchecked Sendable {
     let ends = ((try? store.trips(limit: 5)) ?? []).compactMap(\.endedAt) + [lastTripEndedAt].compactMap { $0 }
     let after = ends.filter { $0 <= now }.reduce(departure.parkedAt, max)
     let from = max(after, now.addingTimeInterval(-Self.shortTripLookback))
-    guard from < now else { return finishShortTripQuery(nil, generation: generation) }
+    guard from < now else { return finishShortTripQuery(.failure(.noDrive), generation: generation) }
     let deleted: [TripInterval] = {
       if case let .ledger(ledger) = missedTripFile.load() { return ledger.deleted }
       return []
@@ -349,9 +410,13 @@ public final class DetectionEngine: @unchecked Sendable {
       guard let self else { return }
       self.queue.async {
         guard self.shortTrip.isCurrent(generation) else { return }
-        guard let drive = ShortTripFinder.drive(
-          in: history ?? [], after: after, deleted: deleted, now: now, config: self.reducer.config) else {
-          return self.finishShortTripQuery(nil, generation: generation)
+        guard let history else { return self.finishShortTripQuery(.failure(.noAnswer), generation: generation) }
+        let drive: ShortTripFinder.Drive
+        switch ShortTripFinder.findDrive(
+          in: history, after: after, deleted: deleted, now: now, config: self.reducer.config) {
+        case let .success(found): drive = found
+        case let .failure(rejection):
+          return self.finishShortTripQuery(.failure(rejection), generation: generation)
         }
         guard PedometerSensor.isAvailable, PedometerSensor.isAuthorized else {
           return self.judgeShortTrip(drive, steps: nil, stepsDuring: nil, generation: generation)
@@ -372,16 +437,17 @@ public final class DetectionEngine: @unchecked Sendable {
     dispatchPrecondition(condition: .onQueue(queue))
     guard shortTrip.isCurrent(generation), case let .maybeDriving(since, _, departure) = state, let departure else { return }
     finishShortTripQuery(
-      ShortTripFinder.evidence(
+      ShortTripFinder.judge(
         drive: drive, session: since, departure: departure, fixes: shortTrip.fixes, hadCarLink: shortTrip.linkSeen,
         steps: steps, stepsDuring: stepsDuring, timedOut: shortTrip.isHolding, config: reducer.config),
       generation: generation)
   }
 
-  private func finishShortTripQuery(_ evidence: ShortTripEvidence?, generation: Int) {
+  private func finishShortTripQuery(_ result: Result<ShortTripEvidence, ShortTripRejection>, generation: Int) {
     dispatchPrecondition(condition: .onQueue(queue))
-    guard shortTrip.answer(generation) else { return }
-    if let evidence {
+    let rejection: ShortTripRejection? = { if case let .failure(reason) = result { return reason } else { return nil } }()
+    guard shortTrip.answer(generation, rejection: rejection) else { return }
+    if case let .success(evidence) = result {
       log.info("very short trip found")
       process(.shortTrip(evidence), now: Date())
     }
@@ -449,7 +515,13 @@ public final class DetectionEngine: @unchecked Sendable {
     else { return false }
     if source == .gpsSessionEnd { lastRestPlacementAfterGPS = now }
     log.info("rest geofence offered (\(source.rawValue, privacy: .public))")
-    onMain { $0.setRestGeofence(center: candidate, radius: radius) }
+    let generation = decisionLogGeneration
+    onMain {
+      $0.setRestGeofence(center: candidate, radius: radius) { [weak self] in
+        guard let self else { return }
+        self.queue.async { self.note(.restGeofenceSet, at: Date(), generation: generation) }
+      }
+    }
     return true
   }
 
@@ -462,6 +534,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
   private func process(_ event: DetectionEvent, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
+    defer { if case .wake = event { leftRestGeofence = false } }
     // Before reducing: a wake (relaunch / SLC / visit) and the periodic tick evaluate timeouts
     // and park confirmation, which depend on the car link level. Re-read it first so they never
     // run on a stale level. (Chosen over treating wake as movement evidence: SLC / visit are
@@ -507,9 +580,9 @@ public final class DetectionEngine: @unchecked Sendable {
   }
 
   private func noteSessionFix(_ event: DetectionEvent) {
-    if case let .location(sample) = event, RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) {
-      lastSessionFix = sample
-    }
+    guard case let .location(sample) = event else { return }
+    if sample.speed >= 0 { sessionMaxSpeed = max(sessionMaxSpeed ?? 0, sample.speed) }
+    if RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) { lastSessionFix = sample }
   }
 
   @discardableResult
@@ -520,7 +593,14 @@ public final class DetectionEngine: @unchecked Sendable {
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
     noteSessionFix(event)
+    let decisions = DecisionLogRules.transition(
+      from: old, to: next, event: event, effects: effects, leftRestGeofence: leftRestGeofence,
+      maxSpeed: sessionMaxSpeed, shortTrip: shortTrip, config: reducer.config, now: now)
+    // `apply` notes the written trip and park; a trip that begins after a short stop follows them.
+    let splitting = effects.isShortStopSplit
+    if !splitting { note(decisions, now: now) }
     let parkGeofenceSet = apply(effects, now: now)
+    if splitting { note(decisions, now: now) }
     // The GPS session is over (trip ended or never confirmed): its devices are written.
     if !state.isGPSState {
       sessionDevices.removeAll()
@@ -535,6 +615,7 @@ public final class DetectionEngine: @unchecked Sendable {
       }
       heldArrival = nil
       lastSessionFix = nil
+      sessionMaxSpeed = nil
       sessionStationary = false
     }
     recordRoute(event, now: now)
@@ -747,11 +828,16 @@ public final class DetectionEngine: @unchecked Sendable {
   private func restore() {
     dispatchPrecondition(condition: .onQueue(queue))
     let now = Date()
+    note(.engineStarted, at: now)
     let persisted = stateFile.load()
     // Recorded so a field trace replays across the relaunch (TraceReplayer runs the same policy).
     recorder.recordRestore(persisted ?? PersistedDetectionState(state: .idle, savedAt: now), at: now)
     let (restored, effects) = StateRestorePolicy.restore(persisted, now: now, reducer: reducer)
     state = restored
+    // Too old to resume: given up without this process having seen a speed or asked the history.
+    if case .maybeDriving = persisted?.state, !restored.isGPSState {
+      note([DecisionLogRules.driveNotConfirmed(maxSpeed: nil, config: reducer.config, now: now)], now: now)
+    }
     lastTripEndedAt = persisted?.lastTripEndedAt
     tripID = restored.hasOpenTrip || effects.contains(where: \.isEndTrip) ? persisted?.tripID : nil
     // The restored trip keeps recording into its existing route (seq continues in the store;
@@ -852,6 +938,7 @@ public final class DetectionEngine: @unchecked Sendable {
           tripID = nil
           route.reset() // no trip row: this trip is saved without a route (saveClosedTrip)
           pendingTripStart = startedAt
+          noteStoreFailure(error, at: now)
           log.error("store.beginTrip failed (\(Self.storeErrorName(error), privacy: .public)); written at endTrip")
         }
       case let .setTripStartPoint(startPoint):
@@ -865,9 +952,14 @@ public final class DetectionEngine: @unchecked Sendable {
           // While the database is still unavailable the store buffers it and returns a
           // provisional id; the park below is buffered with that id and linked at replay.
           do {
-            closedTripID = try store.saveClosedTrip(startedAt: start, detectedAt: start, endedAt: endedAt, status: status)
+            let id = try store.saveClosedTrip(startedAt: start, detectedAt: start, endedAt: endedAt, status: status)
+            closedTripID = id
+            if wholeTrip { note(.shortTripRecorded, at: now) }
+            // Provisional id: noted when the buffer is replayed.
+            if id > 0 { note(StoreWriteResult.trip(status, written: true).logCode, at: now) }
           } catch {
             closedTripID = nil
+            noteStoreFailure(error, at: now)
             log.error("store.saveClosedTrip failed (\(Self.storeErrorName(error), privacy: .public))")
           }
         } else {
@@ -875,7 +967,12 @@ public final class DetectionEngine: @unchecked Sendable {
           // Fixes held for a pending short stop that never split belong to this trip.
           if !splitting { releaseHeldRouteFixes() }
           flushRoute()
-          do { try store.endTrip(tripID: tripID, status: status, endedAt: endedAt) } catch {
+          do {
+            try store.endTrip(tripID: tripID, status: status, endedAt: endedAt)
+            // Without an id (its row was never written before a relaunch) nothing was stored.
+            note(StoreWriteResult.trip(status, written: tripID != nil).logCode, at: now)
+          } catch {
+            noteStoreFailure(error, at: now)
             log.error("store.endTrip failed (\(Self.storeErrorName(error), privacy: .public))")
           }
           closedTripID = tripID
@@ -896,12 +993,15 @@ public final class DetectionEngine: @unchecked Sendable {
           // An unlinked park is only meaningful with its trip (the uncertain status marks it
           // "Olası park"); without a trip row it would look like a normal park. Dropped.
           parkingRejected = true
+          note(.parkNotSaved, at: now)
           log.info("unlinked parking dropped (no trip row)")
           continue
         }
         do {
           let outcome = try store.saveParking(point, tripID: closedTripID ?? tripID)
           parkingRejected = !outcome.wasWritten
+          note(StoreWriteResult.parking(
+            point.confidence, unlinked: closedTripStatus == .uncertain, outcome: outcome).logCode, at: now)
           log.info("parking \(outcome.rawValue, privacy: .public)")
           // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
           // not for a short-stop split (the next trip began in the same list).
@@ -913,6 +1013,7 @@ public final class DetectionEngine: @unchecked Sendable {
             parkNotifier.post(content)
           }
         } catch {
+          noteStoreFailure(error, at: now)
           log.error("store.saveParking failed (\(Self.storeErrorName(error), privacy: .public))")
           // Deferred (database locked, buffered by the store): announced only if the replay
           // writes it (`handleDeferredParking`). Any other failure: nothing was written.
@@ -1088,7 +1189,9 @@ public final class DetectionEngine: @unchecked Sendable {
   ///    no failure is reported for it (the notification center gives no result),
   /// 7. the "Kurtarma" mark is set to now, the list of deleted trips is emptied and a motion
   ///    query in flight is dropped (done first, with step 1), so deleted trips are not found
-  ///    again. A failure is reported as `stateFile`.
+  ///    again. A failure is reported as `stateFile`,
+  /// 8. the "Karar günlüğü" is emptied (memory and file, after step 2) and entries still on
+  ///    their way are dropped. A failure is reported as `stateFile`.
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
@@ -1111,6 +1214,8 @@ public final class DetectionEngine: @unchecked Sendable {
       self.lastTripEndedAt = nil
       self.lastPersistAt = nil
       self.sessionDevices.removeAll()
+      self.sessionMaxSpeed = nil
+      self.leftRestGeofence = false
       self.lastSessionFix = nil // an old point must not come back as a rest geofence
       self.heldArrival = nil
       self.lastRestPlacementAfterGPS = nil
@@ -1126,6 +1231,9 @@ public final class DetectionEngine: @unchecked Sendable {
 
       // 3. state.json.
       do { try self.stateFile.delete() } catch { stateFileFailed = true }
+      // 8. Decision log.
+      self.decisionLogGeneration += 1
+      do { try self.decisionLog.deleteAll() } catch { stateFileFailed = true }
 
       // 5. Traces (before the asynchronous step 4): the recording switch goes off too
       //    (security review S5), which deletes `traces/`.

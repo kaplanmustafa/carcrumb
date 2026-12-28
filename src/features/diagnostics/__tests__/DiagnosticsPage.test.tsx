@@ -12,6 +12,8 @@ jest.mock('../../../design/components', () =>
     'Destination',
     'DestructiveButton',
     'FlagRow',
+    'NavLabel',
+    'NavRow',
     'SecondaryButton',
     'Section',
     'Txt',
@@ -44,6 +46,7 @@ type Props = Parameters<typeof DiagnosticsPage>[0];
 
 function render(over: Partial<Props> = {}) {
   const props = {
+    decisionLogValue: 'decision-log',
     diagnostics,
     traces: [] as string[],
     probe: 'idle' as Props['probe'],
@@ -76,10 +79,11 @@ describe('DiagnosticsPage', () => {
     expect(all(r.els, 'SecondaryButton').map((b) => b.props.label)).toEqual(['Şimdi yenile', 'Araç sesini dene', 'Kaydı aç (7 gün)']);
   });
 
-  it('one section per diagnostics group, then refresh, probe and recording sections', () => {
+  it('decision log link first, one section per diagnostics group, then refresh, probe and recording sections', () => {
     const r = render();
     const groups = diagnosticsGroups(diagnostics);
-    expect(r.titles).toEqual([...groups.map((g) => g.title), undefined, PROBE_TITLE, RECORDING_TITLE]);
+    expect(all(r.els, 'NavRow').map((e) => e.props.value)).toEqual(['decision-log']);
+    expect(r.titles).toEqual([undefined, ...groups.map((g) => g.title), undefined, PROBE_TITLE, RECORDING_TITLE]);
     expect(all(r.els, 'FlagRow')).toHaveLength(groups.reduce((n, g) => n + g.rows.length, 0));
   });
 

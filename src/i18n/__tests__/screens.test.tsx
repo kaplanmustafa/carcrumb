@@ -5,7 +5,8 @@
  */
 import { Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 
-import type { Diagnostics, ParkingRecord, TripRecord } from '../../../modules/carcrumb-detection';
+import type { DecisionLogCode, Diagnostics, ParkingRecord, TripRecord } from '../../../modules/carcrumb-detection';
+import { DecisionLogPage } from '../../features/diagnostics/DecisionLogPage';
 import { DiagnosticsPage } from '../../features/diagnostics/DiagnosticsPage';
 import { HomeScreen } from '../../features/home/HomeScreen';
 import type { HomeData } from '../../features/home/useHomeData';
@@ -96,6 +97,10 @@ const park = (over: Partial<ParkingRecord>): ParkingRecord => ({
   unlinked: false,
   ...over,
 });
+/** Every code that has a title. */
+const logCodes = Object.keys(tr)
+  .filter((k) => k.startsWith('log.code.'))
+  .map((k) => k.slice('log.code.'.length) as DecisionLogCode);
 const flags = <K extends string>(keys: readonly K[]) => Object.fromEntries(keys.map((k) => [k, true])) as Record<K, boolean>;
 const diagnostics = (authorization: Diagnostics['location']['authorization']): Diagnostics => ({
   engine: {
@@ -173,8 +178,11 @@ const screens: [string, () => ReactNode][] = [
   ['settings', () => SettingsPage({ retention: 'twelveMonths', onRetentionChange: noop, deleteStatus: 'idle', onDeleteHistory: noop, carDevices: [{ uid: 'a', name: 'Car Audio', decidedAt: NOW, isCar: true }, { uid: 'b', name: 'Headset', decidedAt: NOW, isCar: false }], onRemoveCarDevice: noop, parkNotifications: true, notificationAuth: 'denied', onParkNotificationsChange: noop, onOpenPrivacyPolicy: noop })],
   ['settings (loading, deleting)', () => SettingsPage({ retention: null, onRetentionChange: noop, deleteStatus: 'failed', onDeleteHistory: noop, carDevices: 'failed', onRemoveCarDevice: noop, parkNotifications: false, notificationAuth: 'notDetermined', onParkNotificationsChange: noop, onOpenPrivacyPolicy: noop })],
   ...(['location', 'motion', 'always', 'notifications'] as const).map((step): [string, () => ReactNode] => [`onboarding ${step}`, () => OnboardingScreen({ step, onContinue: noop })]),
-  ['diagnostics', () => DiagnosticsPage({ diagnostics: diagnostics('whenInUse'), traces: ['trace-1.jsonl'], probe: { current: ['carPlay', 'bluetoothA2DP', 'speaker'], ambient: [], inputs: null }, recording: { enabled: true, until: new Date(NOW) }, deleteFailed: true, onRefresh: noop, onShareTrace: noop, onProbe: noop, onSetRecording: noop, onDeleteTraces: noop })],
-  ['diagnostics (no engine)', () => DiagnosticsPage({ diagnostics: null, traces: ['t'], probe: 'failed', recording: { enabled: false }, deleteFailed: false, onRefresh: noop, onShareTrace: noop, onProbe: noop, onSetRecording: noop, onDeleteTraces: noop })],
+  ['diagnostics', () => DiagnosticsPage({ decisionLogValue: 'log', diagnostics: diagnostics('whenInUse'), traces: ['trace-1.jsonl'], probe: { current: ['carPlay', 'bluetoothA2DP', 'speaker'], ambient: [], inputs: null }, recording: { enabled: true, until: new Date(NOW) }, deleteFailed: true, onRefresh: noop, onShareTrace: noop, onProbe: noop, onSetRecording: noop, onDeleteTraces: noop })],
+  ['decision log', () => DecisionLogPage({ log: logCodes.map((code) => ({ at: NOW, code, value: 40, limit: 60 })) })],
+  ['decision log (empty)', () => DecisionLogPage({ log: [] })],
+  ['decision log (failed)', () => DecisionLogPage({ log: 'failed' })],
+  ['diagnostics (no engine)', () => DiagnosticsPage({ decisionLogValue: 'log', diagnostics: null, traces: ['t'], probe: 'failed', recording: { enabled: false }, deleteFailed: false, onRefresh: noop, onShareTrace: noop, onProbe: noop, onSetRecording: noop, onDeleteTraces: noop })],
 ];
 
 const sourceValues = (l: AppLocale) =>

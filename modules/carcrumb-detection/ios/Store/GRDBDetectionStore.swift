@@ -160,15 +160,29 @@ public final class GRDBDetectionStore: DetectionStore {
     pending.removeAll()
     guard !writes.isEmpty else { return }
     var replayedParks: [(ParkPoint, ParkingWriteOutcome?)] = []
+    var results: [StoreWriteResult] = []
+    var uncertainTrips: Set<Int64> = []
     for write in writes {
       // Same rules as a live write; a rejected or failing one is dropped.
       var outcome: ParkingWriteOutcome?
+      var written = true
       do {
         outcome = try queue.write { db in try self.apply(write, db) }
       } catch {
         outcome = nil
+        written = false
       }
-      if case let .park(point, _, _) = write { replayedParks.append((point, outcome)) }
+      switch write {
+      case .refine:
+        break
+      case let .end(tripID, status, _), let .closedTrip(tripID, _, _, _, status):
+        if status == .uncertain { uncertainTrips.insert(tripID) }
+        results.append(.trip(status, written: written))
+      case let .park(point, tripID, uncertainTrip):
+        replayedParks.append((point, outcome))
+        let unlinked = uncertainTrip || tripID.map { uncertainTrips.contains($0) } ?? false
+        results.append(.parking(point.confidence, unlinked: unlinked, outcome: outcome))
+      }
     }
     Self.truncateWAL(queue)
     // After the whole replay (the buffer is consistent again); "Park bildirimi" for a deferred
@@ -176,6 +190,13 @@ public final class GRDBDetectionStore: DetectionStore {
     if let handler = deferredParkingHandler {
       for (point, outcome) in replayedParks { handler(point, outcome) }
     }
+    if let handler = deferredWriteHandler { results.forEach(handler) }
+  }
+
+  private var deferredWriteHandler: ((StoreWriteResult) -> Void)?
+
+  public func setDeferredWriteHandler(_ handler: @escaping (StoreWriteResult) -> Void) {
+    deferredWriteHandler = handler
   }
 
   private var deferredParkingHandler: ((ParkPoint, ParkingWriteOutcome?) -> Void)?

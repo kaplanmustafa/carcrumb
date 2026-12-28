@@ -46,6 +46,9 @@ public protocol DetectionStore: AnyObject {
   /// back into the store or the engine synchronously (the engine re-dispatches). Stores that
   /// never defer (in-memory) never call it (default implementation).
   func setDeferredParkingHandler(_ handler: @escaping (ParkPoint, ParkingWriteOutcome?) -> Void)
+  /// Called for every trip and park write that was deferred, in write order, when the buffer is
+  /// replayed ("Karar günlüğü"). Same calling rules as `setDeferredParkingHandler`.
+  func setDeferredWriteHandler(_ handler: @escaping (StoreWriteResult) -> Void)
   /// Launch housekeeping: trips still open (no status) other than `tripID` were orphaned by a
   /// process death between `beginTrip` and the state save, or by a dropped buffered `endTrip`.
   /// They are closed as `uncertain` (out of statistics, like any trip we cannot vouch for),
@@ -208,6 +211,8 @@ extension DetectionStore {
   /// Never deferring stores ignore the handler.
   public func setDeferredParkingHandler(_ handler: @escaping (ParkPoint, ParkingWriteOutcome?) -> Void) {}
 
+  public func setDeferredWriteHandler(_ handler: @escaping (StoreWriteResult) -> Void) {}
+
   /// Manual park without a named trip (12 h rule, see the protocol requirement).
   @discardableResult
   public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
@@ -357,6 +362,26 @@ public enum ParkingWriteOutcome: String, Equatable, Sendable {
 
   /// True only if the park is in the store after the call.
   public var wasWritten: Bool { self == .inserted || self == .replaced }
+}
+
+/// What the store did with a closed trip or an automatic park. No coordinates.
+public enum StoreWriteResult: Equatable, Sendable {
+  case trip(TripStatus, written: Bool)
+  /// `unlinked`: the park's trip is uncertain. `outcome` nil: the write failed.
+  case parking(Confidence, unlinked: Bool, outcome: ParkingWriteOutcome?)
+
+  public var logCode: DecisionLogCode {
+    switch self {
+    case .trip(_, written: false): return .storeFailed
+    case .trip(.confirmed, written: true): return .tripSavedConfirmed
+    case .trip(.uncertain, written: true): return .tripSavedUncertain
+    case let .parking(confidence, unlinked, outcome):
+      guard let outcome else { return .storeFailed }
+      guard outcome.wasWritten else { return .parkNotSaved }
+      if unlinked { return .parkSavedUnlinked }
+      return confidence == .high ? .parkSavedHigh : .parkSavedLow
+    }
+  }
 }
 
 public enum StoreError: Error, Equatable {
