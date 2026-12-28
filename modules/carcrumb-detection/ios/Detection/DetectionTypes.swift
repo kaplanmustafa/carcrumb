@@ -145,6 +145,25 @@ public struct DetectionConfig: Equatable, Sendable {
   /// pending (`Trip.pendingDeparture`) and the first fix with a usable accuracy within this long
   /// (s) after the driving confirmation decides instead (`Effect.setTripStartPoint`).
   public var startPointPendingWindow: TimeInterval = 120
+  /// "Çok kısa yolculuk" (28 Dec 2026, `ShortTripFinder`): medium / high confidence automotive
+  /// time needed since the last park and trip.
+  public var shortTripMinAutomotive: TimeInterval = 60
+  /// "Çok kısa yolculuk": this much confident walking / running / cycling between two automotive
+  /// pieces separates them, so scattered false pieces on a walk or a bike ride do not add up.
+  public var shortTripMaxPedestrianGap: TimeInterval = 30
+  /// "Çok kısa yolculuk": at this many steps per second during the "drive" the user walked
+  /// (walking is ~1.8). Lower values stay possible in a real drive: Core Motion reports its end
+  /// late, so the first steps after getting out fall inside.
+  public var shortTripMaxStepRate: Double = 1.0
+  /// "Çok kısa yolculuk": distance (m) from the departure park, both accuracies subtracted.
+  public var shortTripMinDistance: Double = 250
+  /// "Çok kısa yolculuk": the drive ended at most this long ago.
+  public var shortTripMaxAge: TimeInterval = 10 * 60
+  /// "Çok kısa yolculuk": the park fix was taken at most this long after the drive ended; a
+  /// later one is where the user walked to, not where the car is.
+  public var shortTripMaxFixDelay: TimeInterval = 3 * 60
+  /// "Çok kısa yolculuk": longest wait of the MAYBE_DRIVING timeout for the motion history.
+  public var shortTripQueryTimeout: TimeInterval = 10
 
   public init() {}
 }
@@ -553,6 +572,9 @@ public enum DetectionEvent: Equatable, Sendable {
   /// CMPedometer available and authorized ("Adım şartı"). Fed by the engine when it differs
   /// from what the trip believes (before walking reports, wakes and ticks, after a trip begins).
   case pedometerAvailability(available: Bool)
+  /// "Çok kısa yolculuk": the engine found a drive in the motion history that GPS never showed
+  /// at driving speed (`ShortTripFinder`). Applies only to the MAYBE_DRIVING it names.
+  case shortTrip(ShortTripEvidence)
   /// Periodic tick so time-based transitions happen without new sensor data.
   case tick
 }
@@ -588,6 +610,20 @@ public enum Effect: Equatable, Codable, Sendable {
   /// and every session of the same stop counts from the same origin.
   case startAltimeter(since: Date)
   case stopAltimeter
+}
+
+extension Array where Element == Effect {
+  /// "Kısa durak": one trip ends, then the next begins.
+  public var isShortStopSplit: Bool {
+    guard let end = firstIndex(where: \.isEndTrip), let begin = firstIndex(where: \.isBeginTrip) else { return false }
+    return end < begin
+  }
+
+  /// "Çok kısa yolculuk": a trip begins and ends in the same list.
+  public var isWholeTrip: Bool {
+    guard let end = firstIndex(where: \.isEndTrip), let begin = firstIndex(where: \.isBeginTrip) else { return false }
+    return begin < end
+  }
 }
 
 extension Effect {

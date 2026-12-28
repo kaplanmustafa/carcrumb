@@ -48,6 +48,13 @@ it('a park recorded in the background is not shown before the app is opened', ()
   expect(show('park 2')).toBe('park 2');
 });
 
+it('coming to the front before the listener is attached is not missed', () => {
+  let reads = 0;
+  Object.defineProperty(mockApp, 'currentState', { configurable: true, get: () => (reads++ < 2 ? 'background' : 'active') });
+  expect(show('park 1')).toBe('park 1');
+  Object.defineProperty(mockApp, 'currentState', { configurable: true, writable: true, value: 'active' });
+});
+
 it('unmount removes the listener', () => {
   show('park 1');
   harness.unmount();

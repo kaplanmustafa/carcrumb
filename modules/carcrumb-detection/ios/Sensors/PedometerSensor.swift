@@ -6,6 +6,9 @@ import Foundation
 /// while the user walks into a building. Runs only while the state is MAYBE_PARKED, started and
 /// stopped with the altimeter (`startAltimeter` / `stopAltimeter` effects).
 ///
+/// Exception: `queryCount` reads past steps once, without starting updates, to judge a "Çok kısa
+/// yolculuk" (28 Dec 2026) in MAYBE_DRIVING.
+///
 /// Each update carries the cumulative step count since `from`: the walking start of the stop
 /// (`startAltimeter(since:)`; Core Motion keeps step history, so steps before a late walking
 /// report or a relaunch are included and every session of a stop shares the origin); only an
@@ -49,6 +52,15 @@ final class PedometerSensor: @unchecked Sendable {
     guard session.stop() else { return }
     lastSent = 0
     pedometer.stopUpdates()
+  }
+
+  /// One-off count from the step history ("Çok kısa yolculuk"); independent of `start`. nil when
+  /// it could not be read. `completion` runs on CMPedometer's queue.
+  func queryCount(from: Date, to: Date, completion: @escaping @Sendable (Int?) -> Void) {
+    guard Self.isAvailable, Self.isAuthorized else { return completion(nil) }
+    pedometer.queryPedometerData(from: from, to: to) { data, _ in
+      completion(data?.numberOfSteps.intValue)
+    }
   }
 
   private func deliver(_ count: Int, session generation: Int) {

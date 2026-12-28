@@ -82,6 +82,23 @@ describe('anonymize-trace', () => {
     expect(restore.latitude).toBeCloseTo(SYNTHETIC.latitude, 6);
   });
 
+  it('moves the park and shifts every date inside shortTrip.evidence', () => {
+    const park = { latitude: REAL.lat + 0.0036, longitude: REAL.lon, accuracy: 8, speed: -1, timestamp: T0 + 95 };
+    const evidence = { session: T0 + 30, startedAt: T0, endedAt: T0 + 90, hadCarLink: false, park };
+    const short = JSON.stringify({ event: { type: 'shortTrip', evidence }, t: T0 + 111 });
+    const out = anonymizeLines([loc(0, 0, T0 + 10), short], () => 0.4).lines.map((l) => JSON.parse(l));
+    const shift = out[1].t - (T0 + 111);
+    expect(shift).toBeLessThan(0); // into the past
+    expect(Number.isInteger(shift / 86_400)).toBe(true);
+    const { park: moved, ...rest } = out[1].event.evidence;
+    expect(rest).toEqual({ session: T0 + 30 + shift, startedAt: T0 + shift, endedAt: T0 + 90 + shift, hadCarLink: false });
+    expect(moved).toMatchObject({ accuracy: 8, speed: -1, timestamp: T0 + 95 + shift });
+    expect(Math.abs(moved.latitude - SYNTHETIC.latitude)).toBeLessThan(0.1);
+    expect(Math.abs(moved.longitude - SYNTHETIC.longitude)).toBeLessThan(0.1);
+    const real = JSON.parse(loc(0, 0, T0)).event.sample;
+    expect(haversine(out[0].event.sample, moved)).toBeCloseTo(haversine(real, park), 0);
+  });
+
   it('shifts all timestamps by whole days, keeping intervals; speed/accuracy untouched', () => {
     const before = samples(input);
     const after = samples(lines);

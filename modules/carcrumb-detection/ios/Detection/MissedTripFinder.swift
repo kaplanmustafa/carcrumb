@@ -155,8 +155,12 @@ public struct MissedTripLedger: Equatable, Codable, Sendable {
     prune(now: now)
   }
 
-  public mutating func prune(now: Date) {
+  /// true: something was dropped, the ledger must be saved.
+  @discardableResult
+  public mutating func prune(now: Date) -> Bool {
     let limit = now.addingTimeInterval(-Self.maxLookback - MissedTripFinder.overlapMargin)
+    let count = deleted.count
     deleted.removeAll { $0.end < limit }
+    return deleted.count != count
   }
 }

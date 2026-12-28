@@ -104,6 +104,10 @@ public final class DetectionEngine: @unchecked Sendable {
   /// Bumped by every scan and by every deletion: the result of an older query is dropped, so a
   /// query in flight cannot write a trip the user has just deleted.
   private var missedTripGeneration = 0
+  /// "Çok kısa yolculuk": when to ask the motion history during MAYBE_DRIVING.
+  private var shortTrip = ShortTripGate()
+  /// A MAYBE_DRIVING lasts minutes; its drive cannot lie further back than this.
+  private static let shortTripLookback: TimeInterval = 2 * 60 * 60
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -246,13 +250,14 @@ public final class DetectionEngine: @unchecked Sendable {
       return
     case let .ledger(stored):
       ledger = stored
+      // Always, not only with a scan: without a motion permission answer none follows for days.
+      if ledger.prune(now: now) { saveMissedTripLedger(ledger) }
     }
     guard !Self.motionDenied, let from = ledger.scanStart(now: now) else {
       // Permission refused: the days without it are not read later either. Or the clock was set
       // back: the mark must not block every scan until then.
       missedTripGeneration += 1
       ledger.mark = now
-      ledger.prune(now: now)
       saveMissedTripLedger(ledger)
       return
     }
@@ -320,6 +325,68 @@ public final class DetectionEngine: @unchecked Sendable {
     if case let .ledger(stored) = missedTripFile.load() { ledger = stored }
     ledger.addDeleted(trip, now: now)
     saveMissedTripLedger(ledger)
+  }
+
+  // MARK: Very short trip (docs/DECISIONS.md "Çok kısa yolculuk")
+
+  /// Motion history → steps during and after the drive → `.shortTrip`. Asynchronous;
+  /// `finishShortTripQuery` is always reached unless Core Motion never answers, in which case
+  /// `ShortTripGate` lets the timeout pass after `shortTripQueryTimeout`.
+  private func queryShortTrip(now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard case let .maybeDriving(_, _, departure) = state, let departure else { return }
+    let generation = shortTrip.beginQuery(now: now)
+    // After every known trip as well (also one the user added by hand).
+    let ends = ((try? store.trips(limit: 5)) ?? []).compactMap(\.endedAt) + [lastTripEndedAt].compactMap { $0 }
+    let after = ends.filter { $0 <= now }.reduce(departure.parkedAt, max)
+    let from = max(after, now.addingTimeInterval(-Self.shortTripLookback))
+    guard from < now else { return finishShortTripQuery(nil, generation: generation) }
+    let deleted: [TripInterval] = {
+      if case let .ledger(ledger) = missedTripFile.load() { return ledger.deleted }
+      return []
+    }()
+    motion.queryMissedTripHistory(from: from, to: now) { [weak self] history in
+      guard let self else { return }
+      self.queue.async {
+        guard self.shortTrip.isCurrent(generation) else { return }
+        guard let drive = ShortTripFinder.drive(
+          in: history ?? [], after: after, deleted: deleted, now: now, config: self.reducer.config) else {
+          return self.finishShortTripQuery(nil, generation: generation)
+        }
+        guard PedometerSensor.isAvailable, PedometerSensor.isAuthorized else {
+          return self.judgeShortTrip(drive, steps: nil, stepsDuring: nil, generation: generation)
+        }
+        self.pedometer.queryCount(from: drive.start, to: drive.end) { [weak self] stepsDuring in
+          self?.pedometer.queryCount(from: drive.end, to: Date()) { [weak self] steps in
+            guard let self else { return }
+            self.queue.async {
+              self.judgeShortTrip(drive, steps: steps ?? 0, stepsDuring: stepsDuring, generation: generation)
+            }
+          }
+        }
+      }
+    }
+  }
+
+  private func judgeShortTrip(_ drive: ShortTripFinder.Drive, steps: Int?, stepsDuring: Int?, generation: Int) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard shortTrip.isCurrent(generation), case let .maybeDriving(since, _, departure) = state, let departure else { return }
+    finishShortTripQuery(
+      ShortTripFinder.evidence(
+        drive: drive, session: since, departure: departure, fixes: shortTrip.fixes, hadCarLink: shortTrip.linkSeen,
+        steps: steps, stepsDuring: stepsDuring, timedOut: shortTrip.isHolding, config: reducer.config),
+      generation: generation)
+  }
+
+  private func finishShortTripQuery(_ evidence: ShortTripEvidence?, generation: Int) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard shortTrip.answer(generation) else { return }
+    if let evidence {
+      log.info("very short trip found")
+      process(.shortTrip(evidence), now: Date())
+    }
+    // The timeout waited for this answer: let it happen now (GPS off).
+    if shortTrip.isHolding, case .maybeDriving = state { process(.tick, now: Date()) }
   }
 
   // MARK: Rest geofence (docs/DECISIONS.md "Bekleme çemberi")
@@ -411,7 +478,7 @@ public final class DetectionEngine: @unchecked Sendable {
       // "Kurtarma": keeps the mark current while motion access is refused, also if the app is
       // never opened in that time.
       if case .wake = event, Self.motionDenied { scanForMissedTrips(now: now) }
-    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps:
+    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps, .shortTrip:
       syncCarLinkLevel(now: now)
       syncPedometerAvailability(now: now)
     case .motion, .carLink:
@@ -419,13 +486,29 @@ public final class DetectionEngine: @unchecked Sendable {
     case .location, .pedometerAvailability:
       break
     }
+    let step = shortTrip.admit(
+      event, state: state, now: now,
+      motionAvailable: MotionSensor.isAvailable && MotionSensor.authorizationStatus == .authorized,
+      config: reducer.config)
+    if step == .hold || step == .holdAndQuery {
+      noteSessionFix(event)
+      if step == .holdAndQuery { queryShortTrip(now: now) }
+      return
+    }
     let effects = reduceAndApply(event, now: now)
+    if step == .reduceAndQuery { queryShortTrip(now: now) }
     if case .tick = event { purgeExpiredRoutes(now: now, force: false) }
     // After reducing: only a GPS start (IDLE/PARKED → MAYBE_DRIVING creates the state with
     // carLink=false, so the level is unknown until it exists). The route read here is also
     // written to the sensor trace (`route`, reason gpsStart).
     if effects.contains(.startGPS) {
       syncCarLinkLevel(now: now, traceReason: .gpsStart)
+    }
+  }
+
+  private func noteSessionFix(_ event: DetectionEvent) {
+    if case let .location(sample) = event, RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) {
+      lastSessionFix = sample
     }
   }
 
@@ -436,13 +519,12 @@ public final class DetectionEngine: @unchecked Sendable {
     let old = state
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
-    if case let .location(sample) = event, RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) {
-      lastSessionFix = sample
-    }
+    noteSessionFix(event)
     let parkGeofenceSet = apply(effects, now: now)
     // The GPS session is over (trip ended or never confirmed): its devices are written.
     if !state.isGPSState {
       sessionDevices.removeAll()
+      if old.isGPSState { shortTrip.reset() } // its fixes are not kept while resting
       if old.isGPSState, !parkGeofenceSet {
         // The session's own last fix is the more precise one; else the arrival held meanwhile.
         let placed = lastSessionFix.map { placeRestGeofence($0, source: .gpsSessionEnd, now: now) } ?? false
@@ -726,7 +808,9 @@ public final class DetectionEngine: @unchecked Sendable {
     // only (22 Dec 2026): the most recent park owns the single park condition.
     var parkingRejected = false
     // A short-stop split ends and begins a trip in one list: held fixes go to the new trip.
-    let splitting = effects.contains { $0.isBeginTrip }
+    let splitting = effects.isShortStopSplit
+    // "Çok kısa yolculuk": begins and ends here, written as one closed row at endTrip.
+    let wholeTrip = effects.isWholeTrip
     for effect in effects {
       log.debug("effect \(effect.logName, privacy: .public)")
       switch effect {
@@ -747,6 +831,13 @@ public final class DetectionEngine: @unchecked Sendable {
         // cleared; the devices in the route right now belong to the new trip.
         if let devices = carLink.snapshot?.bluetoothDevices {
           for device in devices where sessionDevices[device.uid] == nil { sessionDevices[device.uid] = device.name }
+        }
+        if wholeTrip {
+          // No route and no start refinement: both times already come from the motion history.
+          tripID = nil
+          route.reset()
+          pendingTripStart = startedAt
+          continue
         }
         do {
           let id = try store.beginTrip(startedAt: startedAt)
@@ -769,7 +860,8 @@ public final class DetectionEngine: @unchecked Sendable {
         if route.seedStart(startPoint) { log.info("route starts at the departure park (deferred)") }
       case let .endTrip(status, endedAt):
         if tripID == nil, let start = pendingTripStart {
-          // beginTrip could not write (e.g. locked since reboot): write the whole trip now.
+          // A very short trip, or beginTrip could not write (e.g. locked since reboot): write
+          // the whole trip now.
           // While the database is still unavailable the store buffers it and returns a
           // provisional id; the park below is buffered with that id and linked at replay.
           do {
@@ -1023,6 +1115,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.heldArrival = nil
       self.lastRestPlacementAfterGPS = nil
       self.missedTripGeneration += 1
+      self.shortTrip.reset()
       if !self.saveMissedTripLedger(MissedTripLedger(mark: Date())) { stateFileFailed = true }
       if old.isGPSState { self.onMain { $0.stopGPS() } }
       self.altimeter.stop() // no-op unless it was MAYBE_PARKED
@@ -1206,6 +1299,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
   private func afterManualEdit(_ result: ManualEditResult, edit: ManualEdit, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
+    shortTrip.invalidateQuery() // it was judged against the parks and trips before the edit
     if let trip = result.deletedTrip { rememberDeletedTrip(trip, now: now) }
     // The rest geofence may mark where the deleted trip ended.
     if result.deletedNewestTrip {

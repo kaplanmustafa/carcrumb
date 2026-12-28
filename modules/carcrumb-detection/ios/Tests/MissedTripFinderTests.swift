@@ -201,6 +201,17 @@ final class MissedTripFinderTests: XCTestCase {
     XCTAssertEqual(ledger.deleted, [trip(week, week + 10)])
   }
 
+  /// The engine prunes and saves whenever it loads the ledger, also when no scan follows
+  /// (motion permission not asked yet).
+  func testPruneReportsWhetherTheLedgerChanged() {
+    let week = 7.0 * 24 * 60
+    var ledger = MissedTripLedger(mark: at(0), deleted: [trip(0, 20), trip(500, 520)])
+    XCTAssertFalse(ledger.prune(now: at(600)))
+    XCTAssertTrue(ledger.prune(now: at(week + 31)))
+    XCTAssertEqual(ledger, MissedTripLedger(mark: at(0), deleted: [trip(500, 520)]), "the mark stays")
+    XCTAssertFalse(ledger.prune(now: at(week + 31)))
+  }
+
   func testScanInterval() {
     XCTAssertTrue(MissedTripFinder.isScanDue(lastRun: nil, now: t0))
     XCTAssertFalse(MissedTripFinder.isScanDue(lastRun: at(-9.9), now: t0))
