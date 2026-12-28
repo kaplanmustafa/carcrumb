@@ -137,6 +137,27 @@ describe('navigation path', () => {
     mockHome.data.parking = null;
   });
 
+  it('open full-screen maps: a new park moves the map, a removed park or trip closes only its map', () => {
+    const parkAt = (id: number, latitude: number) => ({ id, latitude, longitude: -40.0 }) as never;
+    mockHome.data.parking = parkAt(1, 41.0);
+    try {
+      const { nav } = root(['park-map']);
+      mockHome.data.parking = parkAt(2, 41.02);
+      expect(destination(nav(), (p) => p.value === 'park-map')?.props).toMatchObject({ camera: { coordinates: { latitude: 41.02 } } });
+      mockHome.data.parking = null;
+      expect(destination(nav(), (p) => p.value === 'park-map')).toBeUndefined();
+      expect(nav().path).toEqual([]);
+
+      nav().onPathChange(['history', 'trip:5', 'trip-map:5']);
+      expect(nav().path).toEqual(['history', 'trip:5', 'trip-map:5']);
+      mockHistory.trips = mockHistory.listed = [trip(7, 120), trip(6, 60)];
+      nav();
+      expect(nav().path).toEqual(['history']);
+    } finally {
+      mockHome.data.parking = null;
+    }
+  });
+
   it('a pushed trip gets the merge target by store list order and the edit actions', () => {
     const { nav } = root(['history', 'trip:5']);
     const pushed = destination(nav(), (p) => 'next' in p);
