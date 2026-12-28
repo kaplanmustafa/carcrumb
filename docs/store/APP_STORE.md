@@ -123,7 +123,7 @@ Motion & Fitness is used to tell driving from walking, and step count / barometr
 
 All data stays on the device. There is no server, analytics or tracking.
 
-A Diagnostics screen offers an opt-in, on-device sensor log that only the user can export via the share sheet.
+A Diagnostics screen shows a short on-device list of recent detection decisions (time, fixed event type and up to two measured numbers; no locations, kept for 7 days, no export). It also offers an opt-in, on-device sensor log that only the user can export via the share sheet.
 
 The app follows the device language (10 languages; English if the device language is not supported). Main screens: Home (car location), Trips (history), Settings.
 ```

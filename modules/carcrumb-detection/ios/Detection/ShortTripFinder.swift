@@ -28,6 +28,30 @@ public struct ShortTripEvidence: Equatable, Codable, Sendable {
   }
 }
 
+/// Why nothing was recorded. Only for the "Karar günlüğü" (`DecisionLog`); the first rule that
+/// failed. No coordinates.
+public enum ShortTripRejection: Error, Equatable, Sendable {
+  /// The MAYBE_DRIVING did not begin at a known park: the rule does not apply.
+  case noPark
+  case motionUnavailable
+  /// The motion history did not answer in time or could not be read.
+  case noAnswer
+  /// No drive in the history, or it still goes on, or it belongs to the trip before.
+  case noDrive
+  /// Medium / high confidence automotive time.
+  case driveTooShort(seconds: TimeInterval)
+  case driveTooOld(age: TimeInterval)
+  case deletedTrip
+  case noWalking
+  case tooFewSteps(Int)
+  case walkingPace
+  /// A drive was found, but the car link was still connected, so the reducer did not take it.
+  case carLinkConnected
+  case noFix
+  /// Distance from the old park, both accuracies subtracted (what is compared with the limit).
+  case tooClose(meters: Double)
+}
+
 public enum ShortTripFinder {
   public struct Drive: Equatable, Sendable {
     public var start: Date
@@ -42,19 +66,31 @@ public enum ShortTripFinder {
     }
   }
 
-  /// The latest drive in the history, or nil: still going on, too short, too long ago, or one the
+  /// `findDrive` without the reason.
+  public static func drive(
+    in history: [MotionHistoryEntry], after: Date, deleted: [TripInterval] = [], now: Date, config: DetectionConfig = DetectionConfig()
+  ) -> Drive? {
+    try? findDrive(in: history, after: after, deleted: deleted, now: now, config: config).get()
+  }
+
+  /// The latest drive in the history, or why there is none: still going on, too short, too long ago, or one the
   /// user deleted.
   /// - Parameter after: the later of the last park and the last trip's end. An automotive entry
   ///   that began before it belongs to that trip and is not used, not even partly.
   /// - Parameter deleted: trips the user deleted (`MissedTripLedger.deleted`). Without
   ///   `MissedTripFinder.overlapMargin`: a new drive may begin right after a deleted one.
-  public static func drive(
+  public static func findDrive(
     in history: [MotionHistoryEntry], after: Date, deleted: [TripInterval] = [], now: Date, config: DetectionConfig = DetectionConfig()
-  ) -> Drive? {
+  ) -> Result<Drive, ShortTripRejection> {
     let entries = history.filter { $0.start < now }.sorted { $0.start < $1.start }
-    guard let last = entries.lastIndex(where: { $0.activity == .automotive }), last + 1 < entries.count else { return nil }
+    guard let last = entries.lastIndex(where: { $0.activity == .automotive }), last + 1 < entries.count else {
+      return .failure(.noDrive)
+    }
     let end = entries[last + 1].start
-    guard now.timeIntervalSince(end) <= config.shortTripMaxAge else { return nil }
+    // The loop below would find nothing either; here it is not mistaken for an old new drive.
+    guard entries[last].start >= after else { return .failure(.noDrive) }
+    let age = now.timeIntervalSince(end)
+    guard age <= config.shortTripMaxAge else { return .failure(.driveTooOld(age: age)) }
 
     // Backwards over the automotive entries of the same drive. Traffic lights in between
     // (stationary, unknown, a short or low confidence walking report) are bridged.
@@ -74,58 +110,71 @@ public enum ShortTripFinder {
             start.timeIntervalSince(entryEnd) <= MissedTripFinder.maxInterruption else { break }
       let duration = entryEnd.timeIntervalSince(entries[i].start)
       // Phone switched off meanwhile: the entry says nothing (see MissedTripFinder).
-      guard duration <= MissedTripFinder.maxEntryDuration else { return nil }
+      guard duration <= MissedTripFinder.maxEntryDuration else { return .failure(.noDrive) }
       if !entries[i].lowConfidence {
         confident += duration
         onFootOrBike = 0 // a low confidence piece does not start the count again
       }
       start = entries[i].start
     }
-    guard confident >= config.shortTripMinAutomotive else { return nil }
-    guard !deleted.contains(where: { $0.start < end && $0.end > start }) else { return nil }
+    guard confident >= config.shortTripMinAutomotive else { return .failure(.driveTooShort(seconds: confident)) }
+    guard !deleted.contains(where: { $0.start < end && $0.end > start }) else { return .failure(.deletedTrip) }
     let walked = entries[(last + 1)...].contains {
       ($0.activity == .walking || $0.activity == .running) && !$0.lowConfidence
     }
-    return Drive(start: start, end: end, walkedAfter: walked)
+    return .success(Drive(start: start, end: end, walkedAfter: walked))
   }
 
-  /// The second proof (a good fix clearly away from the old park) and the park rules. nil: do
-  /// not record.
+  /// `judge` without the reason.
+  public static func evidence(
+    drive: Drive, session: Date, departure: ParkPoint, fixes: [LocationSample], hadCarLink: Bool,
+    steps: Int?, stepsDuring: Int? = nil, timedOut: Bool, config: DetectionConfig = DetectionConfig()
+  ) -> ShortTripEvidence? {
+    try? judge(
+      drive: drive, session: session, departure: departure, fixes: fixes, hadCarLink: hadCarLink,
+      steps: steps, stepsDuring: stepsDuring, timedOut: timedOut, config: config).get()
+  }
+
+  /// The second proof (a good fix clearly away from the old park) and the park rules. Failure:
+  /// do not record.
   /// - Parameters:
   ///   - fixes: fixes of this MAYBE_DRIVING, oldest first.
   ///   - steps: pedometer steps since `drive.end`; nil: the pedometer cannot be used, so the
   ///     "Adım şartı" is skipped. A failed count is 0.
   ///   - stepsDuring: pedometer steps during the drive; nil: not known, not judged.
   ///   - timedOut: decided at the MAYBE_DRIVING timeout, not at a walking report.
-  public static func evidence(
+  public static func judge(
     drive: Drive, session: Date, departure: ParkPoint, fixes: [LocationSample], hadCarLink: Bool,
     steps: Int?, stepsDuring: Int? = nil, timedOut: Bool, config: DetectionConfig = DetectionConfig()
-  ) -> ShortTripEvidence? {
+  ) -> Result<ShortTripEvidence, ShortTripRejection> {
     // A lost car link ends a trip without walking at the timeout (like Karar B). Every other
     // decision rests on the walking, so it must be real ("Bağlantısız park" + "Adım şartı"):
     // otherwise the user may still sit in the vehicle.
     if !(hadCarLink && timedOut) {
-      guard drive.walkedAfter else { return nil }
-      if let steps, steps < config.unlinkedMinSteps { return nil }
+      guard drive.walkedAfter else { return .failure(.noWalking) }
+      if let steps, steps < config.unlinkedMinSteps { return .failure(.tooFewSteps(steps)) }
     }
     // One long false automotive entry while walking.
     if let stepsDuring,
-       Double(stepsDuring) >= config.shortTripMaxStepRate * drive.end.timeIntervalSince(drive.start) { return nil }
+       Double(stepsDuring) >= config.shortTripMaxStepRate * drive.end.timeIntervalSince(drive.start) {
+      return .failure(.walkingPace)
+    }
     let usable = fixes.filter {
       $0.accuracy >= 0 && $0.accuracy <= config.goodAccuracy && $0.speed <= config.maxWalkingSpeed
         && $0.timestamp >= drive.end
     }
     guard let park = usable.min(by: { $0.timestamp < $1.timestamp }),
           let latest = usable.max(by: { $0.timestamp < $1.timestamp }),
-          park.timestamp.timeIntervalSince(drive.end) <= config.shortTripMaxFixDelay,
-          isAway(park, from: departure, config: config), isAway(latest, from: departure, config: config)
-    else { return nil }
-    return ShortTripEvidence(
-      session: session, startedAt: drive.start, endedAt: drive.end, park: park, hadCarLink: hadCarLink)
+          park.timestamp.timeIntervalSince(drive.end) <= config.shortTripMaxFixDelay
+    else { return .failure(.noFix) }
+    let distance = min(clearDistance(park, from: departure), clearDistance(latest, from: departure))
+    guard distance >= config.shortTripMinDistance else { return .failure(.tooClose(meters: distance)) }
+    return .success(ShortTripEvidence(
+      session: session, startedAt: drive.start, endedAt: drive.end, park: park, hadCarLink: hadCarLink))
   }
 
-  private static func isAway(_ fix: LocationSample, from park: ParkPoint, config: DetectionConfig) -> Bool {
-    fix.distance(to: park.location) - max(fix.accuracy, 0) - max(park.location.accuracy, 0) >= config.shortTripMinDistance
+  private static func clearDistance(_ fix: LocationSample, from park: ParkPoint) -> Double {
+    fix.distance(to: park.location) - max(fix.accuracy, 0) - max(park.location.accuracy, 0)
   }
 }
 
@@ -155,8 +204,20 @@ public struct ShortTripGate: Sendable {
   private var queryStartedAt: Date?
   private var heldSince: Date?
   private var timeoutAnswered = false
+  // For `timeoutReason` only.
+  private var timeoutRejection: ShortTripRejection?
+  private var motionAvailable = false
 
   public init() {}
+
+  /// Why the rule recorded nothing; call when MAYBE_DRIVING has just timed out, before `reset`.
+  /// Only the timeout's own query counts, not the earlier ones.
+  /// - Parameter hadPark: the MAYBE_DRIVING began at a park.
+  public func timeoutReason(hadPark: Bool) -> ShortTripRejection {
+    guard hadPark else { return .noPark }
+    guard motionAvailable else { return .motionUnavailable }
+    return timeoutRejection ?? .noAnswer
+  }
 
   /// The MAYBE_DRIVING timeout is waiting for an answer.
   public var isHolding: Bool { heldSince != nil }
@@ -175,6 +236,7 @@ public struct ShortTripGate: Sendable {
       reset()
       session = since
     }
+    self.motionAvailable = motionAvailable
     if carLink { linkSeen = true }
     var walkingReport = false
     switch event {
@@ -233,11 +295,16 @@ public struct ShortTripGate: Sendable {
     queryStartedAt != nil && generation == self.generation
   }
 
-  /// The answer (with or without evidence) arrived. false: stale, ignore it.
-  public mutating func answer(_ generation: Int) -> Bool {
+  /// The answer arrived. false: stale, ignore it.
+  /// - Parameter rejection: nil when there is evidence. If the timeout still happens after that,
+  ///   the reducer did not take it, which it does only while the car link is connected.
+  public mutating func answer(_ generation: Int, rejection: ShortTripRejection?) -> Bool {
     guard isCurrent(generation) else { return false }
     queryStartedAt = nil
-    if isHolding { timeoutAnswered = true }
+    if isHolding {
+      timeoutAnswered = true
+      timeoutRejection = rejection ?? .carLinkConnected
+    }
     return true
   }
 
@@ -247,6 +314,7 @@ public struct ShortTripGate: Sendable {
     queryStartedAt = nil
     heldSince = nil
     timeoutAnswered = false
+    timeoutRejection = nil
   }
 
   public mutating func reset() {

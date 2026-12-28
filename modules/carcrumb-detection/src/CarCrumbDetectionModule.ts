@@ -5,6 +5,7 @@ import type {
   CarCrumbDetectionModuleEvents,
   CarDeviceRecord,
   CarDeviceSuggestion,
+  DecisionLogEntry,
   DetectionStateName,
   Diagnostics,
   LocationAuthorization,
@@ -57,7 +58,7 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   /**
    * Deletes all history: database rows (+ VACUUM, WAL truncate), engine state (back to IDLE),
    * the park geofence (resolves only after its removal is confirmed; without location
-   * permission there is no monitor and this step succeeds) and sensor traces (the
+   * permission there is no monitor and this step succeeds), the decision log and sensor traces (the
    * recording switch itself stays as it is).
    * Rejects with code ERR_DELETE_HISTORY on failure.
    */
@@ -183,6 +184,11 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * (`TraceRecordingErrorCode`) when the deletion failed.
    */
   deleteTraces(): Promise<void>;
+  /**
+   * "Son kararlar" (docs/DECISIONS.md "Karar günlüğü"), newest first: at most 200 entries of the
+   * last 7 days. No coordinates, names or ids. Never rejects.
+   */
+  getDecisionLog(): Promise<DecisionLogEntry[]>;
   /**
    * "Araç sesini dene" (docs/DECISIONS.md "CarPlay denemesi"): audio output kinds now, while a
    * short mixing ambient session is active, and the available inputs. Port kinds only (no

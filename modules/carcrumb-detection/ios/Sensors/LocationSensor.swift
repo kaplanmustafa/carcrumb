@@ -23,6 +23,9 @@ import UIKit
 final class LocationSensor: NSObject {
   /// Called on the main actor; the receiver must hop to its own queue.
   var onEvent: ((DetectionEvent) -> Void)?
+  /// Called right before the `.wake(.geofenceExit)` of an exit from the rest geofence, so the
+  /// "Karar günlüğü" can tell it from the park geofence (the reducer does not distinguish them).
+  var onRestGeofenceExit: (() -> Void)?
   /// A CLVisit arrival still in progress: candidate for the rest geofence only, never a wake.
   var onVisitArrival: ((LocationSample) -> Void)?
   /// The `stationary` flag of the live updates changed (rest geofence evidence, not a reducer
@@ -386,6 +389,7 @@ final class LocationSensor: NSObject {
           guard event.identifier == Self.parkConditionID || event.identifier == Self.restConditionID else { continue }
           // `.unsatisfied` = we left the circle around the parked car / the resting place.
           if event.state == .unsatisfied {
+            if event.identifier == Self.restConditionID { self.onRestGeofenceExit?() }
             self.onEvent?(.wake(.geofenceExit))
           }
         }
@@ -418,7 +422,8 @@ final class LocationSensor: NSObject {
 
   /// Places the rest geofence ("Bekleme çemberi"), replacing any previous one; the park
   /// condition is not touched. Needs Always: without it the circle could not wake the app.
-  func setRestGeofence(center: LocationSample, radius: Double) {
+  /// `onSet` runs only once the monitor has the condition.
+  func setRestGeofence(center: LocationSample, radius: Double, onSet: @escaping @MainActor () -> Void) {
     guard manager.authorizationStatus == .authorizedAlways else { return }
     let coordinate = CLLocationCoordinate2D(latitude: center.latitude, longitude: center.longitude)
     enqueueGeofenceOperation { [weak self] monitor in
@@ -427,6 +432,7 @@ final class LocationSensor: NSObject {
       // The phone is there now; only the exit matters (same as the park condition).
       await monitor.add(condition, identifier: Self.restConditionID, assuming: .satisfied)
       self?.restGeofenceActive = true
+      onSet()
     }
   }
 

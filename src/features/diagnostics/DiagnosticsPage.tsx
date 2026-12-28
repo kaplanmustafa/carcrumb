@@ -4,7 +4,7 @@
  * kaydı", "CarPlay denemesi"). Presentational; data and actions come in as props.
  */
 import type { Diagnostics } from '../../../modules/carcrumb-detection';
-import { DestructiveButton, Destination, FlagRow, SecondaryButton, Section, Txt } from '../../design/components';
+import { DestructiveButton, Destination, FlagRow, NavLabel, NavRow, SecondaryButton, Section, Txt } from '../../design/components';
 import { t } from '../../i18n';
 import { formatDayMonth } from '../trips/format';
 import { carAudioProbeRows, diagnosticsGroups, type DiagRow } from './rows';
@@ -20,6 +20,7 @@ export type RecordingState = { enabled: false } | { enabled: true; until: Date |
 const untilText = (d: Date | null) => (d ? t('diag.recordingUntil', { date: formatDayMonth(d) }) : t('common.on'));
 
 export function DiagnosticsPage({
+  decisionLogValue,
   diagnostics,
   traces,
   probe,
@@ -31,6 +32,8 @@ export function DiagnosticsPage({
   onSetRecording,
   onDeleteTraces,
 }: {
+  /** Navigation value of "Son kararlar". */
+  decisionLogValue: string;
   diagnostics: Diagnostics | null;
   /** Trace file names, newest first; empty while recording has never been on. */
   traces: string[];
@@ -47,6 +50,11 @@ export function DiagnosticsPage({
   const probeRows: DiagRow[] | null = typeof probe === 'object' ? carAudioProbeRows(probe) : null;
   return (
     <Destination value={DIAGNOSTICS} title={t('diag.title')}>
+      <Section>
+        <NavRow value={decisionLogValue}>
+          <NavLabel title={t('log.title')} iconName="history" />
+        </NavRow>
+      </Section>
       {diagnostics ? (
         diagnosticsGroups(diagnostics).map((g) => (
           <Section key={g.title} title={g.title} footer={g.footer}>

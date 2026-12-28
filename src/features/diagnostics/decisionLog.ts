@@ -1,0 +1,41 @@
+/**
+ * Decision log entries → rows ("Son kararlar", DECISIONS "Karar günlüğü"). Pure, so the mapping
+ * is tested. Entries contain no coordinates, names or ids by design (see the bridge type).
+ */
+import type { DecisionLogCode, DecisionLogEntry } from '../../../modules/carcrumb-detection';
+import { t } from '../../i18n';
+import { formatDistance, formatNumber, formatWhen } from '../trips/format';
+
+const seconds = (n: number) => t('unit.seconds', { value: formatNumber(Math.round(n)) });
+const minutes = (n: number) => t('unit.minutes', { minutes: formatNumber(Math.round(n)) });
+const speed = (n: number) => t('unit.kmh', { value: formatNumber(Math.round(n)) });
+const plain = (n: number) => formatNumber(Math.round(n));
+
+/** Codes with numbers: the unit, and whether the limit is a minimum or a maximum. */
+const measures: Partial<Record<DecisionLogCode, { format: (n: number) => string; limit: 'min' | 'max' }>> = {
+  driveNotConfirmed: { format: speed, limit: 'min' },
+  shortTripDriveTooShort: { format: seconds, limit: 'min' },
+  shortTripDriveTooOld: { format: minutes, limit: 'max' },
+  shortTripTooFewSteps: { format: plain, limit: 'min' },
+  shortTripTooClose: { format: formatDistance, limit: 'min' },
+};
+
+export type DecisionRow = { key: string; title: string; detail: string };
+
+function measured({ code, value, limit }: DecisionLogEntry): string | null {
+  if (value === null) return null;
+  if (code === 'tripsRecovered') return t('log.count', { value: plain(value) });
+  const m = measures[code];
+  if (!m || limit === null) return null;
+  return t(`log.${m.limit}`, { value: m.format(value), limit: m.format(limit) });
+}
+
+/** Order is kept (the bridge returns newest first). */
+export function decisionRows(entries: readonly DecisionLogEntry[], now: number = Date.now()): DecisionRow[] {
+  return entries.map((e, i) => ({
+    // Counted from the oldest: a new entry on top does not change the other rows' keys.
+    key: `${entries.length - i}-${e.at}-${e.code}`,
+    title: t(`log.code.${e.code}`),
+    detail: [formatWhen(e.at, now), measured(e)].filter((s) => s !== null).join(' · '),
+  }));
+}
