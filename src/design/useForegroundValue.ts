@@ -13,6 +13,8 @@ export function useForegroundValue<T>(value: T): T | null {
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setForeground(isForeground(s)));
+    // The app may have come to the front between the first render and this subscription.
+    setForeground(isForeground(AppState.currentState));
     return () => sub.remove();
   }, []);
   useEffect(() => {
