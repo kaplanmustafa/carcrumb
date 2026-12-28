@@ -276,6 +276,7 @@ export const es: Dictionary = {
   'diag.engine.gpsActive': 'GPS activado',
   'diag.engine.gpsRequested': 'GPS solicitado',
   'diag.engine.geofence': 'Geovalla del aparcamiento',
+  'diag.engine.restGeofence': 'Geovalla del lugar de reposo',
   'diag.engine.carLink': 'Conexión al coche',
   'diag.engine.audioRoute': 'Salida de audio',
   'diag.engine.knownCar': 'Dispositivo del coche guardado conectado',

@@ -276,6 +276,7 @@ export const ptBR: Dictionary = {
   'diag.engine.gpsActive': 'GPS ativo',
   'diag.engine.gpsRequested': 'GPS solicitado',
   'diag.engine.geofence': 'Geofence da vaga',
+  'diag.engine.restGeofence': 'Geofence do local de repouso',
   'diag.engine.carLink': 'Conexão com o carro',
   'diag.engine.audioRoute': 'Saída de áudio',
   'diag.engine.knownCar': 'Dispositivo do carro salvo conectado',

@@ -294,6 +294,7 @@ export const tr = {
   'diag.engine.gpsActive': 'GPS açık',
   'diag.engine.gpsRequested': 'GPS isteniyor',
   'diag.engine.geofence': 'Park geofence’i',
+  'diag.engine.restGeofence': 'Bekleme çemberi',
   'diag.engine.carLink': 'Araç bağlantısı',
   'diag.engine.audioRoute': 'Ses çıkışı',
   'diag.engine.knownCar': 'Kayıtlı araç cihazı bağlı',

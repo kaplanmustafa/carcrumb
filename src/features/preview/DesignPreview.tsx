@@ -83,6 +83,7 @@ function diagnostics(authorization: LocationAuthorization): Diagnostics {
       gpsActive: false,
       gpsRequested: false,
       geofenceActive: true,
+      restGeofenceActive: false,
       carLinkConnected: false,
       traceRecording: false,
     },

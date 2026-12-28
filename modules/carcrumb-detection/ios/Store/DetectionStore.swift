@@ -287,7 +287,8 @@ public struct StoredParking: Equatable, Codable, Sendable {
   public var source: ParkingSource
   /// The park belongs to an `uncertain` trip ("Olası park (araç bağlantısı yok)"). Not a
   /// column: derived on every read from the trip's status, so confirming the trip
-  /// ("Bu benim aracımdı") clears it. Unlinked parks never carry the geofence.
+  /// ("Bu benim aracımdı") clears it. The newest park owns the park geofence, also an
+  /// unlinked one, then as a wake source only (22 Dec 2026, `ParkingPolicy.geofenceParking`).
   public var unlinked: Bool
 
   // Column names (SQL) differ only for the trip reference. `unlinked` is a computed column

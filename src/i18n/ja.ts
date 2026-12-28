@@ -274,6 +274,7 @@ export const ja: Dictionary = {
   'diag.engine.gpsActive': 'GPSオン',
   'diag.engine.gpsRequested': 'GPS要求中',
   'diag.engine.geofence': '駐車ジオフェンス',
+  'diag.engine.restGeofence': '待機場所ジオフェンス',
   'diag.engine.carLink': '車との接続',
   'diag.engine.audioRoute': 'オーディオ出力',
   'diag.engine.knownCar': '登録済みの車のデバイスに接続',

@@ -274,6 +274,7 @@ export const zhHans: Dictionary = {
   'diag.engine.gpsActive': 'GPS 已开启',
   'diag.engine.gpsRequested': '已请求 GPS',
   'diag.engine.geofence': '停车地理围栏',
+  'diag.engine.restGeofence': '停留地点围栏',
   'diag.engine.carLink': '车辆连接',
   'diag.engine.audioRoute': '音频输出',
   'diag.engine.knownCar': '已连接保存的车辆设备',

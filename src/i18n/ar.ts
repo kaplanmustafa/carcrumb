@@ -279,6 +279,7 @@ export const ar: Dictionary = {
   'diag.engine.gpsActive': 'GPS مفعّل',
   'diag.engine.gpsRequested': 'GPS مطلوب',
   'diag.engine.geofence': 'السياج الجغرافي للركن',
+  'diag.engine.restGeofence': 'سياج مكان الانتظار',
   'diag.engine.carLink': 'الاتصال بالسيارة',
   'diag.engine.audioRoute': 'مخرج الصوت',
   'diag.engine.knownCar': 'جهاز سيارة محفوظ متصل',

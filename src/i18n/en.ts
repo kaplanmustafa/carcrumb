@@ -275,6 +275,7 @@ export const en: Dictionary = {
   'diag.engine.gpsActive': 'GPS on',
   'diag.engine.gpsRequested': 'GPS requested',
   'diag.engine.geofence': 'Parking geofence',
+  'diag.engine.restGeofence': 'Resting place geofence',
   'diag.engine.carLink': 'Car connection',
   'diag.engine.audioRoute': 'Audio output',
   'diag.engine.knownCar': 'Saved car device connected',

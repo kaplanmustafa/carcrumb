@@ -63,7 +63,10 @@ export type Diagnostics = {
     gpsActive: boolean;
     /** The state machine wants GPS; true while gpsActive is false means a restart is pending. */
     gpsRequested: boolean;
+    /** Park geofence. */
     geofenceActive: boolean;
+    /** Rest geofence ("Bekleme çemberi", docs/DECISIONS.md): wake source only, never a park. */
+    restGeofenceActive: boolean;
     /** Car link level: CarPlay (`.carAudio`) or an accepted car Bluetooth device in the route. */
     carLinkConnected: boolean;
     /** "Sensör kaydı" switch is on right now (any build; see getTraceRecording()). */

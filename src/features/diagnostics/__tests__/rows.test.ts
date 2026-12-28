@@ -8,6 +8,7 @@ const base: Diagnostics = {
     gpsActive: true,
     gpsRequested: true,
     geofenceActive: false,
+    restGeofenceActive: false,
     carLinkConnected: true,
     traceRecording: true,
   },
