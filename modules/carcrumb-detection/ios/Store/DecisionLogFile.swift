@@ -43,11 +43,16 @@ public final class DecisionLogFile {
     } catch {}
   }
 
-  /// Newest written first.
-  public func entries(now: Date) -> [DecisionLogEntry] {
+  /// Applies the 7 day limit also when nothing new is written.
+  public func prune(now: Date) {
     loadIfNeeded(now: now)
     if log.prune(now: now) { needsSave = true }
     saveIfNeeded(now: now)
+  }
+
+  /// Newest written first.
+  public func entries(now: Date) -> [DecisionLogEntry] {
+    prune(now: now)
     return log.entries.reversed()
   }
 

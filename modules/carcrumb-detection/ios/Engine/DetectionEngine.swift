@@ -285,7 +285,7 @@ public final class DetectionEngine: @unchecked Sendable {
     queue.async {
       self.syncCarLinkLevel(now: Date())
       self.scanForMissedTrips(now: Date())
-      self.decisionLog.saveIfNeeded(now: Date()) // an earlier write may have failed (locked)
+      self.decisionLog.prune(now: Date()) // also repeats an earlier failed write (locked)
     }
     offerCurrentLocationForRest()
   }
@@ -682,6 +682,7 @@ public final class DetectionEngine: @unchecked Sendable {
     // Sensor trace retention (14 days) and switch expiry run on the same daily schedule, so a
     // process that lives for weeks without a restart still prunes (security review). No database.
     recorder.prepare(now: now)
+    decisionLog.prune(now: now)
     let retention = retentionSettings.retention
     // Clock-forward guard: a device clock set months ahead must not wipe recent routes for
     // good. The limit is measured from the earlier of `now` and the end of the last trip, so

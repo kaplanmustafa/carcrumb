@@ -85,7 +85,7 @@ public struct DecisionLog: Equatable, Codable, Sendable {
 }
 
 /// State changes → entries. What the store did with a trip or a park is not decided here
-/// (`StoreWriteResult.logCode`), nor is `shortTripRecorded` (the engine, once it is written).
+/// (`StoreWriteResult.logCode`), nor is `shortTripRecorded` (the engine, once it is written or deferred).
 public enum DecisionLogRules {
   /// Entries of one reduction; [] for nearly every event.
   /// - Parameters:

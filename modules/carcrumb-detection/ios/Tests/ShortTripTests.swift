@@ -511,6 +511,24 @@ final class ShortTripTests: XCTestCase {
     assertReason(.shortTripTooClose, value: 240, limit: 250, timedOut({ _ in }, home: 260)) // 260 - 8 - 5
     assertReason(.shortTripMotionUnavailable, timedOut { $0.motionAvailable = false })
     assertReason(.shortTripNoPark, timedOut { $0.state = .idle })
+    // Still in traffic: no finished drive.
+    assertReason(.shortTripNoDrive, timedOut { $0.history = [Self.entry(0, .automotive)] })
+    // Ended 700 s before the wake, judged at 330 s: 17.2 min.
+    assertReason(.shortTripDriveTooOld, value: 18, limit: 10, timedOut {
+      $0.history = [Self.entry(-900, .automotive), Self.entry(-700, .walking)]
+    })
+  }
+
+  /// The reason of the timeout's query, not of an earlier one.
+  func testOnlyTheTimeoutsReasonIsLogged() {
+    var sim = Sim(history: Self.driveHome, steps: 9)
+    driveToHome(&sim)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    sim.tick(from: 120, through: 315) // too few steps
+    sim.steps = 40
+    sim.stepsDuring = 90
+    sim.send(.tick, 330)
+    assertReason(.shortTripWalkingPace, sim)
   }
 
   func testReasonWithoutAnAnswer() {
