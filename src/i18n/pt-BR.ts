@@ -139,6 +139,7 @@ export const ptBR: Dictionary = {
   'edit.removeUnlinked.confirm': 'Apagar vaga',
   'edit.markUncertain.title': 'Marcar a viagem como incerta?',
   'edit.markUncertain.message': 'A viagem sai das estatísticas e a vaga salva é apagada.',
+  'edit.markUncertain.messageRecovered': 'A viagem é marcada como incerta e não entra nas estatísticas; a vaga salva, se houver, é apagada.',
   'edit.markUncertain.confirm': 'Marcar como incerta',
   'edit.split': 'Dividir viagem',
   'edit.merge': 'Juntar com a próxima viagem',

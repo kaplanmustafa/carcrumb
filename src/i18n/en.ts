@@ -138,6 +138,7 @@ export const en: Dictionary = {
   'edit.removeUnlinked.confirm': 'Delete Parking',
   'edit.markUncertain.title': 'Mark trip as uncertain?',
   'edit.markUncertain.message': 'This trip is removed from statistics and its saved parking spot is deleted.',
+  'edit.markUncertain.messageRecovered': 'This trip is marked uncertain and is not counted in statistics; its saved parking spot, if any, is deleted.',
   'edit.markUncertain.confirm': 'Mark Uncertain',
   'edit.split': 'Split Trip',
   'edit.merge': 'Merge with Next Trip',

@@ -138,6 +138,7 @@ export const de: Dictionary = {
   'edit.removeUnlinked.confirm': 'Parkplatz löschen',
   'edit.markUncertain.title': 'Fahrt als unklar markieren?',
   'edit.markUncertain.message': 'Die Fahrt zählt nicht mehr zur Statistik und ihr gespeicherter Parkplatz wird gelöscht.',
+  'edit.markUncertain.messageRecovered': 'Die Fahrt wird als unklar markiert und zählt nicht zur Statistik; ein eventuell gespeicherter Parkplatz wird gelöscht.',
   'edit.markUncertain.confirm': 'Als unklar markieren',
   'edit.split': 'Fahrt teilen',
   'edit.merge': 'Mit nächster Fahrt zusammenführen',

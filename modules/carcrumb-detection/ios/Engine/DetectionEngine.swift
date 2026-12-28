@@ -91,6 +91,12 @@ public final class DetectionEngine: @unchecked Sendable {
   private var lastSessionFix: LocationSample?
   /// When a GPS session last placed the rest geofence (`RestGeofencePolicy.gpsSessionInterval`).
   private var lastRestPlacementAfterGPS: Date?
+  /// "Kurtarma": how far the motion history has been scanned (UserDefaults, a date only).
+  private let missedTripSettings = MissedTripSettings()
+  private var lastMissedTripScanAt: Date?
+  /// Bumped by every scan and by every deletion: the result of an older query is dropped, so a
+  /// query in flight cannot write a trip the user has just deleted.
+  private var missedTripGeneration = 0
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -203,8 +209,65 @@ public final class DetectionEngine: @unchecked Sendable {
     guard isStarted else { return }
     motion.startIfAuthorized()
     // Route notifications may have been missed while suspended.
-    queue.async { self.syncCarLinkLevel(now: Date()) }
+    queue.async {
+      self.syncCarLinkLevel(now: Date())
+      self.scanForMissedTrips(now: Date())
+    }
     offerCurrentLocationForRest()
+  }
+
+  // MARK: Missed trips (docs/DECISIONS.md "Kurtarma")
+
+  /// At engine start (after the restore) and when the app becomes active, at most every 10 min:
+  /// looks for drives in the motion history since the mark. Only while resting. The detection
+  /// state, the parks and the geofences are not touched, and nothing is notified.
+  private func scanForMissedTrips(now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    // Before the first unlock neither the database nor UserDefaults is reliable; a mark read as
+    // missing would be reset.
+    guard (try? store.trips(limit: 1)) != nil else { return }
+    let from: Date
+    switch MissedTripMark.plan(mark: missedTripSettings.mark, now: now) {
+    case .reset:
+      missedTripSettings.mark = now
+      return
+    case .wait:
+      return
+    case let .scan(start):
+      from = start
+    }
+    // Without motion permission the mark stays, so the days until it is granted are not skipped.
+    guard !state.isGPSState, MotionSensor.isAvailable, MotionSensor.authorizationStatus == .authorized,
+          MissedTripFinder.isScanDue(lastRun: lastMissedTripScanAt, now: now)
+    else { return }
+    lastMissedTripScanAt = now
+    missedTripGeneration += 1
+    let generation = missedTripGeneration
+    motion.queryMissedTripHistory(from: from, to: now) { [weak self] history in
+      guard let self else { return }
+      self.queue.async { self.saveMissedTrips(history, from: from, queriedAt: now, generation: generation) }
+    }
+  }
+
+  /// The mark moves only after a successful write. A failed or dropped scan may be repeated at
+  /// the next occasion without waiting for the interval.
+  private func saveMissedTrips(_ history: [MotionHistoryEntry]?, from: Date, queriedAt: Date, generation: Int) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard generation == missedTripGeneration else { return }
+    guard let history, !state.isGPSState else {
+      lastMissedTripScanAt = nil
+      return
+    }
+    let scan = MissedTripFinder.scan(history: history, from: from, now: queriedAt)
+    do {
+      let ids = try store.saveRecoveredTrips(scan.candidates, now: Date())
+      missedTripSettings.mark = scan.nextMark
+      log.info("missed trips: \(scan.candidates.count, privacy: .public) found, \(ids.count, privacy: .public) written")
+      if !ids.isEmpty { notifyObservers() } // the trip list refreshes
+    } catch {
+      lastMissedTripScanAt = nil
+      log.error("store.saveRecoveredTrips failed (\(Self.storeErrorName(error), privacy: .public))")
+    }
   }
 
   // MARK: Rest geofence (docs/DECISIONS.md "Bekleme çemberi")
@@ -548,6 +611,7 @@ public final class DetectionEngine: @unchecked Sendable {
     // A restored open trip (older state: availability unknown) learns it before the first
     // park decision ("Adım şartı").
     syncPedometerAvailability(now: now)
+    scanForMissedTrips(now: now)
   }
 
   // MARK: Effects
@@ -837,7 +901,9 @@ public final class DetectionEngine: @unchecked Sendable {
   /// 5. the "Sensör kaydı" switch is turned off too (security review S5), which deletes `traces/`,
   /// 6. the delivered / pending park notification is removed ("gönderilmiş park bildirimi
   ///    kaldırılır"), a post still in flight or waiting for a deferred write is cancelled;
-  ///    no failure is reported for it (the notification center gives no result).
+  ///    no failure is reported for it (the notification center gives no result),
+  /// 7. the "Kurtarma" mark is set to now and a motion query in flight is dropped (done first,
+  ///    with step 1), so deleted trips are not found again.
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
@@ -862,6 +928,8 @@ public final class DetectionEngine: @unchecked Sendable {
       self.sessionDevices.removeAll()
       self.lastSessionFix = nil // an old point must not come back as a rest geofence
       self.lastRestPlacementAfterGPS = nil
+      self.missedTripGeneration += 1
+      self.missedTripSettings.mark = Date()
       if old.isGPSState { self.onMain { $0.stopGPS() } }
       self.altimeter.stop() // no-op unless it was MAYBE_PARKED
       self.pedometer.stop()
@@ -1045,6 +1113,12 @@ public final class DetectionEngine: @unchecked Sendable {
 
   private func afterManualEdit(_ result: ManualEditResult, edit: ManualEdit, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
+    if let endedAt = result.deletedTripEndedAt {
+      // "Kurtarma" must not find the deleted trip again, nor a query already in flight add it.
+      missedTripGeneration += 1
+      missedTripSettings.mark = MissedTripMark.afterDeletingTrip(
+        mark: missedTripSettings.mark, endedAt: endedAt, now: now)
+    }
     let manualPark: Bool = { if case .setManualParking = edit { return true } else { return false } }()
     if result.geofenceParkingChanged {
       if let park = result.geofenceParking {

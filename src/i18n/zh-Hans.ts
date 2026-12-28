@@ -137,6 +137,7 @@ export const zhHans: Dictionary = {
   'edit.removeUnlinked.confirm': '删除停车位置',
   'edit.markUncertain.title': '将行程标记为不确定？',
   'edit.markUncertain.message': '此行程将从统计中移除，已保存的停车位置将被删除。',
+  'edit.markUncertain.messageRecovered': '此行程将标记为“不确定”，不计入统计；如有已保存的停车位置，将被删除。',
   'edit.markUncertain.confirm': '标记为不确定',
   'edit.split': '拆分行程',
   'edit.merge': '与下一行程合并',

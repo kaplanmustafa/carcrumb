@@ -142,6 +142,7 @@ export const ar: Dictionary = {
   'edit.removeUnlinked.confirm': 'حذف الركن',
   'edit.markUncertain.title': 'وضع علامة «غير مؤكدة» على الرحلة؟',
   'edit.markUncertain.message': 'تُستبعد هذه الرحلة من الإحصاءات ويُحذف مكان الركن المحفوظ.',
+  'edit.markUncertain.messageRecovered': 'تُوضع على هذه الرحلة علامة «غير مؤكدة» ولا تُحتسب في الإحصاءات؛ ويُحذف مكان الركن المحفوظ إن وُجد.',
   'edit.markUncertain.confirm': 'جعلها غير مؤكدة',
   'edit.split': 'تقسيم الرحلة',
   'edit.merge': 'دمج مع الرحلة التالية',

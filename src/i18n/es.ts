@@ -139,6 +139,7 @@ export const es: Dictionary = {
   'edit.removeUnlinked.confirm': 'Eliminar aparcamiento',
   'edit.markUncertain.title': '¿Marcar el viaje como incierto?',
   'edit.markUncertain.message': 'El viaje sale de las estadísticas y se elimina su aparcamiento guardado.',
+  'edit.markUncertain.messageRecovered': 'El viaje se marca como incierto y no cuenta en las estadísticas; si tiene un aparcamiento guardado, se elimina.',
   'edit.markUncertain.confirm': 'Marcar como incierto',
   'edit.split': 'Dividir viaje',
   'edit.merge': 'Unir con el siguiente viaje',

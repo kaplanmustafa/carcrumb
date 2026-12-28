@@ -154,6 +154,7 @@ export const tr = {
   'edit.removeUnlinked.confirm': 'Parkı sil',
   'edit.markUncertain.title': 'Yolculuk belirsiz olarak işaretlensin mi?',
   'edit.markUncertain.message': 'Bu yolculuk istatistiklerden çıkar ve kayıtlı park yeri silinir.',
+  'edit.markUncertain.messageRecovered': 'Bu yolculuk belirsiz olarak işaretlenir ve istatistiklere girmez; varsa kayıtlı park yeri silinir.',
   'edit.markUncertain.confirm': 'Belirsiz yap',
   'edit.split': 'Yolculuğu böl',
   'edit.merge': 'Sonraki yolculukla birleştir',

@@ -139,6 +139,7 @@ export const fr: Dictionary = {
   'edit.removeUnlinked.confirm': 'Supprimer',
   'edit.markUncertain.title': 'Marquer le trajet comme incertain ?',
   'edit.markUncertain.message': 'Ce trajet sort des statistiques et son emplacement enregistré est supprimé.',
+  'edit.markUncertain.messageRecovered': 'Ce trajet est marqué comme incertain et ne compte pas dans les statistiques ; son emplacement enregistré, s’il existe, est supprimé.',
   'edit.markUncertain.confirm': 'Marquer incertain',
   'edit.split': 'Diviser le trajet',
   'edit.merge': 'Fusionner avec le trajet suivant',

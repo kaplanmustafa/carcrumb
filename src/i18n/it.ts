@@ -139,6 +139,7 @@ export const it: Dictionary = {
   'edit.removeUnlinked.confirm': 'Elimina parcheggio',
   'edit.markUncertain.title': 'Segnare il viaggio come incerto?',
   'edit.markUncertain.message': 'Il viaggio esce dalle statistiche e il parcheggio salvato viene eliminato.',
+  'edit.markUncertain.messageRecovered': 'Il viaggio viene segnato come incerto e non rientra nelle statistiche; l’eventuale parcheggio salvato viene eliminato.',
   'edit.markUncertain.confirm': 'Segna come incerto',
   'edit.split': 'Dividi viaggio',
   'edit.merge': 'Unisci al viaggio successivo',

@@ -137,6 +137,7 @@ export const ja: Dictionary = {
   'edit.removeUnlinked.confirm': '駐車を削除',
   'edit.markUncertain.title': 'この移動を「不確か」にしますか？',
   'edit.markUncertain.message': 'この移動は統計から外れ、保存済みの駐車位置は削除されます。',
+  'edit.markUncertain.messageRecovered': 'この移動は「不確か」となり、統計には含まれません。保存済みの駐車位置がある場合は削除されます。',
   'edit.markUncertain.confirm': '「不確か」にする',
   'edit.split': '移動を分割',
   'edit.merge': '次の移動と結合',

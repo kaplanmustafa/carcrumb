@@ -40,6 +40,7 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Benzin istasyonu, inip binme | Tek yolculuk |
 | Telefonu araçta unutma | 15 dk sonra düşük güvenli park, GPS (mavi gösterge) söner |
 | Uygulamayı zorla kapatıp sürme | Geofence'ten çıkınca uyanma — **en önemli test** |
+| Kaçan yolculuk: uygulama uyanmadan yapılmış ≥ 5 dk'lık sürüş; bitişinden en az 30 dk sonra uygulamayı aç | Yolculuk geçmişte "Kurtarılan" olarak çıkar (rota, park, mesafe ve bildirim yok); "Bu benim aracımdı" ile onaylanır; silinince ya da "Geçmişi sil" sonrası geri gelmez |
 | Konum izni kapalıyken park pini ve "Yolculuk ekle" | İzin penceresi çıkmaz, pin ve yolculuk kaydedilir |
 | Telefonu yeniden başlatıp kilidi açmadan sürme | Yolculuk rotasız kaydedilir, çökme yok |
 

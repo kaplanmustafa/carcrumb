@@ -78,6 +78,23 @@ final class MotionSensor: @unchecked Sendable {
     }
   }
 
+  /// History for `MissedTripFinder` ("Kurtarma"), every entry with its confidence. nil when the
+  /// history could not be read (then nothing counts as scanned).
+  func queryMissedTripHistory(from: Date, to: Date, completion: @escaping @Sendable ([MotionHistoryEntry]?) -> Void) {
+    guard Self.isAvailable, Self.authorizationStatus == .authorized else { return completion(nil) }
+    manager.queryActivityStarting(from: from, to: to, to: callbackQueue) { activities, _ in
+      completion(activities?.map { a in
+        // lowConfidence: false = keep every entry; the confidence travels separately.
+        MotionHistoryEntry(
+          start: a.startDate,
+          activity: DriveStartEstimator.historyActivity(
+            automotive: a.automotive, walking: a.walking, running: a.running, cycling: a.cycling,
+            stationary: a.stationary, lowConfidence: false) ?? .unknown,
+          lowConfidence: a.confidence == .low)
+      })
+    }
+  }
+
   /// CMMotionActivity has independent flags; the reducer wants one activity.
   /// - Low confidence entries are dropped (nil). Core Motion often emits a short low-confidence
   ///   "walking" while the phone is handled in the car, which would open MAYBE_PARKED for nothing.
