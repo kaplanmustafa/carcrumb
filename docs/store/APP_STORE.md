@@ -119,7 +119,7 @@ Why background location (2.5.4): trips and parking are detected while the app is
 
 Without location permission the app still works: manual parking pin, manual trips and history (5.1.5).
 
-Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. Motion history of at most the last 7 days is read on the device to add drives the app missed (this search never covers time before the first launch); they are listed as "Recovered", without a route or location. Up to the last 2 hours are also read to find when a detected trip really started.
+Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. Motion history of at most the last 7 days is read on the device to add drives the app missed (this search never covers time before the first launch); they are listed as "Recovered", without a route or location. Up to the last 2 hours are also read to find when a detected trip really started and to record very short trips (1-2 min) that end before GPS confirms driving; these have no route, only an estimated parking spot.
 
 All data stays on the device. There is no server, analytics or tracking.
 
