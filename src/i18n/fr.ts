@@ -63,8 +63,9 @@ export const fr: Dictionary = {
   'map.end': 'Arrivée',
   'map.splitPoint': 'Point de division',
   'map.park': 'Emplacement',
+  'map.fullScreen': 'Carte en plein écran',
 
-  'home.directionsNote': 'Lorsque vous touchez « Aller à ma voiture », l’emplacement est transmis à {app}. Quand une carte est affichée, la zone visible est chargée auprès d’Apple.',
+  'home.directionsNote': 'Lorsque vous ouvrez un itinéraire, l’emplacement est transmis à {app}. Quand une carte est affichée, la zone visible est chargée auprès d’Apple.',
   'home.locationOff.title': 'Localisation désactivée',
   'home.locationOff.footer': 'Votre emplacement enregistré et votre historique restent visibles.',
   'home.locationOff.status': 'Enregistrement automatique désactivé',
@@ -209,7 +210,7 @@ export const fr: Dictionary = {
   'settings.notifications.toggle': 'Notification de stationnement',
   'settings.privacy.title': 'Confidentialité',
   'settings.privacy.footer':
-    'L’itinéraire des trajets expirés est supprimé ; la date, la durée et la distance sont conservées. Toutes les données restent uniquement sur cet appareil.',
+    'L’itinéraire des trajets expirés est supprimé ; la date, la durée et la distance sont conservées. Toutes les données sont enregistrées uniquement sur cet appareil.',
   'settings.retention.label': 'Conserver les itinéraires',
   'settings.privacy.policy': 'Politique de confidentialité',
   'settings.directions.title': 'Itinéraire à pied',

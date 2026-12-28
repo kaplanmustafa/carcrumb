@@ -62,8 +62,9 @@ export const it: Dictionary = {
   'map.end': 'Arrivo',
   'map.splitPoint': 'Punto di divisione',
   'map.park': 'Parcheggio',
+  'map.fullScreen': 'Mappa a schermo intero',
 
-  'home.directionsNote': 'Quando tocchi «Vai alla mia auto», il parcheggio viene passato a {app}. Quando è visibile una mappa, l’area mostrata viene caricata da Apple.',
+  'home.directionsNote': 'Quando apri le indicazioni, il parcheggio viene passato a {app}. Quando è visibile una mappa, l’area mostrata viene caricata da Apple.',
   'home.locationOff.title': 'Posizione disattivata',
   'home.locationOff.footer': 'Il parcheggio salvato e la cronologia restano visibili.',
   'home.locationOff.status': 'Registrazione automatica disattivata',
@@ -209,7 +210,7 @@ export const it: Dictionary = {
   'settings.notifications.toggle': 'Notifica di parcheggio',
   'settings.privacy.title': 'Privacy',
   'settings.privacy.footer':
-    'Il percorso dei viaggi scaduti viene eliminato; data, durata e distanza restano. Tutti i dati restano solo su questo dispositivo.',
+    'Il percorso dei viaggi scaduti viene eliminato; data, durata e distanza restano. Tutti i dati vengono salvati solo su questo dispositivo.',
   'settings.retention.label': 'Conserva percorsi',
   'settings.privacy.policy': 'Informativa sulla privacy',
   'settings.directions.title': 'Indicazioni',

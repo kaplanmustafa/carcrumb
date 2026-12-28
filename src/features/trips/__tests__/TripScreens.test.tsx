@@ -4,7 +4,7 @@
  */
 import type { TripRecord } from '../../../../modules/carcrumb-detection';
 import { all, flatten, texts } from '../../../__testutils__/elementTree';
-import { HistoryPage, TripPage, tripIdFromValue, tripValue } from '../TripScreens';
+import { HistoryPage, TripMapPage, TripPage, tripIdFromValue, tripMapIdFromValue, tripMapValue, tripValue } from '../TripScreens';
 
 jest.mock('../../../design/components', () =>
   require('../../../__testutils__/elementTree').stubComponents([
@@ -18,7 +18,7 @@ jest.mock('../../../design/components', () =>
     'Txt',
   ]),
 );
-jest.mock('../../../design/RouteMap', () => require('../../../__testutils__/elementTree').stubComponents(['RouteMap']));
+jest.mock('../../../design/RouteMap', () => require('../../../__testutils__/elementTree').stubComponents(['RouteMap', 'RouteMapPage']));
 
 const t0 = Date.UTC(2026, 10, 26, 11, 0);
 const trip = (over: Partial<TripRecord> = {}): TripRecord => ({
@@ -41,6 +41,9 @@ describe('trip value routing', () => {
     expect(tripIdFromValue('trip:')).toBeNull();
     expect(tripIdFromValue('trip:-1')).toBeNull();
     expect(tripIdFromValue('trip:1x')).toBeNull();
+    expect(tripMapIdFromValue(tripMapValue(42))).toBe(42);
+    expect(tripMapIdFromValue(tripValue(42))).toBeNull();
+    expect(tripIdFromValue(tripMapValue(42))).toBeNull();
   });
 });
 
@@ -100,6 +103,16 @@ describe('TripPage', () => {
     expect(maps[0].props.points).toBe(points);
     expect(maps[0].props.camera).toBeTruthy();
     expect(texts(els)).toHaveLength(0);
+    expect(all(els, 'NavRow').map((e) => e.props.value)).toEqual([tripMapValue(4)]);
+    expect(all(els, 'NavLabel')[0].props.title).toBe('Tam ekran harita');
+  });
+
+  it('full-screen map: the route once loaded, a text until then or on an error', () => {
+    const points = [pt(41.0), pt(41.01)];
+    const ready = all(flatten(TripMapPage({ trip: trip(), route: { status: 'ready', points } })), 'RouteMapPage')[0];
+    expect(ready.props).toMatchObject({ value: 'trip-map:4', points });
+    expect(texts(flatten(TripMapPage({ trip: trip(), route: { status: 'loading' } })))).toHaveLength(1);
+    expect(texts(flatten(TripMapPage({ trip: trip(), route: { status: 'error' } })))).toHaveLength(1);
   });
 
   it.each([[[]], [[pt(41.0)]]])('ready with %j → "no route" text, no map (rotasız)', (points) => {

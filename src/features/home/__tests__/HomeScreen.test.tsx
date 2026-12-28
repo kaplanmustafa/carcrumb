@@ -6,7 +6,7 @@
 import { Fragment, isValidElement, type ReactElement, type ReactNode } from 'react';
 
 import type { Diagnostics, ParkingRecord, TripRecord } from '../../../../modules/carcrumb-detection';
-import { HomeScreen, type HomeActions } from '../HomeScreen';
+import { HomeScreen, PARK_MAP, type HomeActions } from '../HomeScreen';
 import type { HomeData } from '../useHomeData';
 
 jest.mock('../../../design/components', () => {
@@ -194,6 +194,24 @@ describe('HomeScreen sections', () => {
       const map = (data: HomeData) => render(data).inside('Aracın').find((e) => nameOf(e) === 'ParkMap');
       expect(map(base({ parking: park(1, 'high') }))?.props.camera).toMatchObject({ coordinates: { latitude: 41.0, longitude: -40.0 } });
       expect(map(base())).toBeUndefined();
+    });
+
+    it('the full-screen map opens from the map and from the row below it, once', () => {
+      const open = (path: string[]) => {
+        const onPathChange = jest.fn();
+        const els = flatten(
+          HomeScreen({
+            data: base({ parking: park(1, 'high') }),
+            actions: makeActions(),
+            navigation: { path, onPathChange, historyValue: 'history', destinations: null, parkMapValue: PARK_MAP },
+          }),
+        );
+        (els.find((e) => nameOf(e) === 'ParkMap')!.props.onPress as () => void)();
+        return { onPathChange, rows: els.filter((e) => nameOf(e) === 'NavRow').map((e) => e.props.value) };
+      };
+      expect(open([]).onPathChange).toHaveBeenCalledWith([PARK_MAP]);
+      expect(open([]).rows).toContain(PARK_MAP);
+      expect(open([PARK_MAP]).onPathChange).not.toHaveBeenCalled();
     });
 
     it('high-confidence park: directions button, no hint, no alternatives', () => {

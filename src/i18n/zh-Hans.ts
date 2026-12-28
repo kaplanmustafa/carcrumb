@@ -62,8 +62,9 @@ export const zhHans: Dictionary = {
   'map.end': '终点',
   'map.splitPoint': '拆分点',
   'map.park': '停车位置',
+  'map.fullScreen': '全屏地图',
 
-  'home.directionsNote': '轻点“走到我的车”时，停车位置会传给 {app}。显示地图时，可见区域会从 Apple 加载。',
+  'home.directionsNote': '打开路线时，停车位置会传给 {app}。显示地图时，可见区域会从 Apple 加载。',
   'home.locationOff.title': '位置已关闭',
   'home.locationOff.footer': '已保存的停车位置和历史记录仍会显示。',
   'home.locationOff.status': '自动记录已关闭',

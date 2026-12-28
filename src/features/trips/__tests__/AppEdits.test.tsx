@@ -48,8 +48,8 @@ jest.mock('../../../design/components', () =>
     'PrimaryButton', 'DestructiveButton', 'RangeRow', 'ChoiceRow', 'DateTimeRow', 'NumberField',
   ]),
 );
-jest.mock('../../../design/RouteMap', () => mockStubs(['RouteMap', 'PickPointMap']));
-jest.mock('../../home/HomeScreen', () => mockStubs(['HomeScreen']));
+jest.mock('../../../design/RouteMap', () => mockStubs(['RouteMap', 'PickPointMap', 'ParkMapPage', 'RouteMapPage']));
+jest.mock('../../home/HomeScreen', () => ({ ...mockStubs(['HomeScreen']), PARK_MAP: 'park-map' }));
 jest.mock('../../permissions/OnboardingScreen', () => mockStubs(['OnboardingScreen']));
 jest.mock('../../preview/DesignPreview', () => ({ ...mockStubs(['DesignPreview']), requestedPreview: () => null }));
 jest.mock('../../diagnostics/DiagnosticsPage', () => ({ ...mockStubs(['DiagnosticsPage']), DIAGNOSTICS: 'diagnostics' }));
@@ -121,6 +121,20 @@ describe('navigation path', () => {
   it('trip and split pages of trips that no longer exist are dropped', () => {
     mockHistory.trips = mockHistory.listed = [trip(6, 60)];
     expect(root(['history', 'trip:5', 'split:5', 'trip:6']).nav().path).toEqual(['history', 'trip:6']);
+  });
+
+  it('full-screen maps: dropped with their trip or park, otherwise shown', () => {
+    mockHistory.trips = mockHistory.listed = [trip(6, 60)];
+    expect(root(['trip-map:5', 'trip-map:6', 'park-map']).nav().path).toEqual(['trip-map:6']);
+    harness.reset();
+    mockHome.data.parking = { id: 1, latitude: 41.0, longitude: -40.0 } as never;
+    const nav = root(['park-map']).nav();
+    expect(nav.path).toEqual(['park-map']);
+    expect(destination(nav, (p) => p.value === 'park-map')?.props).toMatchObject({
+      camera: { coordinates: { latitude: 41.0, longitude: -40.0 } },
+      showUserLocation: false,
+    });
+    mockHome.data.parking = null;
   });
 
   it('a pushed trip gets the merge target by store list order and the edit actions', () => {

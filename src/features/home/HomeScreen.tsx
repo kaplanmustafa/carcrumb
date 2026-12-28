@@ -45,6 +45,8 @@ export type HomeNavigation = {
   historyValue: string;
   /** Newest first; the home screen shows the first few. */
   recentTrips?: readonly TripRecord[];
+  /** Full-screen map of the current park. */
+  parkMapValue?: string;
   /** Settings page (navigation bar button). */
   settingsValue?: string;
   /** Manual park correction / marking page. */
@@ -52,6 +54,9 @@ export type HomeNavigation = {
   /** Add a trip by hand (konumsuz mod). */
   addTripValue?: string;
 };
+
+/** Full-screen map of the current park. */
+export const PARK_MAP = 'park-map';
 
 export function HomeScreen({
   data,
@@ -94,16 +99,17 @@ export function HomeScreen({
     </NavRow>
   ) : null;
 
+  /** A quick second tap must not push the page twice. */
+  const push = (value: string | undefined) => {
+    if (navigation && value && !navigation.path.includes(value)) navigation.onPathChange([...navigation.path, value]);
+  };
   const settingsValue = navigation?.settingsValue;
   const settings =
     navigation && settingsValue
       ? {
           label: t('settings.title'),
           iconName: 'settings' as const,
-          // A quick second tap must not push the page twice.
-          onPress: () => {
-            if (!navigation.path.includes(settingsValue)) navigation.onPathChange([...navigation.path, settingsValue]);
-          },
+          onPress: () => push(settingsValue),
         }
       : undefined;
 
@@ -146,12 +152,22 @@ export function HomeScreen({
       <Section title={t('home.park.section')} footer={parkHint}>
         {park ? (
           <>
-            {parkCamera ? <ParkMap camera={parkCamera} /> : null}
+            {parkCamera ? (
+              <ParkMap
+                camera={parkCamera}
+                onPress={navigation?.parkMapValue ? () => push(navigation.parkMapValue) : undefined}
+              />
+            ) : null}
             <StatusLabel
               title={`${parkTitle} · ${formatWhen(park.parkedAt)}`}
               iconName="parked"
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
+            {parkCamera && navigation?.parkMapValue ? (
+              <NavRow value={navigation.parkMapValue}>
+                <NavLabel title={t('map.fullScreen')} iconName="fullScreen" />
+              </NavRow>
+            ) : null}
             <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
             {locationOff ? null : parkRow}
           </>

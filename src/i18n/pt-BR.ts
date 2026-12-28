@@ -62,8 +62,9 @@ export const ptBR: Dictionary = {
   'map.end': 'Destino',
   'map.splitPoint': 'Ponto de divisão',
   'map.park': 'Vaga',
+  'map.fullScreen': 'Mapa em tela cheia',
 
-  'home.directionsNote': 'Quando você toca em “Ir até meu carro”, a vaga é passada ao {app}. Enquanto um mapa é exibido, a área visível é carregada da Apple.',
+  'home.directionsNote': 'Quando você abre uma rota, a vaga é passada ao {app}. Enquanto um mapa é exibido, a área visível é carregada da Apple.',
   'home.locationOff.title': 'Localização desativada',
   'home.locationOff.footer': 'Sua vaga salva e seu histórico continuam visíveis.',
   'home.locationOff.status': 'Gravação automática desativada',
@@ -209,7 +210,7 @@ export const ptBR: Dictionary = {
   'settings.notifications.toggle': 'Aviso de estacionamento',
   'settings.privacy.title': 'Privacidade',
   'settings.privacy.footer':
-    'A rota das viagens expiradas é apagada; data, duração e distância permanecem. Todos os dados ficam apenas neste dispositivo.',
+    'A rota das viagens expiradas é apagada; data, duração e distância permanecem. Todos os dados são salvos apenas neste dispositivo.',
   'settings.retention.label': 'Manter rotas',
   'settings.privacy.policy': 'Política de privacidade',
   'settings.directions.title': 'Rotas',

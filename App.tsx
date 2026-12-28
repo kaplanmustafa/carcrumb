@@ -4,7 +4,8 @@ import { Alert, Linking } from 'react-native';
 import CarCrumbDetection, { type CarDeviceRecord, type ManualEditResult, type NotificationAuthorization, type ParkingRecord, type TripRecord } from './modules/carcrumb-detection';
 import { Screen } from './src/design/components';
 import { t } from './src/i18n';
-import { HomeScreen } from './src/features/home/HomeScreen';
+import { ParkMapPage } from './src/design/RouteMap';
+import { HomeScreen, PARK_MAP } from './src/features/home/HomeScreen';
 import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/DiagnosticsPage';
 import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/diagnostics/useDiagnostics';
 import { useHomeData } from './src/features/home/useHomeData';
@@ -31,8 +32,8 @@ import {
 import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from './src/features/trips/manualTrip';
 import { nextTrip } from './src/features/trips/edit';
 import { editErrorMessage, errorCodeOf } from './src/features/trips/editErrors';
-import type { RouteCoordinate } from './src/features/trips/camera';
-import { HISTORY, HistoryPage, TripPage, tripIdFromValue, tripValue } from './src/features/trips/TripScreens';
+import { cameraForRoute, type RouteCoordinate } from './src/features/trips/camera';
+import { HISTORY, HistoryPage, TripMapPage, TripPage, tripIdFromValue, tripMapIdFromValue, tripValue } from './src/features/trips/TripScreens';
 import { useTripRoute, useTrips } from './src/features/trips/useTrips';
 
 export default function App() {
@@ -146,12 +147,15 @@ function Root() {
   }
 
   const tripOf = (id: number | null) => (id === null ? undefined : history.trips.find((t) => t.id === id));
-  const idOf = (v: string) => tripIdFromValue(v) ?? splitIdFromValue(v) ?? fixParkTripFromValue(v);
+  const idOf = (v: string) => tripIdFromValue(v) ?? tripMapIdFromValue(v) ?? splitIdFromValue(v) ?? fixParkTripFromValue(v);
   const pushedTrips = path.map(tripIdFromValue).flatMap((id) => tripOf(id) ?? []);
+  const pushedTripMaps = path.map(tripMapIdFromValue).flatMap((id) => tripOf(id) ?? []);
   const pushedSplits = path.map(splitIdFromValue).flatMap((id) => tripOf(id) ?? []);
   // A trip on the stack that no longer exists (deleted, merged, beyond the list limit) would
   // leave an empty page: drop such values from the path.
-  const knownPath = path.filter((v) => idOf(v) === null || tripOf(idOf(v)) !== undefined);
+  // The same for the park's map when there is no park any more.
+  const parkCamera = data.parking ? cameraForRoute([data.parking]) : null;
+  const knownPath = path.filter((v) => (v === PARK_MAP ? parkCamera !== null : idOf(v) === null || tripOf(idOf(v)) !== undefined));
 
   const tripActions: TripEditActions = {
     onSetConfirmed: (trip, confirmed) => runEdit(() => CarCrumbDetection.setTripConfirmed(trip.id, confirmed)),
@@ -203,6 +207,7 @@ function Root() {
         historyValue: HISTORY,
         recentTrips: history.trips,
         settingsValue: SETTINGS,
+        parkMapValue: PARK_MAP,
         fixParkValue: FIX_PARK,
         addTripValue: ADD_TRIP,
         destinations: (
@@ -266,6 +271,12 @@ function Root() {
                 hasUnlinkedPark={data.recentParkings.some((p) => p.tripId === trip.id && p.unlinked)}
               />
             ))}
+            {pushedTripMaps.map((trip) => (
+              <PushedTripMap key={trip.id} trip={trip} />
+            ))}
+            {path.includes(PARK_MAP) && parkCamera ? (
+              <ParkMapPage value={PARK_MAP} camera={parkCamera} showUserLocation={showUserLocation} />
+            ) : null}
             {pushedSplits.map((trip) => (
               <PushedSplit
                 key={trip.id}
@@ -298,6 +309,11 @@ function PushedTrip({
 }) {
   const route = useTripRoute(trip.id, loadRoute);
   return <TripPage trip={trip} route={route} edit={{ next, actions, hasUnlinkedPark }} />;
+}
+
+function PushedTripMap({ trip }: { trip: TripRecord }) {
+  const route = useTripRoute(trip.id, loadRoute);
+  return <TripMapPage trip={trip} route={route} />;
 }
 
 function PushedSplit({ trip, onSplit }: { trip: TripRecord; onSplit: (trip: TripRecord, atIndex: number) => void }) {

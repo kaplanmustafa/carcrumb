@@ -88,7 +88,7 @@ Türkçe dışındaki 9 dilin adı, alt başlığı, anahtar kelimeleri, tanıt�
 
 - "Do you or your third-party partners collect data from this app?" → **No, we do not collect data from this app.**
 - Sonuç etiketi: **Data Not Collected**.
-- Gerekçe: Apple'ın tanımında "toplama", verinin cihazdan geliştiriciye ya da üçüncü tarafa gitmesidir. CarCrumb hiçbir veriyi cihazdan göndermez. MapKit karoları ve Apple Haritalar'a aktarım Apple çerçevesi/uygulamasıdır (DECISIONS "Harita"). Google Haritalar seçilirse park yeri, kullanıcının dokunuşuyla başka bir uygulamaya/tarayıcıya bağlantı olarak geçer; uygulamada Google kodu yoktur ve CarCrumb istek göndermez (DECISIONS "Google Haritalar seçeneği").
+- Gerekçe: Apple'ın tanımında "toplama", verinin cihazdan geliştiriciye ya da üçüncü tarafa gitmesidir. CarCrumb hiçbir veriyi cihazdan göndermez. MapKit karoları ve Apple Haritalar'a aktarım Apple çerçevesi/uygulamasıdır (DECISIONS "Harita"). Apple'ın tanımında "üçüncü taraf", kodu uygulamaya eklenmiş ortaklardır (gönderimden önce Apple'ın güncel metniyle karşılaştır). Google Haritalar seçilirse park yeri, kullanıcının dokunuşuyla başka bir uygulamaya/tarayıcıya bağlantı olarak geçer; uygulamada Google kodu yoktur ve CarCrumb istek göndermez (DECISIONS "Google Haritalar seçeneği").
 - `app.json` → `privacyManifests` ile tutarlı: `NSPrivacyTracking: false`, `NSPrivacyCollectedDataTypes: []`.
 - Analitik, çökme raporu ya da reklam SDK'sı eklenirse bu bölüm ve manifest birlikte güncellenmeli.
 

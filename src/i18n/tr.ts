@@ -75,9 +75,10 @@ export const tr = {
   'map.end': 'Varış',
   'map.splitPoint': 'Bölme noktası',
   'map.park': 'Park yeri',
+  'map.fullScreen': 'Tam ekran harita',
 
   // Home
-  'home.directionsNote': '“Aracıma git”e dokunduğunda park yerin {app} uygulamasına aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
+  'home.directionsNote': 'Yol tarifi açtığında park yerin {app} uygulamasına aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
   'home.locationOff.title': 'Konum kapalı',
   'home.locationOff.footer': 'Kayıtlı park yerin ve geçmişin görünmeye devam eder.',
   'home.locationOff.status': 'Otomatik kayıt kapalı',

@@ -36,6 +36,7 @@ import {
   foregroundStyle,
   keyboardType,
   monospacedDigit,
+  navigationBarTitleDisplayMode,
   navigationTitle,
   pickerStyle,
   tag,
@@ -43,7 +44,7 @@ import {
   type ViewModifier,
 } from '@expo/ui/swift-ui/modifiers';
 import { useState, type ReactElement, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '../i18n';
 import { color, icon, radius, size, space, typography, type IconName, type StatusTone, type TypeRole } from './tokens';
@@ -109,6 +110,22 @@ export function Destination({ value, title, children }: { value: string; title: 
   );
 }
 
+/**
+ * A pushed page that is one React Native view (e.g. a map) filling the screen below the navigation
+ * bar. Small title, so the content gets the room; Back closes it.
+ */
+export function FullScreenDestination({ value, title, children }: { value: string; title: string; children: ReactElement }) {
+  return (
+    <NavigationDestination value={value}>
+      <VStack modifiers={[navigationTitle(title), navigationBarTitleDisplayMode('inline'), tint(color.accent)]}>
+        <RNHostView>
+          <View style={styles.fill}>{children}</View>
+        </RNHostView>
+      </VStack>
+    </NavigationDestination>
+  );
+}
+
 /** A row with a disclosure chevron that pushes the <Destination> with the same value. */
 export function NavRow({ value, children }: { value: string; children: ReactNode }) {
   return <NavigationLink value={value}>{children}</NavigationLink>;
@@ -154,16 +171,31 @@ export function DetailRow({ title, detail, note }: { title: string; detail: stri
  * its height from the hosted view (`matchContents.vertical`) and its width from the form.
  * `interactive={false}`: a picture. Touches fall through to the form, so swiping over it scrolls,
  * and VoiceOver skips it (say the same in a row next to it).
+ * `onPress`: a picture that opens something when tapped; also hidden from VoiceOver, so offer the
+ * same in a row next to it.
  */
 export function EmbeddedView({
   height,
   interactive = true,
+  onPress,
   children,
 }: {
   height: keyof typeof size;
   interactive?: boolean;
+  onPress?: () => void;
   children: ReactElement;
 }) {
+  if (onPress) {
+    return (
+      <RNHostView matchContents={{ vertical: true }}>
+        <Pressable onPress={onPress} accessibilityElementsHidden style={[styles.embedded, { height: size[height] }]}>
+          <View pointerEvents="none" style={styles.fill}>
+            {children}
+          </View>
+        </Pressable>
+      </RNHostView>
+    );
+  }
   return (
     <RNHostView matchContents={{ vertical: true }}>
       <View

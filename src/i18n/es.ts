@@ -62,8 +62,9 @@ export const es: Dictionary = {
   'map.end': 'Destino',
   'map.splitPoint': 'Punto de división',
   'map.park': 'Aparcamiento',
+  'map.fullScreen': 'Mapa a pantalla completa',
 
-  'home.directionsNote': 'Cuando tocas «Ir a mi coche», el lugar de aparcamiento se pasa a {app}. Mientras se muestra un mapa, la zona visible se carga desde Apple.',
+  'home.directionsNote': 'Cuando abres una ruta, el lugar de aparcamiento se pasa a {app}. Mientras se muestra un mapa, la zona visible se carga desde Apple.',
   'home.locationOff.title': 'Ubicación desactivada',
   'home.locationOff.footer': 'Tu aparcamiento guardado y tu historial siguen visibles.',
   'home.locationOff.status': 'Registro automático desactivado',

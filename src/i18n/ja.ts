@@ -62,8 +62,9 @@ export const ja: Dictionary = {
   'map.end': '到着',
   'map.splitPoint': '分割地点',
   'map.park': '駐車位置',
+  'map.fullScreen': '地図を全画面表示',
 
-  'home.directionsNote': '「車まで歩く」をタップすると、駐車位置が{app}に渡されます。地図の表示中は、表示範囲の地図データがAppleから読み込まれます。',
+  'home.directionsNote': '経路案内を開くと、駐車位置が{app}に渡されます。地図の表示中は、表示範囲の地図データがAppleから読み込まれます。',
   'home.locationOff.title': '位置情報オフ',
   'home.locationOff.footer': '保存済みの駐車位置と履歴は引き続き表示されます。',
   'home.locationOff.status': '自動記録オフ',

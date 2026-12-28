@@ -62,8 +62,9 @@ export const ar: Dictionary = {
   'map.end': 'الوجهة',
   'map.splitPoint': 'نقطة التقسيم',
   'map.park': 'مكان الركن',
+  'map.fullScreen': 'خريطة بملء الشاشة',
 
-  'home.directionsNote': 'عند النقر على «اذهب إلى سيارتي» يُمرَّر مكان الركن إلى {app}. وعند عرض خريطة، تُحمَّل المنطقة الظاهرة من Apple.',
+  'home.directionsNote': 'عند فتح الاتجاهات يُمرَّر مكان الركن إلى {app}. وعند عرض خريطة، تُحمَّل المنطقة الظاهرة من Apple.',
   'home.locationOff.title': 'الموقع متوقف',
   'home.locationOff.footer': 'يبقى مكان ركنك المحفوظ وسجلك ظاهرَين.',
   'home.locationOff.status': 'التسجيل التلقائي متوقف',
