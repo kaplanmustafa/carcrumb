@@ -34,6 +34,7 @@ import {
   controlSize,
   font,
   foregroundStyle,
+  ignoreSafeArea,
   keyboardType,
   monospacedDigit,
   navigationBarTitleDisplayMode,
@@ -43,10 +44,11 @@ import {
   tint,
   type ViewModifier,
 } from '@expo/ui/swift-ui/modifiers';
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '../i18n';
+import { isTap, type TouchPoint } from './tap';
 import { color, icon, radius, size, space, typography, type IconName, type StatusTone, type TypeRole } from './tokens';
 
 type TextTone = keyof typeof color.text;
@@ -55,8 +57,22 @@ type TextTone = keyof typeof color.text;
 export type BarAction = { label: string; iconName: IconName; onPress: () => void };
 
 /** A grouped form with a large navigation title: the body of a screen or a pushed page. */
-function Page({ title, action, children }: { title: string; action?: BarAction; children: ReactNode }) {
-  const form = <Form modifiers={[navigationTitle(title), tint(color.accent)]}>{children}</Form>;
+function Page({
+  title,
+  action,
+  smallTitle = false,
+  children,
+}: {
+  title: string;
+  action?: BarAction;
+  smallTitle?: boolean;
+  children: ReactNode;
+}) {
+  const form = (
+    <Form modifiers={[navigationTitle(title), ...(smallTitle ? [navigationBarTitleDisplayMode('inline')] : []), tint(color.accent)]}>
+      {children}
+    </Form>
+  );
   if (!action) return form;
   return (
     <Toolbar>
@@ -102,10 +118,23 @@ export function Screen({
 }
 
 /** A page pushed onto a <Screen>'s navigation stack when a <NavRow> with the same value is tapped. */
-export function Destination({ value, title, children }: { value: string; title: string; children: ReactNode }) {
+export function Destination({
+  value,
+  title,
+  smallTitle,
+  children,
+}: {
+  value: string;
+  title: string;
+  /** Title in the bar only, like a <FullScreenDestination> (its loading state). */
+  smallTitle?: boolean;
+  children: ReactNode;
+}) {
   return (
     <NavigationDestination value={value}>
-      <Page title={title}>{children}</Page>
+      <Page title={title} smallTitle={smallTitle}>
+        {children}
+      </Page>
     </NavigationDestination>
   );
 }
@@ -114,10 +143,16 @@ export function Destination({ value, title, children }: { value: string; title: 
  * A pushed page that is one React Native view (e.g. a map) filling the screen below the navigation
  * bar. Small title, so the content gets the room; Back closes it.
  */
-export function FullScreenDestination({ value, title, children }: { value: string; title: string; children: ReactElement }) {
+export function FullScreenDestination({ value, title, children }: { value: string; title: string; children: ReactElement | null }) {
   return (
     <NavigationDestination value={value}>
-      <VStack modifiers={[navigationTitle(title), navigationBarTitleDisplayMode('inline'), tint(color.accent)]}>
+      <VStack
+        modifiers={[
+          ignoreSafeArea({ edges: 'bottom' }),
+          navigationTitle(title),
+          navigationBarTitleDisplayMode('inline'),
+          tint(color.accent),
+        ]}>
         <RNHostView>
           <View style={styles.fill}>{children}</View>
         </RNHostView>
@@ -185,10 +220,20 @@ export function EmbeddedView({
   onPress?: () => void;
   children: ReactElement;
 }) {
+  const pressedAt = useRef<TouchPoint | null>(null);
   if (onPress) {
     return (
       <RNHostView matchContents={{ vertical: true }}>
-        <Pressable onPress={onPress} accessibilityElementsHidden style={[styles.embedded, { height: size[height] }]}>
+        {/* Scrolling the SwiftUI form does not cancel a React Native press: a moved finger is no tap. */}
+        <Pressable
+          onPressIn={(e) => {
+            pressedAt.current = { pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY };
+          }}
+          onPress={(e) => {
+            if (isTap(pressedAt.current, e.nativeEvent)) onPress();
+          }}
+          accessibilityElementsHidden
+          style={[styles.embedded, { height: size[height] }]}>
           <View pointerEvents="none" style={styles.fill}>
             {children}
           </View>

@@ -16,7 +16,7 @@ import type { MapCamera, RouteCoordinate } from '../features/trips/camera';
 import { t } from '../i18n';
 import { EmbeddedView, FullScreenDestination } from './components';
 import { color, icon, size } from './tokens';
-import { useForegroundValue } from './useForegroundValue';
+import { useForegroundValue, useIsForeground } from './useForegroundValue';
 
 const LINE_WIDTH = 5;
 
@@ -92,19 +92,21 @@ export function ParkMapPage({
   /** Only with location permission; the dot is drawn by MapKit on the device. */
   showUserLocation: boolean;
 }) {
-  // Like ParkMap, only while in the foreground. The native map moves its camera only when the value
-  // really changes (a new park), so a refresh does not undo the user's panning.
-  const shown = useForegroundValue(camera);
-  if (!shown) return null;
+  // No map in the background: it might go on following the blue dot and load tiles during a drive.
+  // The native map moves its camera only when the value really changes (a new park), so a refresh
+  // does not undo the user's panning.
+  const foreground = useIsForeground();
   return (
     <FullScreenDestination value={value} title={t('map.park')}>
-      <AppleMaps.View
-        style={styles.fill}
-        cameraPosition={shown}
-        markers={[{ id: 'park', coordinates: shown.coordinates, title: t('map.park'), systemImage: icon.parked }]}
-        properties={{ isMyLocationEnabled: showUserLocation, selectionEnabled: false }}
-        uiSettings={{ myLocationButtonEnabled: showUserLocation, compassEnabled: true, togglePitchEnabled: false }}
-      />
+      {foreground ? (
+        <AppleMaps.View
+          style={styles.fill}
+          cameraPosition={camera}
+          markers={[{ id: 'park', coordinates: camera.coordinates, title: t('map.park'), systemImage: icon.parked }]}
+          properties={{ isMyLocationEnabled: showUserLocation, selectionEnabled: false }}
+          uiSettings={{ myLocationButtonEnabled: showUserLocation, compassEnabled: true, togglePitchEnabled: false }}
+        />
+      ) : null}
     </FullScreenDestination>
   );
 }

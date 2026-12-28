@@ -21,7 +21,7 @@ export function TripMapPage({ trip, route }: { trip: TripRecord; route: RouteSta
   const camera = route.status === 'ready' ? cameraForRoute(route.points) : null;
   if (route.status === 'ready' && camera) return <RouteMapPage value={value} title={title} points={route.points} camera={camera} />;
   return (
-    <Destination value={value} title={title}>
+    <Destination value={value} title={title} smallTitle>
       <Section>
         <Txt tone="secondary">{route.status === 'loading' ? t('trip.routeLoading') : t('trip.routeError')}</Txt>
       </Section>

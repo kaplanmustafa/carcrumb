@@ -64,7 +64,7 @@ export const en: Dictionary = {
   'map.park': 'Parking spot',
   'map.fullScreen': 'Full-Screen Map',
 
-  'home.directionsNote': 'When you open directions, that parking spot is passed to {app}. While a map is shown, the visible area loads from Apple.',
+  'home.directionsNote': 'When you open directions, the parking spot is passed to {app}. While a map is shown, the visible area loads from Apple.',
   'home.locationOff.title': 'Location Off',
   'home.locationOff.footer': 'Your saved parking spot and history stay visible.',
   'home.locationOff.status': 'Automatic recording off',
