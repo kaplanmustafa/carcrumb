@@ -63,7 +63,7 @@ export const ja: Dictionary = {
   'map.splitPoint': '分割地点',
   'map.park': '駐車位置',
 
-  'home.directionsNote': '徒歩経路のために、駐車位置はタップしたときにのみApple マップに渡されます。',
+  'home.directionsNote': '「車まで歩く」をタップすると、駐車位置がApple マップに渡されます。地図の表示中は、表示範囲の地図データがAppleから読み込まれます。',
   'home.locationOff.title': '位置情報オフ',
   'home.locationOff.footer': '保存済みの駐車位置と履歴は引き続き表示されます。',
   'home.locationOff.status': '自動記録オフ',
@@ -81,6 +81,7 @@ export const ja: Dictionary = {
   'home.manual.footer': '位置情報がオフの間も、地図で駐車位置を指定したり、移動を手動で追加したりできます。',
   'home.park.section': 'あなたの車',
   'home.park.titleLow': '駐車位置（推定）',
+  'home.park.manual': '手動で修正',
   'home.park.parkedAt': '駐車',
   'home.park.directions': '車まで歩く',
   'home.park.storeUnavailable': 'iPhoneのロックを解除すると記録が表示されます。',

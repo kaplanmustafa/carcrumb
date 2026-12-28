@@ -63,7 +63,7 @@ export const en: Dictionary = {
   'map.splitPoint': 'Split point',
   'map.park': 'Parking spot',
 
-  'home.directionsNote': 'For walking directions, the parking location is passed to Apple Maps only when you tap.',
+  'home.directionsNote': 'When you tap “Walk to My Car”, your parking spot is passed to Apple Maps. While a map is shown, the visible area loads from Apple.',
   'home.locationOff.title': 'Location Off',
   'home.locationOff.footer': 'Your saved parking spot and history stay visible.',
   'home.locationOff.status': 'Automatic recording off',
@@ -82,6 +82,7 @@ export const en: Dictionary = {
   'home.manual.footer': 'With location off, you can mark your parking spot on the map and add trips by hand.',
   'home.park.section': 'Your Car',
   'home.park.titleLow': 'Parking spot (estimated)',
+  'home.park.manual': 'Corrected manually',
   'home.park.parkedAt': 'Parked',
   'home.park.directions': 'Walk to My Car',
   'home.park.storeUnavailable': 'Your records appear once your iPhone is unlocked.',

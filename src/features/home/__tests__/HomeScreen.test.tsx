@@ -302,6 +302,8 @@ describe('unlinked park (DECISIONS "Bağlantısız park")', () => {
     const high = render(base({ parking: park(1, 'high') }));
     expect(statusTitle(high)).toMatch(/^Park edildi · /);
     const low = render(base({ parking: park(1, 'low') }));
+    const manual = render(base({ parking: { ...park(1, 'high'), source: 'manual' } }));
+    expect(statusTitle(manual)).toMatch(/^Elle düzeltildi · /);
     expect(statusTitle(low)).toMatch(/^Park yeri \(tahmini\) · /);
   });
 });
@@ -360,6 +362,9 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(action.label).toBe('Ayarlar');
     action.onPress();
     expect(onPathChange).toHaveBeenCalledWith(['settings']);
+    const again = screen({ settingsValue: 'settings', path: ['settings'] }).props.action as { onPress: () => void };
+    again.onPress();
+    expect(onPathChange).toHaveBeenCalledTimes(1);
     expect(screen({}).props.action).toBeUndefined();
   });
 });

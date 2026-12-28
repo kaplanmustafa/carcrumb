@@ -171,9 +171,17 @@ describe('TripPage → TripEditSection wiring', () => {
     expect(sectionProps({ status: 'ready', points: route(3) })).toEqual(['split:4']);
   });
 
-  it('no edit prop (previews): no Düzelt section', () => {
-    const els = flatten(TripPage({ trip: trip(), route: { status: 'loading' } }));
-    expect(all(els, 'Section').map((s) => s.props.title)).not.toContain('Düzelt');
+  it('no edit prop (previews): no question, no corrections', () => {
+    const els = flatten(TripPage({ trip: trip({ status: 'uncertain' }), route: { status: 'loading' } }));
+    expect(all(els, 'Disclosure')).toHaveLength(0);
+    expect(all(els, 'PrimaryButton')).toHaveLength(0);
+  });
+
+  it.each(['confirmed', 'uncertain', 'recovered'] as const)('%s: what sits in Düzenle', (status) => {
+    const edit = { next: trip({ id: 9 }), actions: makeActions(), hasUnlinkedPark: true };
+    const els = flatten(TripPage({ trip: trip({ status }), route: { status: 'loading' }, edit }));
+    const folded = all(flatten(all(els, 'Disclosure')[0].props.children as Parameters<typeof flatten>[0]), 'DestructiveButton').map((b) => b.props.label);
+    expect(folded).toEqual([...(status === 'confirmed' ? ['Benim aracım değildi'] : []), 'Sonraki yolculukla birleştir', 'Yolculuğu sil']);
   });
 });
 

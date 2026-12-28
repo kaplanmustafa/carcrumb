@@ -64,7 +64,7 @@ export const fr: Dictionary = {
   'map.splitPoint': 'Point de division',
   'map.park': 'Emplacement',
 
-  'home.directionsNote': 'Pour l’itinéraire à pied, la position de stationnement n’est transmise à Plans que lorsque vous touchez le bouton.',
+  'home.directionsNote': 'Lorsque vous touchez « Aller à ma voiture », l’emplacement est transmis à Plans. Quand une carte est affichée, la zone visible est chargée auprès d’Apple.',
   'home.locationOff.title': 'Localisation désactivée',
   'home.locationOff.footer': 'Votre emplacement enregistré et votre historique restent visibles.',
   'home.locationOff.status': 'Enregistrement automatique désactivé',
@@ -84,6 +84,7 @@ export const fr: Dictionary = {
   'home.manual.footer': 'Localisation désactivée, vous pouvez marquer votre emplacement sur la carte et ajouter des trajets à la main.',
   'home.park.section': 'Votre voiture',
   'home.park.titleLow': 'Emplacement (estimé)',
+  'home.park.manual': 'Corrigé à la main',
   'home.park.parkedAt': 'Garée',
   'home.park.directions': 'Aller à ma voiture',
   'home.park.storeUnavailable': 'Vos données s’affichent une fois l’iPhone déverrouillé.',

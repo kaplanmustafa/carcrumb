@@ -7,6 +7,17 @@ import { flush, harness } from '../../../__testutils__/hookHarness';
 
 jest.mock('react', () => require('../../../__testutils__/hookHarness').harness.react);
 
+let mockAppListener: ((s: string) => void) | undefined;
+const mockAppSub = { remove: jest.fn() };
+jest.mock('react-native', () => ({
+  AppState: {
+    addEventListener: (_n: string, fn: (s: string) => void) => {
+      mockAppListener = fn;
+      return mockAppSub;
+    },
+  },
+}));
+
 const mockModule = { listTrips: jest.fn(), addListener: jest.fn() };
 jest.mock('../../../../modules/carcrumb-detection', () => ({
   __esModule: true,
@@ -66,6 +77,18 @@ describe('useTrips', () => {
     expect(harness.render(useTrips)).toMatchObject({ trips: [], loaded: true });
   });
 
+  it('coming to the front reads again (the phone was locked during the first read)', async () => {
+    mockModule.listTrips.mockRejectedValueOnce({ code: 'ERR_STORE_UNAVAILABLE' });
+    harness.render(useTrips);
+    await flush();
+    mockModule.listTrips.mockResolvedValue([trip(5, 5000)]);
+    mockAppListener!('background');
+    expect(mockModule.listTrips).toHaveBeenCalledTimes(1);
+    mockAppListener!('active');
+    await flush();
+    expect(harness.render(useTrips).trips.map((t) => t.id)).toEqual([5]);
+  });
+
   it('refreshes on detection state changes (a trip ended)', async () => {
     mockModule.listTrips.mockResolvedValue([]);
     harness.render(useTrips);
@@ -102,6 +125,7 @@ describe('useTrips', () => {
     harness.render(useTrips);
     harness.unmount();
     expect(sub.remove).toHaveBeenCalledTimes(1);
+    expect(mockAppSub.remove).toHaveBeenCalledTimes(1);
     pending.resolve([trip(1, 1000)]);
     await flush();
     expect(harness.setCallsAfterUnmount).toBe(0);

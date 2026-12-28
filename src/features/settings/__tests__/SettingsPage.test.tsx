@@ -6,7 +6,7 @@ import { PRIVACY_POLICY_URL, privacyPolicyUrl } from '../privacyPolicy';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
 jest.mock('../../../design/components', () =>
-  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'LinkRow', 'Section', 'ToggleRow', 'Txt']),
+  require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'LinkRow', 'NavLabel', 'NavRow', 'Section', 'ToggleRow', 'Txt']),
 );
 
 function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
@@ -181,6 +181,15 @@ describe('privacy policy link', () => {
     expect(props.onOpenPrivacyPolicy).not.toHaveBeenCalled();
     (link[0].props.onPress as () => void)();
     expect(props.onOpenPrivacyPolicy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Teşhis is reached from Settings; none without a value', () => {
+    expect(all(render({ diagnosticsValue: 'diagnostics' }).els, 'NavRow').map((e) => e.props.value)).toEqual(['diagnostics']);
+    expect(all(render().els, 'NavRow')).toHaveLength(0);
+  });
+
+  it('says when the park goes to Apple Maps', () => {
+    expect(all(render().els, 'Section').map((s) => String(s.props.footer)).join(' ')).toContain('Apple Haritalar');
   });
 
   it('opens the Turkish page in Turkish, the English section otherwise; no parameters', () => {

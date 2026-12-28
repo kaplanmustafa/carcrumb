@@ -63,7 +63,7 @@ export const de: Dictionary = {
   'map.splitPoint': 'Trennpunkt',
   'map.park': 'Parkplatz',
 
-  'home.directionsNote': 'Für die Fußgängerroute wird der Parkstandort nur beim Tippen an Apple Karten übergeben.',
+  'home.directionsNote': 'Wenn du auf „Zu meinem Auto“ tippst, wird dein Parkplatz an Apple Karten übergeben. Wird eine Karte angezeigt, lädt sie den sichtbaren Bereich von Apple.',
   'home.locationOff.title': 'Standort aus',
   'home.locationOff.footer': 'Dein gespeicherter Parkplatz und dein Verlauf bleiben sichtbar.',
   'home.locationOff.status': 'Automatische Aufzeichnung aus',
@@ -82,6 +82,7 @@ export const de: Dictionary = {
   'home.manual.footer': 'Bei ausgeschaltetem Standort kannst du den Parkplatz auf der Karte markieren und Fahrten von Hand hinzufügen.',
   'home.park.section': 'Dein Auto',
   'home.park.titleLow': 'Parkplatz (geschätzt)',
+  'home.park.manual': 'Manuell korrigiert',
   'home.park.parkedAt': 'Geparkt',
   'home.park.directions': 'Zu meinem Auto',
   'home.park.storeUnavailable': 'Deine Daten erscheinen, sobald dein iPhone entsperrt ist.',

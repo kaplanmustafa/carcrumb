@@ -45,11 +45,11 @@ export type HomeNavigation = {
   historyValue: string;
   /** Newest first; the home screen shows the first few. */
   recentTrips?: readonly TripRecord[];
-  /** Settings page; omitted in previews. */
+  /** Settings page (navigation bar button). */
   settingsValue?: string;
-  /** Manual park correction / marking page; omitted in previews. */
+  /** Manual park correction / marking page. */
   fixParkValue?: string;
-  /** Add a trip by hand (konumsuz mod); omitted in previews. */
+  /** Add a trip by hand (konumsuz mod). */
   addTripValue?: string;
 };
 
@@ -73,9 +73,11 @@ export function HomeScreen({
     ? ''
     : park.unlinked
       ? unlinkedParkCopy.title
-      : park.confidence === 'high'
-        ? t('home.park.parkedAt')
-        : t('home.park.titleLow');
+      : park.source === 'manual'
+        ? t('home.park.manual')
+        : park.confidence === 'high'
+          ? t('home.park.parkedAt')
+          : t('home.park.titleLow');
   const parkCamera = park ? cameraForRoute([park]) : null;
   // The status is worth a row only while something is happening; at rest the park says it all.
   const active = data.state !== 'IDLE' && data.state !== 'PARKED';
@@ -98,7 +100,10 @@ export function HomeScreen({
       ? {
           label: t('settings.title'),
           iconName: 'settings' as const,
-          onPress: () => navigation.onPathChange([...navigation.path, settingsValue]),
+          // A quick second tap must not push the page twice.
+          onPress: () => {
+            if (!navigation.path.includes(settingsValue)) navigation.onPathChange([...navigation.path, settingsValue]);
+          },
         }
       : undefined;
 

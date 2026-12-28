@@ -77,7 +77,7 @@ export const tr = {
   'map.park': 'Park yeri',
 
   // Home
-  'home.directionsNote': 'Yürüyüş rotası için park konumu yalnızca dokunduğunda Apple Haritalar’a aktarılır.',
+  'home.directionsNote': '“Aracıma git”e dokunduğunda park yerin Apple Haritalar’a aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
   'home.locationOff.title': 'Konum kapalı',
   'home.locationOff.footer': 'Kayıtlı park yerin ve geçmişin görünmeye devam eder.',
   'home.locationOff.status': 'Otomatik kayıt kapalı',
@@ -96,6 +96,7 @@ export const tr = {
   'home.manual.footer': 'Konum kapalıyken park yerini haritada işaretleyebilir, yolculuğu elle ekleyebilirsin.',
   'home.park.section': 'Aracın',
   'home.park.titleLow': 'Park yeri (tahmini)',
+  'home.park.manual': 'Elle düzeltildi',
   'home.park.parkedAt': 'Park edildi',
   'home.park.directions': 'Aracıma git',
   'home.park.storeUnavailable': 'Kayıtlar telefonun kilidi açılınca görünür.',

@@ -152,7 +152,8 @@ export function DetailRow({ title, detail, note }: { title: string; detail: stri
 /**
  * Embeds a React Native view (e.g. the map) in a form row at a token height. The row takes
  * its height from the hosted view (`matchContents.vertical`) and its width from the form.
- * `interactive={false}`: touches fall through to the form, so swiping over the view scrolls it.
+ * `interactive={false}`: a picture. Touches fall through to the form, so swiping over it scrolls,
+ * and VoiceOver skips it (say the same in a row next to it).
  */
 export function EmbeddedView({
   height,
@@ -165,7 +166,10 @@ export function EmbeddedView({
 }) {
   return (
     <RNHostView matchContents={{ vertical: true }}>
-      <View pointerEvents={interactive ? 'auto' : 'none'} style={[styles.embedded, { height: size[height] }]}>
+      <View
+        pointerEvents={interactive ? 'auto' : 'none'}
+        accessibilityElementsHidden={!interactive}
+        style={[styles.embedded, { height: size[height] }]}>
         {children}
       </View>
     </RNHostView>

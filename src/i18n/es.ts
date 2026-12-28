@@ -63,7 +63,7 @@ export const es: Dictionary = {
   'map.splitPoint': 'Punto de división',
   'map.park': 'Aparcamiento',
 
-  'home.directionsNote': 'Para la ruta a pie, la ubicación del aparcamiento se pasa a Mapas de Apple solo cuando tocas el botón.',
+  'home.directionsNote': 'Cuando tocas «Ir a mi coche», el lugar de aparcamiento se pasa a Mapas de Apple. Mientras se muestra un mapa, la zona visible se carga desde Apple.',
   'home.locationOff.title': 'Ubicación desactivada',
   'home.locationOff.footer': 'Tu aparcamiento guardado y tu historial siguen visibles.',
   'home.locationOff.status': 'Registro automático desactivado',
@@ -83,6 +83,7 @@ export const es: Dictionary = {
   'home.manual.footer': 'Con la ubicación desactivada, puedes marcar el aparcamiento en el mapa y añadir viajes a mano.',
   'home.park.section': 'Tu coche',
   'home.park.titleLow': 'Aparcamiento (estimado)',
+  'home.park.manual': 'Corregido a mano',
   'home.park.parkedAt': 'Aparcado',
   'home.park.directions': 'Ir a mi coche',
   'home.park.storeUnavailable': 'Tus datos aparecerán cuando desbloquees el iPhone.',

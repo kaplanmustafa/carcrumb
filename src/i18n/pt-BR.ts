@@ -63,7 +63,7 @@ export const ptBR: Dictionary = {
   'map.splitPoint': 'Ponto de divisão',
   'map.park': 'Vaga',
 
-  'home.directionsNote': 'Para a rota a pé, a localização da vaga só é passada ao Mapas da Apple quando você toca no botão.',
+  'home.directionsNote': 'Quando você toca em “Ir até meu carro”, a vaga é passada ao Mapas da Apple. Enquanto um mapa é exibido, a área visível é carregada da Apple.',
   'home.locationOff.title': 'Localização desativada',
   'home.locationOff.footer': 'Sua vaga salva e seu histórico continuam visíveis.',
   'home.locationOff.status': 'Gravação automática desativada',
@@ -83,6 +83,7 @@ export const ptBR: Dictionary = {
   'home.manual.footer': 'Com a localização desativada, você pode marcar a vaga no mapa e adicionar viagens manualmente.',
   'home.park.section': 'Seu carro',
   'home.park.titleLow': 'Vaga (estimada)',
+  'home.park.manual': 'Corrigida manualmente',
   'home.park.parkedAt': 'Estacionado',
   'home.park.directions': 'Ir até meu carro',
   'home.park.storeUnavailable': 'Seus registros aparecem quando o iPhone for desbloqueado.',

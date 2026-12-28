@@ -63,7 +63,7 @@ export const ar: Dictionary = {
   'map.splitPoint': 'نقطة التقسيم',
   'map.park': 'مكان الركن',
 
-  'home.directionsNote': 'لمسار المشي، لا يُمرَّر موقع الركن إلى خرائط Apple إلا عند النقر.',
+  'home.directionsNote': 'عند النقر على «اذهب إلى سيارتي» يُمرَّر مكان الركن إلى خرائط Apple. وعند عرض خريطة، تُحمَّل المنطقة الظاهرة من Apple.',
   'home.locationOff.title': 'الموقع متوقف',
   'home.locationOff.footer': 'يبقى مكان ركنك المحفوظ وسجلك ظاهرَين.',
   'home.locationOff.status': 'التسجيل التلقائي متوقف',
@@ -86,6 +86,7 @@ export const ar: Dictionary = {
   'home.manual.footer': 'عندما يكون الموقع متوقفًا يمكنك تحديد مكان الركن على الخريطة وإضافة الرحلات يدويًا.',
   'home.park.section': 'سيارتك',
   'home.park.titleLow': 'مكان الركن (تقديري)',
+  'home.park.manual': 'مُصحَّح يدويًا',
   'home.park.parkedAt': 'رُكنت',
   'home.park.directions': 'اذهب إلى سيارتي',
   'home.park.storeUnavailable': 'تظهر السجلات بعد فتح قفل الهاتف.',

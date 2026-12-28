@@ -13,6 +13,7 @@ import type { MapCamera, RouteCoordinate } from '../features/trips/camera';
 import { t } from '../i18n';
 import { EmbeddedView } from './components';
 import { color, icon, size } from './tokens';
+import { useForegroundValue } from './useForegroundValue';
 
 const LINE_WIDTH = 5;
 
@@ -49,13 +50,16 @@ export function RouteMap({
   );
 }
 
+/** Follows `camera` only while the app is in the foreground. */
 export function ParkMap({ camera }: { camera: MapCamera }) {
+  const shown = useForegroundValue(camera);
+  if (!shown) return null;
   return (
     <EmbeddedView height="mapCompact" interactive={false}>
       <AppleMaps.View
         style={styles.fill}
-        cameraPosition={camera}
-        markers={[{ id: 'park', coordinates: camera.coordinates, title: t('map.park'), systemImage: icon.parked }]}
+        cameraPosition={shown}
+        markers={[{ id: 'park', coordinates: shown.coordinates, title: t('map.park'), systemImage: icon.parked }]}
         properties={{ isMyLocationEnabled: false, selectionEnabled: false }}
         uiSettings={{ myLocationButtonEnabled: false, compassEnabled: false, togglePitchEnabled: false }}
       />

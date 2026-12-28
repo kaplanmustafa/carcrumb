@@ -63,7 +63,7 @@ export const it: Dictionary = {
   'map.splitPoint': 'Punto di divisione',
   'map.park': 'Parcheggio',
 
-  'home.directionsNote': 'Per il percorso a piedi, la posizione del parcheggio viene passata a Mappe di Apple solo quando tocchi il pulsante.',
+  'home.directionsNote': 'Quando tocchi «Vai alla mia auto», il parcheggio viene passato a Mappe di Apple. Quando è visibile una mappa, l’area mostrata viene caricata da Apple.',
   'home.locationOff.title': 'Posizione disattivata',
   'home.locationOff.footer': 'Il parcheggio salvato e la cronologia restano visibili.',
   'home.locationOff.status': 'Registrazione automatica disattivata',
@@ -83,6 +83,7 @@ export const it: Dictionary = {
   'home.manual.footer': 'Con la posizione disattivata puoi segnare il parcheggio sulla mappa e aggiungere viaggi a mano.',
   'home.park.section': 'La tua auto',
   'home.park.titleLow': 'Parcheggio (stimato)',
+  'home.park.manual': 'Corretto a mano',
   'home.park.parkedAt': 'Parcheggiata',
   'home.park.directions': 'Vai alla mia auto',
   'home.park.storeUnavailable': 'I dati compaiono quando sblocchi l’iPhone.',

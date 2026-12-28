@@ -63,7 +63,7 @@ export const zhHans: Dictionary = {
   'map.splitPoint': '拆分点',
   'map.park': '停车位置',
 
-  'home.directionsNote': '仅在你轻点时，停车位置才会传给 Apple 地图以显示步行路线。',
+  'home.directionsNote': '轻点“走到我的车”时，停车位置会传给 Apple 地图。显示地图时，可见区域会从 Apple 加载。',
   'home.locationOff.title': '位置已关闭',
   'home.locationOff.footer': '已保存的停车位置和历史记录仍会显示。',
   'home.locationOff.status': '自动记录已关闭',
@@ -81,6 +81,7 @@ export const zhHans: Dictionary = {
   'home.manual.footer': '位置关闭时，你可以在地图上标记停车位置，也可以手动添加行程。',
   'home.park.section': '你的车',
   'home.park.titleLow': '停车位置（估计）',
+  'home.park.manual': '已手动更正',
   'home.park.parkedAt': '停车时间',
   'home.park.directions': '走到我的车',
   'home.park.storeUnavailable': '解锁 iPhone 后会显示记录。',
