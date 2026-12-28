@@ -489,3 +489,71 @@ describe('Root: notifications onboarding step (DECISIONS "Park bildirimi")', () 
     expect(el.props.navigation).toBeDefined();
   });
 });
+
+describe('directions app: settings choice → "Aracıma git"', () => {
+  const { Linking, Settings } = jest.requireMock('react-native') as {
+    Linking: { openURL: jest.Mock };
+    Settings: { get: jest.Mock };
+  };
+  const park = { latitude: 41.000123, longitude: -40.000456 };
+  const APPLE = 'maps://?daddr=41.000123,-40.000456&dirflg=w';
+  const GOOGLE = 'https://www.google.com/maps/dir/?api=1&destination=41.000123%2C-40.000456&travelmode=walking';
+  let store: Record<string, unknown>;
+
+  beforeEach(() => {
+    store = {};
+    Settings.get.mockImplementation((k: string) => store[k]);
+    mockSettingsSet.mockImplementation((v: Record<string, unknown>) => Object.assign(store, v));
+    Linking.openURL.mockResolvedValue(undefined);
+  });
+  afterEach(() => {
+    Settings.get.mockReset();
+    mockSettingsSet.mockReset();
+    Linking.openURL.mockReset();
+  });
+
+  /** The home button's handler and the settings page, sharing one preference store. */
+  function mountBoth() {
+    const Root = (App() as El).type as () => El;
+    const { onDirections } = harness.render(Root).props.actions as { onDirections: (p: typeof park) => void };
+    const { type } = pushedSettings();
+    harness.reset();
+    const settings = () =>
+      harness.render(() => type({ onHistoryDeleted: jest.fn() })).props as {
+        directionsApp: string;
+        onDirectionsAppChange: (app: string) => void;
+      };
+    return { onDirections, settings };
+  }
+
+  it('Apple Maps by default; opened only on tap', () => {
+    const { onDirections, settings } = mountBoth();
+    expect(settings().directionsApp).toBe('apple');
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    onDirections(park);
+    expect(Linking.openURL.mock.calls).toEqual([[APPLE]]);
+  });
+
+  it('a choice shows at once, is stored, and the already rendered button uses it; and back', () => {
+    const { onDirections, settings } = mountBoth();
+    settings().onDirectionsAppChange('google');
+    expect(settings().directionsApp).toBe('google');
+    expect(store).toEqual({ 'carcrumb.directionsApp': 'google' });
+    expect(Linking.openURL).not.toHaveBeenCalled(); // choosing sends nothing
+    onDirections(park);
+    settings().onDirectionsAppChange('apple');
+    onDirections(park);
+    expect(Linking.openURL.mock.calls).toEqual([[GOOGLE], [APPLE]]);
+  });
+
+  it('an unusable coordinate opens nothing; a failed open is swallowed', async () => {
+    store['carcrumb.directionsApp'] = 'google';
+    const { onDirections } = mountBoth();
+    onDirections({ latitude: Number.NaN, longitude: 0 });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    Linking.openURL.mockRejectedValueOnce(new Error('cannot open'));
+    onDirections(park);
+    await flush();
+    expect(Linking.openURL).toHaveBeenCalledTimes(1);
+  });
+});

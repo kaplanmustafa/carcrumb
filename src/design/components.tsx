@@ -34,18 +34,21 @@ import {
   controlSize,
   font,
   foregroundStyle,
+  ignoreSafeArea,
   keyboardType,
   monospacedDigit,
+  navigationBarTitleDisplayMode,
   navigationTitle,
   pickerStyle,
   tag,
   tint,
   type ViewModifier,
 } from '@expo/ui/swift-ui/modifiers';
-import { useState, type ReactElement, type ReactNode } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { t } from '../i18n';
+import { isTap, type TouchPoint } from './tap';
 import { color, icon, radius, size, space, typography, type IconName, type StatusTone, type TypeRole } from './tokens';
 
 type TextTone = keyof typeof color.text;
@@ -54,8 +57,22 @@ type TextTone = keyof typeof color.text;
 export type BarAction = { label: string; iconName: IconName; onPress: () => void };
 
 /** A grouped form with a large navigation title: the body of a screen or a pushed page. */
-function Page({ title, action, children }: { title: string; action?: BarAction; children: ReactNode }) {
-  const form = <Form modifiers={[navigationTitle(title), tint(color.accent)]}>{children}</Form>;
+function Page({
+  title,
+  action,
+  smallTitle = false,
+  children,
+}: {
+  title: string;
+  action?: BarAction;
+  smallTitle?: boolean;
+  children: ReactNode;
+}) {
+  const form = (
+    <Form modifiers={[navigationTitle(title), ...(smallTitle ? [navigationBarTitleDisplayMode('inline')] : []), tint(color.accent)]}>
+      {children}
+    </Form>
+  );
   if (!action) return form;
   return (
     <Toolbar>
@@ -101,10 +118,45 @@ export function Screen({
 }
 
 /** A page pushed onto a <Screen>'s navigation stack when a <NavRow> with the same value is tapped. */
-export function Destination({ value, title, children }: { value: string; title: string; children: ReactNode }) {
+export function Destination({
+  value,
+  title,
+  smallTitle,
+  children,
+}: {
+  value: string;
+  title: string;
+  /** Title in the bar only, like a <FullScreenDestination> (its loading state). */
+  smallTitle?: boolean;
+  children: ReactNode;
+}) {
   return (
     <NavigationDestination value={value}>
-      <Page title={title}>{children}</Page>
+      <Page title={title} smallTitle={smallTitle}>
+        {children}
+      </Page>
+    </NavigationDestination>
+  );
+}
+
+/**
+ * A pushed page that is one React Native view (e.g. a map) filling the screen below the navigation
+ * bar. Small title, so the content gets the room; Back closes it.
+ */
+export function FullScreenDestination({ value, title, children }: { value: string; title: string; children: ReactElement | null }) {
+  return (
+    <NavigationDestination value={value}>
+      <VStack
+        modifiers={[
+          ignoreSafeArea({ edges: 'bottom' }),
+          navigationTitle(title),
+          navigationBarTitleDisplayMode('inline'),
+          tint(color.accent),
+        ]}>
+        <RNHostView>
+          <View style={styles.fill}>{children}</View>
+        </RNHostView>
+      </VStack>
     </NavigationDestination>
   );
 }
@@ -154,16 +206,41 @@ export function DetailRow({ title, detail, note }: { title: string; detail: stri
  * its height from the hosted view (`matchContents.vertical`) and its width from the form.
  * `interactive={false}`: a picture. Touches fall through to the form, so swiping over it scrolls,
  * and VoiceOver skips it (say the same in a row next to it).
+ * `onPress`: a picture that opens something when tapped; also hidden from VoiceOver, so offer the
+ * same in a row next to it.
  */
 export function EmbeddedView({
   height,
   interactive = true,
+  onPress,
   children,
 }: {
   height: keyof typeof size;
   interactive?: boolean;
-  children: ReactElement;
+  onPress?: () => void;
+  children: ReactElement | null;
 }) {
+  const pressedAt = useRef<TouchPoint | null>(null);
+  if (onPress) {
+    return (
+      <RNHostView matchContents={{ vertical: true }}>
+        {/* Scrolling the SwiftUI form does not cancel a React Native press: a moved finger is no tap. */}
+        <Pressable
+          onPressIn={(e) => {
+            pressedAt.current = { pageX: e.nativeEvent.pageX, pageY: e.nativeEvent.pageY };
+          }}
+          onPress={(e) => {
+            if (isTap(pressedAt.current, e.nativeEvent)) onPress();
+          }}
+          accessibilityElementsHidden
+          style={[styles.embedded, { height: size[height] }]}>
+          <View pointerEvents="none" style={styles.fill}>
+            {children}
+          </View>
+        </Pressable>
+      </RNHostView>
+    );
+  }
   return (
     <RNHostView matchContents={{ vertical: true }}>
       <View

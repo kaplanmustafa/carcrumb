@@ -6,6 +6,7 @@
 import type { CarDeviceRecord, NotificationAuthorization, RouteRetention } from '../../../modules/carcrumb-detection';
 import { ChoiceRow, Destination, DestructiveButton, InfoRow, LinkRow, NavLabel, NavRow, Section, ToggleRow, Txt } from '../../design/components';
 import { t } from '../../i18n';
+import { DIRECTIONS_APPS, type DirectionsApp } from '../parking/directions';
 
 export const SETTINGS = 'settings';
 
@@ -32,12 +33,17 @@ export function SettingsPage({
   notificationAuth,
   onParkNotificationsChange,
   onOpenPrivacyPolicy,
+  directionsApp,
+  onDirectionsAppChange,
   diagnosticsValue,
 }: {
   /** Diagnostics page, pushed from the bottom of Settings. */
   diagnosticsValue?: string;
   /** Opens the privacy policy (Safari); only on the user's tap. */
   onOpenPrivacyPolicy: () => void;
+  /** Map app of "Aracıma git" (DECISIONS "Yürüyüş rotası"). */
+  directionsApp: DirectionsApp;
+  onDirectionsAppChange: (app: DirectionsApp) => void;
   /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
   parkNotifications: boolean;
   /** Notification permission; null while it is being read or unreadable. */
@@ -89,13 +95,24 @@ export function SettingsPage({
 
       <Section
         title={t('settings.privacy.title')}
-        footer={`${t('settings.privacy.footer')} ${t('home.directionsNote')}`}>
+        footer={`${t('settings.privacy.footer')} ${t('home.directionsNote', { app: t(`settings.directions.${directionsApp}`) })}`}>
         {retention ? (
           <ChoiceRow label={t('settings.retention.label')} options={retentionOptions()} value={retention} onChange={onRetentionChange} />
         ) : (
           <Txt tone="secondary">{t('common.loading')}</Txt>
         )}
         <LinkRow label={t('settings.privacy.policy')} onPress={onOpenPrivacyPolicy} />
+      </Section>
+
+      <Section
+        title={t('settings.directions.title')}
+        footer={directionsApp === 'google' ? t('settings.directions.googleNote') : undefined}>
+        <ChoiceRow
+          label={t('settings.directions.label')}
+          options={DIRECTIONS_APPS.map((value) => ({ value, label: t(`settings.directions.${value}`) }))}
+          value={directionsApp}
+          onChange={onDirectionsAppChange}
+        />
       </Section>
 
       <Section

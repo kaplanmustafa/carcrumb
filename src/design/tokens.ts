@@ -114,6 +114,7 @@ export const icon = {
   record: 'record.circle',
   notification: 'bell.badge.fill',
   external: 'arrow.up.right.square',
+  fullScreen: 'arrow.up.left.and.arrow.down.right',
 } as const satisfies Record<string, SFSymbol>;
 
 export type IconName = keyof typeof icon;

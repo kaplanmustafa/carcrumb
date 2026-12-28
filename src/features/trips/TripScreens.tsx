@@ -4,7 +4,7 @@
  */
 import type { TripRecord } from '../../../modules/carcrumb-detection';
 import { Destination, EmptyState, InfoRow, NavLabel, NavRow, Section, Txt } from '../../design/components';
-import { RouteMap } from '../../design/RouteMap';
+import { RouteMap, RouteMapPage } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { cameraForRoute } from './camera';
 import { formatDateTime, formatDistance, formatDuration, formatTime, MANUAL_TRIP, statusCopy } from './format';
@@ -14,6 +14,26 @@ import type { RouteState } from './useTrips';
 
 export const HISTORY = 'history';
 export { tripValue };
+/** Full-screen route map of a trip; opened from the trip page, so the route is normally there. */
+export function TripMapPage({ trip, route }: { trip: TripRecord; route: RouteState }) {
+  const value = tripMapValue(trip.id);
+  const title = formatDateTime(trip.startedAt);
+  const camera = route.status === 'ready' ? cameraForRoute(route.points) : null;
+  if (route.status === 'ready' && camera) return <RouteMapPage value={value} title={title} points={route.points} camera={camera} />;
+  return (
+    <Destination value={value} title={title} smallTitle>
+      <Section>
+        <Txt tone="secondary">{route.status === 'loading' ? t('trip.routeLoading') : t('trip.routeError')}</Txt>
+      </Section>
+    </Destination>
+  );
+}
+
+export const tripMapValue = (id: number) => `trip-map:${id}`;
+export const tripMapIdFromValue = (value: string): number | null => {
+  const m = /^trip-map:(\d+)$/.exec(value);
+  return m ? Number(m[1]) : null;
+};
 export const tripIdFromValue = (value: string): number | null => {
   const m = /^trip:(\d+)$/.exec(value);
   return m ? Number(m[1]) : null;
@@ -68,7 +88,12 @@ export function TripPage({
         {route.status === 'loading' ? <Txt tone="secondary">{t('trip.routeLoading')}</Txt> : null}
         {route.status === 'error' ? <Txt tone="secondary">{t('trip.routeError')}</Txt> : null}
         {route.status === 'ready' && camera && route.points.length > 1 ? (
-          <RouteMap points={route.points} camera={camera} />
+          <>
+            <RouteMap points={route.points} camera={camera} />
+            <NavRow value={tripMapValue(trip.id)}>
+              <NavLabel title={t('map.fullScreen')} iconName="fullScreen" />
+            </NavRow>
+          </>
         ) : null}
         {route.status === 'ready' && route.points.length < 2 ? (
           <Txt tone="secondary">{manual ? t('trip.noRouteManual') : t('trip.noRoute')}</Txt>

@@ -167,8 +167,8 @@ describe('TripPage → TripEditSection wiring', () => {
   it('canSplit only once a route with >= 3 points is loaded', () => {
     expect(sectionProps({ status: 'loading' })).toEqual([]);
     expect(sectionProps({ status: 'error' })).toEqual([]);
-    expect(sectionProps({ status: 'ready', points: route(2) })).toEqual([]);
-    expect(sectionProps({ status: 'ready', points: route(3) })).toEqual(['split:4']);
+    expect(sectionProps({ status: 'ready', points: route(2) })).toEqual(['trip-map:4']);
+    expect(sectionProps({ status: 'ready', points: route(3) })).toEqual(['trip-map:4', 'split:4']);
   });
 
   it('no edit prop (previews): no question, no corrections', () => {

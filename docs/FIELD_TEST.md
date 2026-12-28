@@ -42,6 +42,8 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Uygulamayı zorla kapatıp sürme | Geofence'ten çıkınca uyanma — **en önemli test** |
 | Kaçan yolculuk: uygulama uyanmadan yapılmış ≥ 5 dk'lık sürüş; bitişinden en az 30 dk sonra uygulamayı aç | Yolculuk geçmişte "Kurtarılan" olarak çıkar (rota, park, mesafe ve bildirim yok); "Bu benim aracımdı" ile onaylanır; silinince ya da "Geçmişi sil" sonrası geri gelmez |
 | Çok kısa sürüş: kayıtlı parktan 1–2 dk, en az ~300 m öteye; inip yürü | En geç ~5–6 dk içinde yolculuk (bağlantısızsa "Belirsiz") ve yeni yerde düşük güvenli park; rota yok. Kırmızı ışıkta bekleyip devam edince yolculuk bölünmez |
+| Ana ekrandaki haritaya dokunma; yolculukta "Tam ekran harita" | Harita tüm ekranı kaplar, gezilir ve yakınlaşır, Geri kapatır; küçük haritanın üzerinden kaydırınca sayfa kayar ve harita açılmaz |
+| Ayarlar → Yol tarifi → Google Haritalar, sonra "Aracıma git" (uygulama yüklüyken ve değilken) | Yürüyüş rotası Google Haritalar'da, yüklü değilse tarayıcıda açılır; seçim uygulama kapatılıp açılınca kalır |
 | Konum izni kapalıyken park pini ve "Yolculuk ekle" | İzin penceresi çıkmaz, pin ve yolculuk kaydedilir |
 | Telefonu yeniden başlatıp kilidi açmadan sürme | Yolculuk rotasız kaydedilir, çökme yok |
 

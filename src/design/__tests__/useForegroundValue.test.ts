@@ -15,7 +15,7 @@ jest.mock('react-native', () => ({
   },
 }));
 
-import { useForegroundValue } from '../useForegroundValue';
+import { useForegroundValue, useIsForeground } from '../useForegroundValue';
 
 /** Renders until the state settles (effects set state). */
 const show = (value: string) => {
@@ -59,4 +59,16 @@ it('unmount removes the listener', () => {
   show('park 1');
   harness.unmount();
   expect(mockApp.remove).toHaveBeenCalledTimes(1);
+});
+
+it('useIsForeground: false only in the background (the full-screen park map is removed then)', () => {
+  mockApp.currentState = 'active';
+  const foreground = () => harness.render(() => useIsForeground());
+  expect(foreground()).toBe(true);
+  mockApp.listener!('inactive');
+  expect(foreground()).toBe(true);
+  mockApp.listener!('background');
+  expect(foreground()).toBe(false);
+  mockApp.listener!('active');
+  expect(foreground()).toBe(true);
 });

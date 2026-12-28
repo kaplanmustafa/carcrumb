@@ -5,6 +5,7 @@ import { setLocale } from '../../../i18n';
 import { PRIVACY_POLICY_URL, privacyPolicyUrl } from '../privacyPolicy';
 import { retentionOptions, SettingsPage } from '../SettingsPage';
 
+jest.mock('react-native', () => ({ Settings: { get: jest.fn(), set: jest.fn() } }));
 jest.mock('../../../design/components', () =>
   require('../../../__testutils__/elementTree').stubComponents(['ChoiceRow', 'Destination', 'DestructiveButton', 'InfoRow', 'LinkRow', 'NavLabel', 'NavRow', 'Section', 'ToggleRow', 'Txt']),
 );
@@ -21,6 +22,8 @@ function render(over: Partial<Parameters<typeof SettingsPage>[0]> = {}) {
     notificationAuth: 'authorized' as NotificationAuthorization | null,
     onParkNotificationsChange: jest.fn(),
     onOpenPrivacyPolicy: jest.fn(),
+    directionsApp: 'apple' as const,
+    onDirectionsAppChange: jest.fn(),
     ...over,
   };
   const els = flatten(SettingsPage(props));
@@ -40,9 +43,27 @@ describe('SettingsPage', () => {
     expect(props.onRetentionChange).toHaveBeenCalledWith('threeMonths');
   });
 
+  it('map app: Apple Maps or Google Maps; Google shows who receives the spot', () => {
+    const section = (r: ReturnType<typeof render>) => r.sections.find((s) => s.props.title === 'Yol tarifi')!;
+    const privacy = (r: ReturnType<typeof render>) => r.sections.find((s) => s.props.title === 'Gizlilik')!.props.footer;
+    const apple = render();
+    const choice = all(flatten(section(apple).props.children), 'ChoiceRow')[0];
+    expect(choice.props.options).toEqual([
+      { value: 'apple', label: 'Apple Haritalar' },
+      { value: 'google', label: 'Google Haritalar' },
+    ]);
+    (choice.props.onChange as (v: string) => void)('google');
+    expect(apple.props.onDirectionsAppChange).toHaveBeenCalledWith('google');
+    expect(section(apple).props.footer).toBeUndefined();
+    expect(privacy(apple)).toContain('Apple Haritalar uygulamasına');
+    const google = render({ directionsApp: 'google' });
+    expect(section(google).props.footer).toContain('Google’a iletilir');
+    expect(privacy(google)).toContain('Google Haritalar uygulamasına');
+  });
+
   it('shows a loading text until the retention is read', () => {
     const { els } = render({ retention: null });
-    expect(all(els, 'ChoiceRow')).toHaveLength(0);
+    expect(all(els, 'ChoiceRow').map((e) => e.props.label)).toEqual(['Harita uygulaması']); // no retention choice
     expect(texts(els)).toContain('Yükleniyor…');
   });
 
