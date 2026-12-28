@@ -150,6 +150,8 @@ Arka plan konumu uygulamanın kendisi olduğu için gerekçemiz güçlü; redded
 
 **Yürüyüş rotası:** Park konumu yalnızca kullanıcı "Aracıma git" düğmesine dokununca Apple Haritalar uygulamasına aktarılır (`maps://`); CarCrumb kendisi hiçbir sunucuya veri göndermez. Ana ekrandaki park haritası, ekran her açıldığında MapKit'in park çevresindeki bölgenin karolarını Apple'dan istemesi demektir (rota haritasıyla aynı; işaretin kendisi gönderilmez, ama istenen bölge parkın yaklaşık yerini belli eder). Bu yüzden ana ekran haritası yalnızca uygulama ön plandayken çizilir ve güncellenir; arka planda yazılan park için karo istenmez. Uygulama değiştirici görüntüsünde haritanın görünebilmesi kabul edildi. Gizlilik etiketi "Data Not Collected" olarak kalır.
 
+**Google Haritalar seçeneği (28 Aralık 2026, kullanıcı kararı):** Ayarlar → "Yol tarifi"nden "Aracıma git"in açacağı uygulama Apple Haritalar (varsayılan) ya da Google Haritalar seçilir. Google için resmî bağlantı kullanılır (`https://www.google.com/maps/dir/?api=1…`): ücretsizdir, API anahtarı ve SDK gerektirmez; uygulama yüklü değilse tarayıcı açılır. Park konumu yalnızca kullanıcı Google'ı seçip düğmeye dokununca Google'a geçer; seçimin altında yazar. Uygulama içi haritalar Apple MapKit olarak kalır: Google Maps SDK'nın temel haritası ücretsiz olsa da IP adresi ve takma kimlik topladığı için gizlilik etiketini değiştirir, ayrıca API anahtarı ister.
+
 **CarPlay:** Önce widget (bkz. Kapsam ve yol haritası). Driving Task uygulaması yapılırsa: kategori Driving Task. Ana şablon dahil en fazla iki şablon; konum bulucu olamaz ve özel harita kullanamaz. Rolü yolculuk durumu, iş/kişisel etiketleme ve "Buraya park ettim" düğmesiyle sınırlı.
 
 ## İş modeli ve marka

@@ -77,7 +77,7 @@ export const tr = {
   'map.park': 'Park yeri',
 
   // Home
-  'home.directionsNote': '“Aracıma git”e dokunduğunda park yerin Apple Haritalar’a aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
+  'home.directionsNote': '“Aracıma git”e dokunduğunda park yerin {app} uygulamasına aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
   'home.locationOff.title': 'Konum kapalı',
   'home.locationOff.footer': 'Kayıtlı park yerin ve geçmişin görünmeye devam eder.',
   'home.locationOff.status': 'Otomatik kayıt kapalı',
@@ -229,6 +229,11 @@ export const tr = {
     'Süresi dolan yolculukların rotası silinir; tarih, süre ve mesafe kalır. Tüm veriler yalnızca bu cihazda tutulur.',
   'settings.retention.label': 'Rotaları sakla',
   'settings.privacy.policy': 'Gizlilik politikası',
+  'settings.directions.title': 'Yol tarifi',
+  'settings.directions.label': 'Harita uygulaması',
+  'settings.directions.apple': 'Apple Haritalar',
+  'settings.directions.google': 'Google Haritalar',
+  'settings.directions.googleNote': 'Park yerin yol tarifi için Google’a iletilir ve Google’ın gizlilik politikası geçerli olur. Google Haritalar yüklü değilse tarayıcı açılır.',
   'settings.data.title': 'Veriler',
   'settings.data.footer': 'Tüm yolculuklar, rotalar ve park yerleri kalıcı olarak silinir. Geri alınamaz.',
   'settings.data.delete': 'Geçmişi sil',

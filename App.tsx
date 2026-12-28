@@ -10,7 +10,7 @@ import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/
 import { useHomeData } from './src/features/home/useHomeData';
 import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
 import { SETTINGS, SettingsPage, type DeleteStatus, type RouteRetention } from './src/features/settings/SettingsPage';
-import { walkingDirectionsUrl } from './src/features/parking/directions';
+import { getDirectionsApp, setDirectionsApp, walkingDirectionsUrl } from './src/features/parking/directions';
 import { markAsked } from './src/features/permissions/asked';
 import { nextOnboardingStep } from './src/features/permissions/flow';
 import { OnboardingScreen } from './src/features/permissions/OnboardingScreen';
@@ -88,7 +88,7 @@ function Root() {
   );
 
   const onDirections = useCallback((park: ParkingRecord) => {
-    const url = walkingDirectionsUrl(park.latitude, park.longitude);
+    const url = walkingDirectionsUrl(park.latitude, park.longitude, getDirectionsApp());
     if (url) void Linking.openURL(url).catch(() => undefined);
   }, []);
 
@@ -400,6 +400,7 @@ function PushedDiagnostics() {
 /** Mounted only while the settings page is pushed. */
 function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) {
   const [retention, setRetention] = useState<RouteRetention | null>(() => CarCrumbDetection.getRouteRetention());
+  const [directionsApp, setDirectionsAppState] = useState(getDirectionsApp);
   const [deleteStatus, setDeleteStatus] = useState<DeleteStatus>('idle');
   const [parkNotifications, setParkNotifications] = useState(() => CarCrumbDetection.getParkNotificationsEnabled());
   const [notificationAuth, setNotificationAuth] = useState<NotificationAuthorization | null>(null);
@@ -441,6 +442,11 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
           markAsked('notifications');
           void CarCrumbDetection.requestNotificationAuthorization().then(setNotificationAuth, () => undefined);
         }
+      }}
+      directionsApp={directionsApp}
+      onDirectionsAppChange={(app) => {
+        setDirectionsAppState(app);
+        setDirectionsApp(app);
       }}
       retention={retention}
       onRetentionChange={(value) => {
