@@ -44,7 +44,7 @@ export const ptBR: Dictionary = {
     'Com os dados de Movimento e Preparo Físico, o CarCrumb diferencia quando você dirige de quando desce do carro e começa a andar; com os passos e as mudanças de andar, reconhece também que você estacionou em garagens cobertas. Esses dados são processados apenas neste iPhone.',
   'permission.always.title': 'Gravação em segundo plano',
   'permission.always.explanation':
-    'Para que suas viagens e sua vaga sejam salvas automaticamente sem abrir o app, o CarCrumb precisa acessar sua localização sempre. O GPS só é ativado enquanto você dirige; no resto do tempo são usadas as notificações de localização de baixo consumo do iOS. Você faz sua escolha na próxima janela.',
+    'Para que suas viagens e sua vaga sejam salvas automaticamente sem abrir o app, o CarCrumb precisa acessar sua localização sempre. O GPS só é ativado quando uma possível viagem de carro é detectada; no resto do tempo são usadas as notificações de localização de baixo consumo do iOS. Você faz sua escolha na próxima janela.',
   'permission.notifications.title': 'Aviso de estacionamento',
   'permission.notifications.explanation':
     'Quando o CarCrumb salva sua vaga, ele envia uma notificação curta. Como ela pode aparecer na Tela Bloqueada, não contém endereço nem localização. Você pode desativar as notificações nos Ajustes quando quiser.',
@@ -139,6 +139,7 @@ export const ptBR: Dictionary = {
   'edit.removeUnlinked.confirm': 'Apagar vaga',
   'edit.markUncertain.title': 'Marcar a viagem como incerta?',
   'edit.markUncertain.message': 'A viagem sai das estatísticas e a vaga salva é apagada.',
+  'edit.markUncertain.messageRecovered': 'A viagem é marcada como incerta e não entra nas estatísticas; a vaga salva, se houver, é apagada.',
   'edit.markUncertain.confirm': 'Marcar como incerta',
   'edit.split': 'Dividir viagem',
   'edit.merge': 'Juntar com a próxima viagem',
@@ -276,6 +277,7 @@ export const ptBR: Dictionary = {
   'diag.engine.gpsActive': 'GPS ativo',
   'diag.engine.gpsRequested': 'GPS solicitado',
   'diag.engine.geofence': 'Geofence da vaga',
+  'diag.engine.restGeofence': 'Geofence do local de repouso',
   'diag.engine.carLink': 'Conexão com o carro',
   'diag.engine.audioRoute': 'Saída de áudio',
   'diag.engine.knownCar': 'Dispositivo do carro salvo conectado',

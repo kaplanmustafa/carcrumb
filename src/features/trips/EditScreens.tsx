@@ -79,13 +79,19 @@ export function TripEditSection({
           ) : null}
         </>
       ) : (
-        <DestructiveButton
-          label={t('edit.notCar')}
-          confirmTitle={t('edit.markUncertain.title')}
-          confirmMessage={t('edit.markUncertain.message')}
-          confirmLabel={t('edit.markUncertain.confirm')}
-          onConfirm={() => actions.onSetConfirmed(trip, false)}
-        />
+        <>
+          {/* DECISIONS "Kurtarma": a recovered trip counts only once the user confirms it. */}
+          {trip.status === 'recovered' ? (
+            <PrimaryButton label={t('edit.confirmMine')} iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
+          ) : null}
+          <DestructiveButton
+            label={t('edit.notCar')}
+            confirmTitle={t('edit.markUncertain.title')}
+            confirmMessage={trip.status === 'recovered' ? t('edit.markUncertain.messageRecovered') : t('edit.markUncertain.message')}
+            confirmLabel={t('edit.markUncertain.confirm')}
+            onConfirm={() => actions.onSetConfirmed(trip, false)}
+          />
+        </>
       )}
       {canSplit && !manual ? (
         <NavRow value={splitValue(trip.id)}>

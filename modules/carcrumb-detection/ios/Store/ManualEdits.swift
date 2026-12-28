@@ -30,7 +30,7 @@ public enum ManualEditError: String, Error, Equatable, Sendable {
   case invalidTime
   /// `addManualTrip`: the interval overlaps another trip (touching endpoints are allowed).
   case tripOverlap
-  /// `setManualParking` with an explicit trip: the trip is uncertain or not the newest in
+  /// `setManualParking` with an explicit trip: the trip is not confirmed or not the newest in
   /// list order (a manual park may only replace the park of the newest trip).
   case notNewestTrip
   /// `splitTrip` / `mergeTrips` / `setTripConfirmed(false)` on a manually added trip: it has
@@ -51,6 +51,10 @@ public struct ManualEditResult: Equatable, Sendable {
   public var currentParkingChanged: Bool
   public var geofenceParking: StoredParking?
   public var geofenceParkingChanged: Bool
+  /// `deleteTrip` only: when the deleted trip was, so "Kurtarma" does not bring it back
+  /// (`MissedTripLedger.deleted`), and whether it was the newest in list order.
+  public var deletedTrip: TripInterval?
+  public var deletedNewestTrip = false
 
   public init(
     tripID: Int64?, currentParking: StoredParking?, currentParkingChanged: Bool,
@@ -133,33 +137,34 @@ public enum ManualEdits {
   public static let manualParkingBindWindow: TimeInterval = 12 * 3600
 
   /// Trip a manual park is attached to when the caller names none: the newest trip in list
-  /// order when it is closed, not `uncertain` and ended at most `manualParkingBindWindow`
+  /// order when it is closed, `confirmed` and ended at most `manualParkingBindWindow`
   /// before `now` (exactly 12 h still binds; an end after `now`, clock jump, binds too), else
   /// none. Attaching it makes it REPLACE that trip's automatic park (one park per trip, rule
   /// 2), so the wrong automatic point is deleted instead of lingering in the last 3. Not
-  /// attached: an uncertain trip cannot have a manual park (rule 1); after 12 h the car may have been
+  /// attached: an uncertain trip cannot have a manual park (rule 1); a `recovered` one is not
+  /// confirmed either (maybe a bus), and denying it later must not delete the user's pin; after 12 h the car may have been
   /// moved without detection, so the old trip's park is kept as it was; an older trip than the
   /// newest is never chosen (its park is no longer the car's place evidence).
   /// Returns `.failure(.tripOpen)` when the newest trip is open.
   public static func manualParkingTrip(newest: StoredTrip?, now: Date) -> Result<Int64?, ManualEditError> {
     guard let newest else { return .success(nil) }
     guard newest.status != nil, let endedAt = newest.endedAt else { return .failure(.tripOpen) }
-    guard newest.status != .uncertain, endedAt >= now.addingTimeInterval(-manualParkingBindWindow) else {
+    guard newest.status == .confirmed, endedAt >= now.addingTimeInterval(-manualParkingBindWindow) else {
       return .success(nil)
     }
     return .success(newest.id)
   }
 
   /// Trip a manual park is attached to when the caller names one (the pin sheet right after
-  /// "Yolculuk ekle"): it must exist (`tripNotFound`), be closed (`tripOpen`), not be
-  /// uncertain and be the newest trip in list order (`notNewestTrip`). No time window.
+  /// "Yolculuk ekle"): it must exist (`tripNotFound`), be closed (`tripOpen`), be
+  /// confirmed and be the newest trip in list order (`notNewestTrip`). No time window.
   /// - Parameters:
   ///   - requested: the row of the named trip (nil: no such row).
   ///   - newest: the newest trip in list order.
   public static func manualParkingTrip(requested: StoredTrip?, newest: StoredTrip?) -> Result<Int64?, ManualEditError> {
     guard let requested else { return .failure(.tripNotFound) }
     guard requested.status != nil, requested.endedAt != nil else { return .failure(.tripOpen) }
-    guard requested.status != .uncertain, newest?.id == requested.id else { return .failure(.notNewestTrip) }
+    guard requested.status == .confirmed, newest?.id == requested.id else { return .failure(.notNewestTrip) }
     return .success(requested.id)
   }
 
@@ -195,7 +200,7 @@ public enum ManualEdits {
     return start < otherEnd && trip.startedAt < end
   }
 
-  /// List key of a manual trip, so that it sits by its start time (`trips.listOrder`).
+  /// List key of a manual or recovered trip, so that it sits by its start time (`trips.listOrder`).
   /// nil = no explicit key (listOrder NULL): its new, highest id makes it the newest.
   /// - Parameters:
   ///   - previousKey: list key of `prev`, the trip with the greatest `startedAt` before the new

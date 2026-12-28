@@ -44,7 +44,7 @@ export const zhHans: Dictionary = {
     '借助“运动与健身”数据，CarCrumb 能区分你是在驾驶，还是已下车开始步行；并通过步数和楼层变化识别在室内停车场的停车。这些数据仅在这台 iPhone 上处理。',
   'permission.always.title': '后台记录',
   'permission.always.explanation':
-    '为了无需打开 App 就能自动保存行程和停车位置，CarCrumb 需要始终访问你的位置。GPS 仅在驾驶时开启，其余时间使用 iOS 的低功耗位置通知。你可以在下一个窗口中做出选择。',
+    '为了无需打开 App 就能自动保存行程和停车位置，CarCrumb 需要始终访问你的位置。GPS 仅在检测到可能正在驾车时开启，其余时间使用 iOS 的低功耗位置通知。你可以在下一个窗口中做出选择。',
   'permission.notifications.title': '停车通知',
   'permission.notifications.explanation':
     'CarCrumb 保存停车位置时，会向你发送一条简短通知。由于通知可能显示在锁定屏幕上，其中不包含地址或位置。你可以随时在“设置”中关闭通知。',
@@ -137,6 +137,7 @@ export const zhHans: Dictionary = {
   'edit.removeUnlinked.confirm': '删除停车位置',
   'edit.markUncertain.title': '将行程标记为不确定？',
   'edit.markUncertain.message': '此行程将从统计中移除，已保存的停车位置将被删除。',
+  'edit.markUncertain.messageRecovered': '此行程将标记为“不确定”，不计入统计；如有已保存的停车位置，将被删除。',
   'edit.markUncertain.confirm': '标记为不确定',
   'edit.split': '拆分行程',
   'edit.merge': '与下一行程合并',
@@ -274,6 +275,7 @@ export const zhHans: Dictionary = {
   'diag.engine.gpsActive': 'GPS 已开启',
   'diag.engine.gpsRequested': '已请求 GPS',
   'diag.engine.geofence': '停车地理围栏',
+  'diag.engine.restGeofence': '停留地点围栏',
   'diag.engine.carLink': '车辆连接',
   'diag.engine.audioRoute': '音频输出',
   'diag.engine.knownCar': '已连接保存的车辆设备',

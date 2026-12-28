@@ -44,7 +44,7 @@ export const en: Dictionary = {
     'With Motion & Fitness data, CarCrumb tells driving apart from getting out of the car and walking, and uses steps and floor changes to recognize parking in indoor garages too. This data is processed only on this iPhone.',
   'permission.always.title': 'Background Recording',
   'permission.always.explanation':
-    'For your trips and parking spot to be saved automatically without opening the app, CarCrumb needs access to your location at all times. GPS is turned on only while you drive; the rest of the time iOS’s low-power location updates are used. You can make your choice in the next window.',
+    'For your trips and parking spot to be saved automatically without opening the app, CarCrumb needs access to your location at all times. GPS is turned on only when a possible drive is detected; the rest of the time iOS’s low-power location updates are used. You can make your choice in the next window.',
   'permission.notifications.title': 'Parking Notification',
   'permission.notifications.explanation':
     'When CarCrumb saves your parking spot, it sends you a short notification. Because it can appear on the Lock Screen, the notification contains no address or location. You can turn notifications off in Settings at any time.',
@@ -138,6 +138,7 @@ export const en: Dictionary = {
   'edit.removeUnlinked.confirm': 'Delete Parking',
   'edit.markUncertain.title': 'Mark trip as uncertain?',
   'edit.markUncertain.message': 'This trip is removed from statistics and its saved parking spot is deleted.',
+  'edit.markUncertain.messageRecovered': 'This trip is marked uncertain and is not counted in statistics; its saved parking spot, if any, is deleted.',
   'edit.markUncertain.confirm': 'Mark Uncertain',
   'edit.split': 'Split Trip',
   'edit.merge': 'Merge with Next Trip',
@@ -275,6 +276,7 @@ export const en: Dictionary = {
   'diag.engine.gpsActive': 'GPS on',
   'diag.engine.gpsRequested': 'GPS requested',
   'diag.engine.geofence': 'Parking geofence',
+  'diag.engine.restGeofence': 'Resting place geofence',
   'diag.engine.carLink': 'Car connection',
   'diag.engine.audioRoute': 'Audio output',
   'diag.engine.knownCar': 'Saved car device connected',

@@ -373,6 +373,29 @@ public final class GRDBDetectionStore: DetectionStore {
     }
   }
 
+  public func saveRecoveredTrips(_ trips: [TripInterval], now: Date) throws -> [Int64] {
+    let candidates = trips.filter { $0.start < $0.end }.sorted { $0.start < $1.start }
+    guard let firstStart = candidates.first?.start, let lastEnd = candidates.map(\.end).max() else { return [] }
+    let margin = MissedTripFinder.overlapMargin
+    // No coordinates are deleted here, so no WAL checkpoint is needed.
+    return try database().write { db in
+      // SQL narrows to the possible overlaps; the pure rule decides (same in both stores).
+      let known = try StoredTrip.fetchAll(
+        db, sql: "SELECT * FROM trips WHERE startedAt < ? AND (endedAt IS NULL OR endedAt > ?)",
+        arguments: [lastEnd.addingTimeInterval(margin), firstStart.addingTimeInterval(-margin)]
+      ).map { TripInterval(start: $0.startedAt, end: $0.endedAt ?? max(now, $0.startedAt)) }
+      var ids: [Int64] = []
+      for trip in MissedTripFinder.excluding(candidates, known: known) {
+        let key = try Self.listKey(forStart: trip.start, db)
+        try db.execute(
+          sql: "INSERT INTO trips (startedAt, detectedAt, endedAt, status, listOrder) VALUES (?, ?, ?, 'recovered', ?)",
+          arguments: [trip.start, trip.start, trip.end, key])
+        ids.append(db.lastInsertedRowID)
+      }
+      return ids
+    }
+  }
+
   // MARK: Route
 
   @discardableResult
@@ -499,7 +522,7 @@ public final class GRDBDetectionStore: DetectionStore {
   // MARK: Manual edits (ManualEdits.swift; same rules and order of checks as the in-memory store)
 
   /// List key of a trip: its id, or the explicit key (schema v3) of a split's second part or of a
-  /// manually added trip that is not the newest (`ManualEdits.manualTripListKey`).
+  /// manually added / recovered trip that is not the newest (`ManualEdits.manualTripListKey`).
   static let tripListKey = "CAST(COALESCE(listOrder, id) AS REAL)"
   /// Trip list order, newest first (SQL twin of `InMemoryDetectionStore.tripsNewestFirst`).
   static let tripsNewestFirst = "\(tripListKey) DESC, id DESC"
@@ -540,6 +563,30 @@ public final class GRDBDetectionStore: DetectionStore {
     try Double.fetchOne(db, sql: "SELECT \(tripListKey) FROM trips WHERE id = ?", arguments: [id]) ?? Double(id)
   }
 
+  /// `ManualEdits.manualTripListKey` for a trip about to be inserted.
+  private static func listKey(forStart startedAt: Date, _ db: Database) throws -> Double? {
+    let previous = try Row.fetchOne(
+      db,
+      sql: """
+        SELECT id, \(tripListKey) AS listKey FROM trips WHERE startedAt < ?
+        ORDER BY startedAt DESC, \(tripListKey) DESC, id DESC LIMIT 1
+        """,
+      arguments: [startedAt])
+    let previousID = previous.map { row -> Int64 in row["id"] }
+    let previousKey = previous.map { row -> Double in row["listKey"] } // never NULL (COALESCE)
+    let newestID = try Int64.fetchOne(db, sql: "SELECT id FROM trips ORDER BY \(tripsNewestFirst) LIMIT 1")
+    let next = try previousKey.flatMap {
+      try Double.fetchOne(
+        db, sql: "SELECT MIN(\(tripListKey)) FROM trips WHERE \(tripListKey) > ?", arguments: [$0])
+    }
+    let minimum = try Double.fetchOne(db, sql: "SELECT MIN(\(tripListKey)) FROM trips")
+    return ManualEdits.manualTripListKey(
+      previousKey: previousKey,
+      previousIsNewest: previousID != nil && previousID == newestID,
+      nextKeyAfterPrevious: next,
+      minimumKey: minimum)
+  }
+
   @discardableResult
   public func setTripConfirmed(tripID: Int64, confirmed: Bool) throws -> ManualEditResult {
     try manualEdit { db in
@@ -549,7 +596,7 @@ public final class GRDBDetectionStore: DetectionStore {
       if confirmed {
         // No retroactive park; an unlinked park of the trip becomes a normal one (the flag is
         // derived from the status), so the geofence may move to it (`parks` after).
-        if trip.status == .uncertain {
+        if trip.status != .confirmed {
           try db.execute(sql: "UPDATE trips SET status = 'confirmed' WHERE id = ?", arguments: [tripID])
         }
       } else {
@@ -601,27 +648,7 @@ public final class GRDBDetectionStore: DetectionStore {
         throw ManualEditError.tripOverlap
       }
       let before = try Self.parks(db)
-
-      let previous = try Row.fetchOne(
-        db,
-        sql: """
-          SELECT id, \(Self.tripListKey) AS listKey FROM trips WHERE startedAt < ?
-          ORDER BY startedAt DESC, \(Self.tripListKey) DESC, id DESC LIMIT 1
-          """,
-        arguments: [startedAt])
-      let previousID = previous.map { row -> Int64 in row["id"] }
-      let previousKey = previous.map { row -> Double in row["listKey"] } // never NULL (COALESCE)
-      let newestID = try Int64.fetchOne(db, sql: "SELECT id FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
-      let next = try previousKey.flatMap {
-        try Double.fetchOne(
-          db, sql: "SELECT MIN(\(Self.tripListKey)) FROM trips WHERE \(Self.tripListKey) > ?", arguments: [$0])
-      }
-      let minimum = try Double.fetchOne(db, sql: "SELECT MIN(\(Self.tripListKey)) FROM trips")
-      let key = ManualEdits.manualTripListKey(
-        previousKey: previousKey,
-        previousIsNewest: previousID != nil && previousID == newestID,
-        nextKeyAfterPrevious: next,
-        minimumKey: minimum)
+      let key = try Self.listKey(forStart: startedAt, db)
       try db.execute(
         sql: """
           INSERT INTO trips (startedAt, detectedAt, endedAt, status, distanceMeters, listOrder, source)
@@ -635,14 +662,18 @@ public final class GRDBDetectionStore: DetectionStore {
   @discardableResult
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     try manualEdit { db in
-      _ = try Self.closedTrip(tripID, db)
+      let trip = try Self.closedTrip(tripID, db)
+      let newestID = try Int64.fetchOne(db, sql: "SELECT id FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
       let before = try Self.parks(db)
       // Explicit (not relying on CASCADE / SET NULL): the park must go, not be detached.
       try db.execute(sql: "DELETE FROM trip_points WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM parkings WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM trip_bt_ports WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [tripID])
-      return .make(tripID: tripID, before: before, after: try Self.parks(db))
+      var result = ManualEditResult.make(tripID: tripID, before: before, after: try Self.parks(db))
+      result.deletedTrip = trip.endedAt.map { TripInterval(start: trip.startedAt, end: $0) }
+      result.deletedNewestTrip = newestID == tripID
+      return result
     }
   }
 

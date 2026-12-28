@@ -55,7 +55,7 @@ export const tr = {
     "Hareket ve Fitness verileriyle CarCrumb, sürdüğünü ve araçtan inip yürümeye başladığını ayırt eder; adım ve kat değişimiyle kapalı otoparkta da park ettiğini anlar. Bu veriler yalnızca bu iPhone'da işlenir.",
   'permission.always.title': 'Arka planda kayıt',
   'permission.always.explanation':
-    "Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb'ın konumuna her zaman erişmesi gerekir. GPS yalnızca sürüş sırasında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.",
+    "Uygulamayı açmana gerek kalmadan yolculuklarının ve park yerinin kendiliğinden kaydedilmesi için CarCrumb'ın konumuna her zaman erişmesi gerekir. GPS yalnızca olası bir sürüş algılandığında açılır; geri kalan zamanda iOS'un düşük enerjili konum bildirimleri kullanılır. Tercihini sonraki pencerede yapabilirsin.",
   'permission.notifications.title': 'Park bildirimi',
   'permission.notifications.explanation':
     "CarCrumb park yerini kaydettiğinde sana kısa bir bildirim gönderir. Kilit ekranında görünebileceği için bildirimde adres ya da konum yer almaz. Bildirimleri Ayarlar'dan istediğin zaman kapatabilirsin.",
@@ -154,6 +154,7 @@ export const tr = {
   'edit.removeUnlinked.confirm': 'Parkı sil',
   'edit.markUncertain.title': 'Yolculuk belirsiz olarak işaretlensin mi?',
   'edit.markUncertain.message': 'Bu yolculuk istatistiklerden çıkar ve kayıtlı park yeri silinir.',
+  'edit.markUncertain.messageRecovered': 'Bu yolculuk belirsiz olarak işaretlenir ve istatistiklere girmez; varsa kayıtlı park yeri silinir.',
   'edit.markUncertain.confirm': 'Belirsiz yap',
   'edit.split': 'Yolculuğu böl',
   'edit.merge': 'Sonraki yolculukla birleştir',
@@ -294,6 +295,7 @@ export const tr = {
   'diag.engine.gpsActive': 'GPS açık',
   'diag.engine.gpsRequested': 'GPS isteniyor',
   'diag.engine.geofence': 'Park geofence’i',
+  'diag.engine.restGeofence': 'Bekleme çemberi',
   'diag.engine.carLink': 'Araç bağlantısı',
   'diag.engine.audioRoute': 'Ses çıkışı',
   'diag.engine.knownCar': 'Kayıtlı araç cihazı bağlı',

@@ -25,6 +25,7 @@ const diagnostics: Diagnostics = {
     gpsActive: false,
     gpsRequested: false,
     geofenceActive: true,
+    restGeofenceActive: false,
     carLinkConnected: false,
     traceRecording: true,
   },

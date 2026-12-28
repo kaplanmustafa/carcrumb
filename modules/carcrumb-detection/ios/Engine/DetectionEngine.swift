@@ -86,6 +86,24 @@ public final class DetectionEngine: @unchecked Sendable {
   /// records them into it before it closes. Bounded (`maxHeldRouteFixes`, oldest dropped).
   private var heldRouteFixes: [LocationSample] = []
   private static let maxHeldRouteFixes = 3600
+  /// "Bekleme çemberi": latest fix of the running GPS session with a usable accuracy, the
+  /// candidate when the session ends without a park. Memory only; never logged.
+  private var lastSessionFix: LocationSample?
+  /// The latest live update of the running GPS session said `stationary`. iOS then stops sending
+  /// fixes, so `lastSessionFix` may be old although the phone is still there.
+  private var sessionStationary = false
+  /// CLVisit arrival reported while a GPS session runs, judged again when it ends without a park.
+  /// Memory only; never logged. Cleared by a trip start, a written park, a visit departure and
+  /// the deletions.
+  private var heldArrival: RestGeofencePolicy.HeldArrival?
+  /// When a GPS session last placed the rest geofence (`RestGeofencePolicy.gpsSessionInterval`).
+  private var lastRestPlacementAfterGPS: Date?
+  /// "Kurtarma": how far the motion history has been scanned and the deleted trips' times.
+  private let missedTripFile = MissedTripLedgerFile()
+  private var lastMissedTripScanAt: Date?
+  /// Bumped by every scan and by every deletion: the result of an older query is dropped, so a
+  /// query in flight cannot write a trip the user has just deleted.
+  private var missedTripGeneration = 0
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -168,9 +186,18 @@ public final class DetectionEngine: @unchecked Sendable {
     // 2. Sensors.
     let location = LocationSensor()
     location.onEvent = { [weak self] event in self?.send(event) }
+    location.onVisitArrival = { [weak self] place in self?.offerRestGeofence(place, source: .visitArrival) }
+    location.onStationaryChange = { [weak self] stationary in
+      guard let self else { return }
+      self.queue.async {
+        self.sessionStationary = stationary
+        self.recorder.recordLiveStationary(stationary, at: Date())
+      }
+    }
     location.onAuthorizationChange = { [weak self] in
       // Always / WhenInUse may have just been granted from the permission screen.
       self?.motion.startIfAuthorized()
+      self?.offerCurrentLocationForRest()
     }
     self.location = location
     location.start()
@@ -195,7 +222,168 @@ public final class DetectionEngine: @unchecked Sendable {
     guard isStarted else { return }
     motion.startIfAuthorized()
     // Route notifications may have been missed while suspended.
-    queue.async { self.syncCarLinkLevel(now: Date()) }
+    queue.async {
+      self.syncCarLinkLevel(now: Date())
+      self.scanForMissedTrips(now: Date())
+    }
+    offerCurrentLocationForRest()
+  }
+
+  // MARK: Missed trips (docs/DECISIONS.md "Kurtarma")
+
+  /// At engine start (after the restore) and when the app becomes active, at most every 10 min:
+  /// looks for drives in the motion history since the mark. Only while resting. The detection
+  /// state, the parks and the geofences are not touched, and nothing is notified.
+  private func scanForMissedTrips(now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard (try? store.trips(limit: 1)) != nil else { return } // before the first unlock
+    var ledger: MissedTripLedger
+    switch missedTripFile.load() {
+    case .unreadable:
+      return
+    case .missing: // first run: motion from before it is never read
+      saveMissedTripLedger(MissedTripLedger(mark: now))
+      return
+    case let .ledger(stored):
+      ledger = stored
+    }
+    guard !Self.motionDenied, let from = ledger.scanStart(now: now) else {
+      // Permission refused: the days without it are not read later either. Or the clock was set
+      // back: the mark must not block every scan until then.
+      missedTripGeneration += 1
+      ledger.mark = now
+      ledger.prune(now: now)
+      saveMissedTripLedger(ledger)
+      return
+    }
+    // Not asked yet: the mark stays, so the days until the answer are not skipped.
+    guard !state.isGPSState, MotionSensor.isAvailable, MotionSensor.authorizationStatus == .authorized,
+          MissedTripFinder.isScanDue(lastRun: lastMissedTripScanAt, now: now)
+    else { return }
+    lastMissedTripScanAt = now
+    missedTripGeneration += 1
+    let generation = missedTripGeneration
+    motion.queryMissedTripHistory(from: from, to: now) { [weak self] history in
+      guard let self else { return }
+      self.queue.async { self.saveMissedTrips(history, from: from, queriedAt: now, generation: generation) }
+    }
+  }
+
+  /// The mark moves only after a successful write. A failed or dropped scan may be repeated at
+  /// the next occasion without waiting for the interval.
+  private func saveMissedTrips(_ history: [MotionHistoryEntry]?, from: Date, queriedAt: Date, generation: Int) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard generation == missedTripGeneration else { return }
+    guard let history, !state.isGPSState, case var .ledger(ledger) = missedTripFile.load() else {
+      lastMissedTripScanAt = nil
+      return
+    }
+    let scan = MissedTripFinder.scan(history: history, from: from, now: queriedAt)
+    let candidates = MissedTripFinder.excluding(scan.candidates, known: ledger.deleted)
+    do {
+      let ids = try store.saveRecoveredTrips(candidates, now: Date())
+      ledger.mark = scan.nextMark
+      ledger.prune(now: queriedAt)
+      saveMissedTripLedger(ledger)
+      log.info("missed trips: \(candidates.count, privacy: .public) found, \(ids.count, privacy: .public) written")
+      if !ids.isEmpty { notifyObservers() } // the trip list refreshes
+    } catch {
+      lastMissedTripScanAt = nil
+      log.error("store.saveRecoveredTrips failed (\(Self.storeErrorName(error), privacy: .public))")
+    }
+  }
+
+  private static var motionDenied: Bool {
+    let status = MotionSensor.authorizationStatus
+    return status == .denied || status == .restricted
+  }
+
+  /// If the ledger cannot be written, the old one is removed: it could bring deleted trips
+  /// back, whereas without a file the next scan starts from then. false: neither worked.
+  @discardableResult
+  private func saveMissedTripLedger(_ ledger: MissedTripLedger) -> Bool {
+    do {
+      try missedTripFile.save(ledger)
+      return true
+    } catch {
+      log.error("missed trip ledger not written")
+      return (try? missedTripFile.delete()) != nil
+    }
+  }
+
+  /// A deleted trip must not be found again, nor be added by a query already in flight.
+  private func rememberDeletedTrip(_ trip: TripInterval, now: Date) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    missedTripGeneration += 1
+    // No (readable) ledger: starting from now keeps the trip out as well.
+    var ledger = MissedTripLedger(mark: now)
+    if case let .ledger(stored) = missedTripFile.load() { ledger = stored }
+    ledger.addDeleted(trip, now: now)
+    saveMissedTripLedger(ledger)
+  }
+
+  // MARK: Rest geofence (docs/DECISIONS.md "Bekleme çemberi")
+
+  /// Time for a pending geofence exit to arrive before the current location is offered.
+  private static let restOfferDelay: TimeInterval = 5
+
+  /// The location the system already has, as a candidate; never starts GPS. Foreground only and
+  /// not at engine start: placing the circle removes the old one, and with it an exit iOS has
+  /// not delivered yet, i.e. the very event that relaunched us in the background. The same can
+  /// happen when the user opens the app just after leaving the circle, hence the delay: the
+  /// exit then starts MAYBE_DRIVING first and the candidate is refused by the state.
+  @MainActor
+  private func offerCurrentLocationForRest() {
+    Task { @MainActor [weak self] in
+      try? await Task.sleep(for: .seconds(Self.restOfferDelay))
+      guard let self, let location = self.location, !location.isAppInBackground,
+            let sample = location.lastKnownSample
+      else { return }
+      self.offerRestGeofence(sample, source: .appOpen)
+    }
+  }
+
+  /// Thread-safe. The decision runs on the engine queue, where the state lives.
+  private func offerRestGeofence(_ candidate: LocationSample, source: RestGeofencePolicy.Source) {
+    queue.async {
+      let now = Date()
+      if source == .visitArrival {
+        // During a GPS session it is refused below; keep it for the end of the session.
+        self.heldArrival = self.state.isGPSState ? .init(place: candidate, receivedAt: now) : nil
+      }
+      self.placeRestGeofence(candidate, source: source, now: now)
+    }
+  }
+
+  /// Decides on the engine queue, sets on main. Order: the decision, the trip start, a written
+  /// park and "Geçmişi sil" all run on this serial queue and each dispatches its set / clear to
+  /// main from there. Main runs those blocks in the same order, and each block puts its monitor
+  /// operation into `LocationSensor`'s chain before it returns. So a circle decided before one of
+  /// them is cleared by it, and a candidate that arrives after a trip start is refused by the
+  /// state. Not covered: a candidate that arrives after a written park or a deletion is judged
+  /// like any other (the park distance rule applies; after a deletion it is a new place).
+  /// true: a circle was offered.
+  @discardableResult
+  private func placeRestGeofence(_ candidate: LocationSample, source: RestGeofencePolicy.Source, now: Date) -> Bool {
+    dispatchPrecondition(condition: .onQueue(queue))
+    let park: LocationSample?
+    do {
+      park = try store.geofenceParking()?.parkPoint.location
+    } catch {
+      // Database locked (before the first unlock): only the remembered park is known. Without
+      // one we cannot tell whether a park geofence exists; the next candidate decides.
+      guard case let .parked(point) = state else { return false }
+      park = point.location
+    }
+    guard let radius = RestGeofencePolicy.radius(
+      isResting: !state.isGPSState, candidate: candidate, source: source,
+      isStationary: sessionStationary, lastPark: park,
+      lastGPSSessionPlacement: lastRestPlacementAfterGPS, now: now)
+    else { return false }
+    if source == .gpsSessionEnd { lastRestPlacementAfterGPS = now }
+    log.info("rest geofence offered (\(source.rawValue, privacy: .public))")
+    onMain { $0.setRestGeofence(center: candidate, radius: radius) }
+    return true
   }
 
   // MARK: Events
@@ -220,6 +408,9 @@ public final class DetectionEngine: @unchecked Sendable {
       loadCarDevicesIfNeeded()
       syncCarLinkLevel(now: now)
       syncPedometerAvailability(now: now)
+      // "Kurtarma": keeps the mark current while motion access is refused, also if the app is
+      // never opened in that time.
+      if case .wake = event, Self.motionDenied { scanForMissedTrips(now: now) }
     case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps:
       syncCarLinkLevel(now: now)
       syncPedometerAvailability(now: now)
@@ -241,12 +432,29 @@ public final class DetectionEngine: @unchecked Sendable {
   @discardableResult
   private func reduceAndApply(_ event: DetectionEvent, now: Date) -> [Effect] {
     recorder.record(event, at: now) // only while the "Sensör kaydı" switch is on
+    if case .wake(.visit) = event { heldArrival = nil } // departure (arrivals are not wakes)
     let old = state
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
-    apply(effects, now: now)
+    if case let .location(sample) = event, RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) {
+      lastSessionFix = sample
+    }
+    let parkGeofenceSet = apply(effects, now: now)
     // The GPS session is over (trip ended or never confirmed): its devices are written.
-    if !state.isGPSState { sessionDevices.removeAll() }
+    if !state.isGPSState {
+      sessionDevices.removeAll()
+      if old.isGPSState, !parkGeofenceSet {
+        // The session's own last fix is the more precise one; else the arrival held meanwhile.
+        let placed = lastSessionFix.map { placeRestGeofence($0, source: .gpsSessionEnd, now: now) } ?? false
+        if !placed, let held = heldArrival,
+           let place = RestGeofencePolicy.place(ofHeld: held, lastFix: lastSessionFix, now: now) {
+          placeRestGeofence(place, source: .visitArrival, now: now)
+        }
+      }
+      heldArrival = nil
+      lastSessionFix = nil
+      sessionStationary = false
+    }
     recordRoute(event, now: now)
     // A short stop ("Kısa durak") ends one trip and begins the next while the state name stays
     // DRIVING: persist right away (state.json must not keep the closed trip's id) and notify
@@ -492,12 +700,16 @@ public final class DetectionEngine: @unchecked Sendable {
     // A restored open trip (older state: availability unknown) learns it before the first
     // park decision ("Adım şartı").
     syncPedometerAvailability(now: now)
+    scanForMissedTrips(now: now)
   }
 
   // MARK: Effects
 
-  private func apply(_ effects: [Effect], now: Date) {
+  /// Returns whether the park geofence was moved to a new park.
+  @discardableResult
+  private func apply(_ effects: [Effect], now: Date) -> Bool {
     dispatchPrecondition(condition: .onQueue(queue))
+    var parkGeofenceSet = false
     // endTrip and saveParking come together (reducer: stopGPS, endTrip, saveParking,
     // setGeofence); saveParking must still see the trip that endTrip just closed.
     // A short stop ("Kısa durak") appends beginTrip to the same list (GPS stays on):
@@ -519,6 +731,7 @@ public final class DetectionEngine: @unchecked Sendable {
       log.debug("effect \(effect.logName, privacy: .public)")
       switch effect {
       case .startGPS:
+        sessionStationary = false
         onMain { $0.startGPS() }
       case .stopGPS:
         onMain { $0.stopGPS() }
@@ -528,6 +741,8 @@ public final class DetectionEngine: @unchecked Sendable {
         // still waiting for a deferred write (its replay may even run inside beginTrip below).
         parkNotifier.remove()
         deferredParkNotification.cancel()
+        heldArrival = nil
+        onMain { $0.clearRestGeofence() }
         // After a short-stop split the session list was handed to the closed trip and
         // cleared; the devices in the route right now belong to the new trip.
         if let devices = carLink.snapshot?.bluetoothDevices {
@@ -618,7 +833,12 @@ public final class DetectionEngine: @unchecked Sendable {
           log.info("geofence kept (parking not written)")
           continue
         }
-        onMain { $0.setGeofence(center: center, radius: radius) }
+        parkGeofenceSet = true
+        heldArrival = nil
+        onMain {
+          $0.setGeofence(center: center, radius: radius)
+          $0.clearRestGeofence()
+        }
       case .clearGeofence:
         onMain { $0.clearGeofence() }
       case let .startAltimeter(since):
@@ -629,6 +849,7 @@ public final class DetectionEngine: @unchecked Sendable {
         pedometer.stop()
       }
     }
+    return parkGeofenceSet
   }
 
   /// Real trip start from Core Motion history (docs/DECISIONS.md, "Gerçek başlangıç").
@@ -766,13 +987,16 @@ public final class DetectionEngine: @unchecked Sendable {
   /// 1. engine to IDLE in memory (GPS off, open trip dropped), so no event re-creates data,
   /// 2. SQLite rows + VACUUM + WAL checkpoint(TRUNCATE) (`store.deleteAllHistory`),
   /// 3. `state.json` deleted (it can hold the ring buffer = coordinates),
-  /// 4. CLMonitor park condition (`lastPark`) removed, awaited and verified: the completion
+  /// 4. CLMonitor park and rest conditions (`lastPark`, `rest`) removed, awaited and verified: the completion
   ///    is called only after the monitor answered; without a monitor (no location
   ///    permission) the step succeeds (`GeofenceClearPolicy`),
   /// 5. the "Sensör kaydı" switch is turned off too (security review S5), which deletes `traces/`,
   /// 6. the delivered / pending park notification is removed ("gönderilmiş park bildirimi
   ///    kaldırılır"), a post still in flight or waiting for a deferred write is cancelled;
-  ///    no failure is reported for it (the notification center gives no result).
+  ///    no failure is reported for it (the notification center gives no result),
+  /// 7. the "Kurtarma" mark is set to now, the list of deleted trips is emptied and a motion
+  ///    query in flight is dropped (done first, with step 1), so deleted trips are not found
+  ///    again. A failure is reported as `stateFile`.
   /// Every step runs even if an earlier one fails; the completion reports the first failure
   /// in this order (step name only, never paths or coordinates). Runs on the engine queue, so
   /// it is ordered with sensor events: events already queued are reduced before, later ones
@@ -795,6 +1019,11 @@ public final class DetectionEngine: @unchecked Sendable {
       self.lastTripEndedAt = nil
       self.lastPersistAt = nil
       self.sessionDevices.removeAll()
+      self.lastSessionFix = nil // an old point must not come back as a rest geofence
+      self.heldArrival = nil
+      self.lastRestPlacementAfterGPS = nil
+      self.missedTripGeneration += 1
+      if !self.saveMissedTripLedger(MissedTripLedger(mark: Date())) { stateFileFailed = true }
       if old.isGPSState { self.onMain { $0.stopGPS() } }
       self.altimeter.stop() // no-op unless it was MAYBE_PARKED
       self.pedometer.stop()
@@ -821,7 +1050,7 @@ public final class DetectionEngine: @unchecked Sendable {
         self.observers.values.forEach { $0(name) }
       }
 
-      // 4. Park geofence on the main actor, FIFO after the stopGPS above; completes after
+      // 4. Park and rest geofences on the main actor, FIFO after the stopGPS above; completes after
       //    CLMonitor answered. Without a monitor (konumsuz mod) the step succeeds; only a
       //    condition that is provably still registered fails it (GeofenceClearPolicy).
       let syncFailure: DeleteHistoryError? =
@@ -838,14 +1067,13 @@ public final class DetectionEngine: @unchecked Sendable {
       DispatchQueue.main.async {
         MainActor.assumeIsolated {
           guard let location = self.location else {
-            // Engine not started: this process never opened the monitor, so it cannot have
-            // registered a condition through it (see GeofenceClearPolicy).
+            // Engine not started: this process never opened the monitor. A condition from an
+            // earlier process is removed when the monitor opens.
+            LocationSensor.clearPending = true
             finish(.monitorUnavailable)
             return
           }
-          Task { @MainActor in
-            finish(await location.clearGeofenceVerified())
-          }
+          location.clearGeofenceVerified { finish($0) }
         }
       }
     }
@@ -978,17 +1206,28 @@ public final class DetectionEngine: @unchecked Sendable {
 
   private func afterManualEdit(_ result: ManualEditResult, edit: ManualEdit, now: Date) {
     dispatchPrecondition(condition: .onQueue(queue))
+    if let trip = result.deletedTrip { rememberDeletedTrip(trip, now: now) }
+    // The rest geofence may mark where the deleted trip ended.
+    if result.deletedNewestTrip {
+      heldArrival = nil
+      onMain { $0.clearRestGeofence() }
+    }
+    let manualPark: Bool = { if case .setManualParking = edit { return true } else { return false } }()
     if result.geofenceParkingChanged {
       if let park = result.geofenceParking {
         let center = park.parkPoint.location
         let radius = reducer.config.geofenceRadius
-        onMain { $0.setGeofence(center: center, radius: radius) }
+        if manualPark { heldArrival = nil }
+        onMain {
+          $0.setGeofence(center: center, radius: radius)
+          // A new park; falling back to an older one (delete) keeps the rest geofence.
+          if manualPark { $0.clearRestGeofence() }
+        }
       } else {
         onMain { $0.clearGeofence() }
       }
     }
     let old = state
-    let manualPark: Bool = { if case .setManualParking = edit { return true } else { return false } }()
     // PARKED / IDLE / MAYBE_DRIVING (its `departure`) follow the store, so a deleted or
     // corrected park is never restored to PARKED nor used as the next trip's start point.
     state = ManualEditStatePolicy.state(
@@ -1000,7 +1239,7 @@ public final class DetectionEngine: @unchecked Sendable {
   }
 
   /// Which step of history deletion failed (no paths, no error text).
-  /// `geofence`: the monitor is open but still lists the `lastPark` condition after removal.
+  /// `geofence`: the monitor is open but still lists `lastPark` or `rest` after removal.
   /// Not used when the monitor cannot be opened (no location permission): see
   /// `GeofenceClearPolicy`.
   public enum DeleteHistoryError: String, Error {
@@ -1048,6 +1287,7 @@ public final class DetectionEngine: @unchecked Sendable {
     var gpsActive = false
     var gpsRequested = false
     var geofenceActive = false
+    var restGeofenceActive = false
     if let location {
       locationInfo = [
         "authorization": Self.name(of: location.authorizationStatus),
@@ -1058,6 +1298,7 @@ public final class DetectionEngine: @unchecked Sendable {
       gpsActive = location.isGPSActive
       gpsRequested = location.isGPSRequested
       geofenceActive = location.geofenceActive
+      restGeofenceActive = location.restGeofenceActive
     }
     // Class method that Apple warns against calling on the main thread.
     let servicesEnabled = await withCheckedContinuation { (cont: CheckedContinuation<Bool, Never>) in
@@ -1074,6 +1315,7 @@ public final class DetectionEngine: @unchecked Sendable {
         "gpsActive": gpsActive,
         "gpsRequested": gpsRequested,
         "geofenceActive": geofenceActive,
+        "restGeofenceActive": restGeofenceActive,
         "carLinkConnected": carLink.isConnected,
         "traceRecording": TraceRecorder.status(now: Date()).enabled,
       ] as [String: Any],

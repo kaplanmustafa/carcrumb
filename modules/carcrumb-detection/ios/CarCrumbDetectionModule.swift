@@ -137,7 +137,7 @@ public class CarCrumbDetectionModule: Module {
     // Trip ids are JS numbers: anything that is not a non-negative integer rejects with
     // ERR_INVALID_ARGUMENT (nothing changed).
 
-    /// true: "Bu benim aracımdı" (uncertain → confirmed, no park written retroactively).
+    /// true: "Bu benim aracımdı" (uncertain / recovered → confirmed, no park written retroactively).
     /// false: "Benim aracım değildi" (→ uncertain, the trip's park is deleted).
     AsyncFunction("setTripConfirmed") { (tripId: Double, confirmed: Bool, promise: Promise) in
       guard let id = BridgeValues.tripID(tripId) else { return BridgeValues.rejectInvalidArgument(promise) }

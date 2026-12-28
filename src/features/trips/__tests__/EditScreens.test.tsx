@@ -111,6 +111,18 @@ describe('TripEditSection', () => {
     expect(actions.onSetConfirmed).toHaveBeenCalledWith(expect.objectContaining({ id: 4 }), false);
   });
 
+  it('recovered trip: can be confirmed, marked as not mine or deleted; never split', () => {
+    const { els, actions } = section(trip({ status: 'recovered', distanceMeters: null }), null, false);
+    expect([...labels(els)].sort()).toEqual(['Benim aracım değildi', 'Bu benim aracımdı', 'Yolculuğu sil']);
+    const confirm = all(els, 'PrimaryButton').find((b) => b.props.label === 'Bu benim aracımdı')!;
+    (confirm.props.onPress as () => void)();
+    expect(actions.onSetConfirmed).toHaveBeenLastCalledWith(expect.objectContaining({ id: 4 }), true);
+    const deny = all(els, 'DestructiveButton').find((b) => b.props.label === 'Benim aracım değildi')!;
+    expect(deny.props.confirmMessage).toEqual(expect.stringContaining('istatistiklere girmez'));
+    press(deny)();
+    expect(actions.onSetConfirmed).toHaveBeenLastCalledWith(expect.objectContaining({ id: 4 }), false);
+  });
+
   it('no next trip: no merge; with next: merge with that trip', () => {
     expect(labels(section(trip(), null, false).els)).not.toContain('Sonraki yolculukla birleştir');
     const next = trip({ id: 9, startedAt: t0 + 3_600_000, endedAt: t0 + 4_000_000 });

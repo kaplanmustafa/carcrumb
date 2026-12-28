@@ -45,7 +45,7 @@ export const fr: Dictionary = {
     'Grâce aux données Mouvements et forme, CarCrumb distingue la conduite du moment où vous descendez de voiture et commencez à marcher ; avec les pas et les changements d’étage, il reconnaît aussi le stationnement dans un parking couvert. Ces données sont traitées uniquement sur cet iPhone.',
   'permission.always.title': 'Enregistrement en arrière-plan',
   'permission.always.explanation':
-    'Pour que vos trajets et votre emplacement soient enregistrés automatiquement sans ouvrir l’app, CarCrumb doit toujours pouvoir accéder à votre position. Le GPS n’est activé que pendant la conduite ; le reste du temps, CarCrumb utilise les mises à jour de position à faible consommation d’iOS. Vous ferez votre choix dans la fenêtre suivante.',
+    'Pour que vos trajets et votre emplacement soient enregistrés automatiquement sans ouvrir l’app, CarCrumb doit toujours pouvoir accéder à votre position. Le GPS n’est activé que lorsqu’un trajet en voiture possible est détecté ; le reste du temps, CarCrumb utilise les mises à jour de position à faible consommation d’iOS. Vous ferez votre choix dans la fenêtre suivante.',
   'permission.notifications.title': 'Notification de stationnement',
   'permission.notifications.explanation':
     'Quand CarCrumb enregistre votre emplacement, il vous envoie une courte notification. Comme elle peut apparaître sur l’écran verrouillé, elle ne contient ni adresse ni position. Vous pouvez désactiver les notifications à tout moment dans Réglages.',
@@ -139,6 +139,7 @@ export const fr: Dictionary = {
   'edit.removeUnlinked.confirm': 'Supprimer',
   'edit.markUncertain.title': 'Marquer le trajet comme incertain ?',
   'edit.markUncertain.message': 'Ce trajet sort des statistiques et son emplacement enregistré est supprimé.',
+  'edit.markUncertain.messageRecovered': 'Ce trajet est marqué comme incertain et ne compte pas dans les statistiques ; son emplacement enregistré, s’il existe, est supprimé.',
   'edit.markUncertain.confirm': 'Marquer incertain',
   'edit.split': 'Diviser le trajet',
   'edit.merge': 'Fusionner avec le trajet suivant',
@@ -276,6 +277,7 @@ export const fr: Dictionary = {
   'diag.engine.gpsActive': 'GPS activé',
   'diag.engine.gpsRequested': 'GPS demandé',
   'diag.engine.geofence': 'Géorepérage du stationnement',
+  'diag.engine.restGeofence': 'Géorepérage du lieu de repos',
   'diag.engine.carLink': 'Connexion au véhicule',
   'diag.engine.audioRoute': 'Sortie audio',
   'diag.engine.knownCar': 'Appareil enregistré connecté',

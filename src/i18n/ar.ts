@@ -44,7 +44,7 @@ export const ar: Dictionary = {
     'باستخدام بيانات الحركة واللياقة، يميّز CarCrumb بين قيادتك ونزولك من السيارة وبدء المشي، ويتعرّف من الخطوات وتغيّر الطوابق على الركن في مواقف السيارات المغلقة أيضًا. تُعالَج هذه البيانات على هذا الـ iPhone فقط.',
   'permission.always.title': 'التسجيل في الخلفية',
   'permission.always.explanation':
-    'لكي تُحفظ رحلاتك ومكان ركنك تلقائيًا دون فتح التطبيق، يحتاج CarCrumb إلى الوصول إلى موقعك دائمًا. لا يعمل GPS إلا أثناء القيادة، وفي باقي الوقت تُستخدم إشعارات الموقع منخفضة الطاقة في iOS. يمكنك تحديد اختيارك في النافذة التالية.',
+    'لكي تُحفظ رحلاتك ومكان ركنك تلقائيًا دون فتح التطبيق، يحتاج CarCrumb إلى الوصول إلى موقعك دائمًا. لا يعمل GPS إلا عند رصد قيادة محتملة، وفي باقي الوقت تُستخدم إشعارات الموقع منخفضة الطاقة في iOS. يمكنك تحديد اختيارك في النافذة التالية.',
   'permission.notifications.title': 'إشعار الركن',
   'permission.notifications.explanation':
     'عندما يحفظ CarCrumb مكان ركنك، يرسل إليك إشعارًا قصيرًا. ولأنه قد يظهر على شاشة القفل، لا يتضمن الإشعار عنوانًا أو موقعًا. يمكنك إيقاف الإشعارات من الإعدادات في أي وقت.',
@@ -142,6 +142,7 @@ export const ar: Dictionary = {
   'edit.removeUnlinked.confirm': 'حذف الركن',
   'edit.markUncertain.title': 'وضع علامة «غير مؤكدة» على الرحلة؟',
   'edit.markUncertain.message': 'تُستبعد هذه الرحلة من الإحصاءات ويُحذف مكان الركن المحفوظ.',
+  'edit.markUncertain.messageRecovered': 'تُوضع على هذه الرحلة علامة «غير مؤكدة» ولا تُحتسب في الإحصاءات؛ ويُحذف مكان الركن المحفوظ إن وُجد.',
   'edit.markUncertain.confirm': 'جعلها غير مؤكدة',
   'edit.split': 'تقسيم الرحلة',
   'edit.merge': 'دمج مع الرحلة التالية',
@@ -279,6 +280,7 @@ export const ar: Dictionary = {
   'diag.engine.gpsActive': 'GPS مفعّل',
   'diag.engine.gpsRequested': 'GPS مطلوب',
   'diag.engine.geofence': 'السياج الجغرافي للركن',
+  'diag.engine.restGeofence': 'سياج مكان الانتظار',
   'diag.engine.carLink': 'الاتصال بالسيارة',
   'diag.engine.audioRoute': 'مخرج الصوت',
   'diag.engine.knownCar': 'جهاز سيارة محفوظ متصل',

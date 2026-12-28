@@ -490,7 +490,7 @@ final class ManualTripRuleTests: XCTestCase {
     XCTAssertEqual(ManualEdits.manualParkingTrip(newest: closed, now: end.addingTimeInterval(-3600)), .success(4),
                    "end after now (clock jump) binds")
     XCTAssertEqual(ManualEdits.manualParkingTrip(newest: trip(4, 0, 600, .uncertain), now: end), .success(nil))
-    XCTAssertEqual(ManualEdits.manualParkingTrip(newest: trip(4, 0, 600, .recovered), now: end), .success(4))
+    XCTAssertEqual(ManualEdits.manualParkingTrip(newest: trip(4, 0, 600, .recovered), now: end), .success(nil), "not confirmed")
     XCTAssertEqual(ManualEdits.manualParkingTrip(newest: trip(4, 0, nil), now: end), .failure(.tripOpen))
     XCTAssertEqual(ManualEdits.manualParkingTrip(newest: nil, now: end), .success(nil))
   }

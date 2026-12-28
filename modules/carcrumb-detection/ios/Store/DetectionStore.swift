@@ -53,6 +53,15 @@ public protocol DetectionStore: AnyObject {
   /// (`tripId = NULL`): it was not written as an unlinked park (rule 1 would refuse a high one),
   /// so it keeps its meaning as a normal park.
   func abandonOpenTrips(except tripID: Int64?) throws
+  /// "Kurtarma" (docs/DECISIONS.md): writes trips found in the motion history as closed rows
+  /// with status `recovered`, source `auto` and no route, park or distance, in ONE transaction.
+  /// `detectedAt = startedAt`: detection never opened them, and the column is not the time of the
+  /// recovery. Candidates overlapping a trip recorded before this call
+  /// (`MissedTripFinder.excluding`, an open trip lasts until `now`) are skipped, checked inside
+  /// the transaction, so repeating a call adds nothing. Listed by start time
+  /// (`ManualEdits.manualTripListKey`). Returns the new ids, oldest trip first. Not buffered:
+  /// throws `.unavailable` before the first unlock (the engine scans again later).
+  func saveRecoveredTrips(_ trips: [TripInterval], now: Date) throws -> [Int64]
 
   // MARK: Route (RouteSampling.swift)
 
@@ -97,7 +106,7 @@ public protocol DetectionStore: AnyObject {
   /// Newest first by write order (row id), not by `startedAt`: the device clock can jump,
   /// write order cannot (same reasoning as `ParkingPolicy`). The second part of a split is
   /// listed right after its original (list key, `ManualEdits.listKeyAfter`), not at the top;
-  /// a manually added trip is listed by its start time (`ManualEdits.manualTripListKey`).
+  /// a manually added or recovered trip is listed by its start time (`ManualEdits.manualTripListKey`).
   func trips(limit: Int) throws -> [StoredTrip]
 
   // MARK: Manual edits (ManualEdits.swift; docs/DECISIONS.md "Manuel düzeltmeler")
@@ -109,7 +118,7 @@ public protocol DetectionStore: AnyObject {
   // truncated afterwards (`secure_delete` zeroes the freed content). The result carries the
   // current park after the edit, so the engine can move the geofence.
 
-  /// "Bu benim aracımdı" (`true`): uncertain → confirmed; no park is written retroactively,
+  /// "Bu benim aracımdı" (`true`): uncertain / recovered → confirmed; no park is written retroactively,
   /// but the trip's unlinked park (if any) becomes a normal park, so the geofence moves to it
   /// when it is the newest (`ManualEditResult.geofenceParkingChanged`).
   /// "Benim aracım değildi" (`false`): → uncertain, and the trip's park is deleted, also when the trip
@@ -120,11 +129,11 @@ public protocol DetectionStore: AnyObject {
   /// The user's park point: a high-confidence park with source `manual`, parked at `now`.
   /// Attached trip (it then replaces that trip's automatic park), docs/DECISIONS.md "Elle park
   /// bağı":
-  /// - `tripID` nil: the newest trip when it is closed, not uncertain and ended within the
+  /// - `tripID` nil: the newest trip when it is closed, confirmed and ended within the
   ///   last 12 h, else no trip (`ManualEdits.manualParkingTrip(newest:now:)`); `tripOpen`
   ///   when the newest trip is open.
   /// - `tripID` given: that trip, which must exist (`tripNotFound`), be closed (`tripOpen`),
-  ///   not uncertain and the newest in list order (`notNewestTrip`); no time window
+  ///   confirmed and the newest in list order (`notNewestTrip`); no time window
   ///   (`ManualEdits.manualParkingTrip(requested:newest:)`).
   /// `ParkingPolicy` applies (rule 5 + keep last 3). Coordinates are validated first.
   @discardableResult
@@ -209,8 +218,8 @@ extension DetectionStore {
 public enum StoredTripStatus: String, Codable, Sendable, CaseIterable {
   case confirmed
   case uncertain
-  /// Reconstructed from Core Motion history at launch (no route). Not written yet: the
-  /// recovery flow (docs/DECISIONS.md, "Kurtarma") comes in a later step.
+  /// Reconstructed from Core Motion history (docs/DECISIONS.md "Kurtarma", `saveRecoveredTrips`):
+  /// no route, out of statistics until the user confirms it.
   case recovered
 
   public init(_ status: TripStatus) {
@@ -287,7 +296,8 @@ public struct StoredParking: Equatable, Codable, Sendable {
   public var source: ParkingSource
   /// The park belongs to an `uncertain` trip ("Olası park (araç bağlantısı yok)"). Not a
   /// column: derived on every read from the trip's status, so confirming the trip
-  /// ("Bu benim aracımdı") clears it. Unlinked parks never carry the geofence.
+  /// ("Bu benim aracımdı") clears it. The newest park owns the park geofence, also an
+  /// unlinked one, then as a wake source only (22 Dec 2026, `ParkingPolicy.geofenceParking`).
   public var unlinked: Bool
 
   // Column names (SQL) differ only for the trip reference. `unlinked` is a computed column
@@ -463,6 +473,20 @@ public final class InMemoryDetectionStore: DetectionStore {
     }
   }
 
+  public func saveRecoveredTrips(_ trips: [TripInterval], now: Date) throws -> [Int64] {
+    let candidates = trips.filter { $0.start < $0.end }.sorted { $0.start < $1.start }
+    let known = tripRows.map { TripInterval(start: $0.startedAt, end: $0.endedAt ?? max(now, $0.startedAt)) }
+    return MissedTripFinder.excluding(candidates, known: known).map { trip in
+      let key = listKey(forStart: trip.start)
+      let id = nextTripID
+      nextTripID += 1
+      if let key { listKeys[id] = key }
+      tripRows.append(StoredTrip(
+        id: id, startedAt: trip.start, detectedAt: trip.start, endedAt: trip.end, status: .recovered))
+      return id
+    }
+  }
+
   @discardableResult
   public func appendRoutePoints(_ points: [RoutePoint], tripID: Int64, maxPoints: Int) throws -> RouteAppendResult {
     guard let i = tripRows.firstIndex(where: { $0.id == tripID }) else { return RouteAppendResult(storedCount: 0, thinCount: 0) }
@@ -579,10 +603,25 @@ public final class InMemoryDetectionStore: DetectionStore {
   // Not transactional by nature: every check runs before the first mutation, so a refused
   // edit leaves everything untouched (the SQLite store gets that from its transaction).
 
-  /// List key (SQL: `COALESCE(listOrder, id)`); only split parts and manual trips have an explicit one.
+  /// List key (SQL: `COALESCE(listOrder, id)`); only split parts, manual and recovered trips have an explicit one.
   private var listKeys: [Int64: Double] = [:]
 
   private func listKey(_ id: Int64) -> Double { listKeys[id] ?? Double(id) }
+
+  /// `ManualEdits.manualTripListKey` for a trip about to be inserted.
+  private func listKey(forStart startedAt: Date) -> Double? {
+    // SQL twin: WHERE startedAt < ? ORDER BY startedAt DESC, key DESC, id DESC LIMIT 1.
+    let previous = tripRows.filter { $0.startedAt < startedAt }.max { a, b in
+      (a.startedAt, listKey(a.id), a.id) < (b.startedAt, listKey(b.id), b.id)
+    }
+    let keys = tripRows.map { listKey($0.id) }
+    let previousKey = previous.map { listKey($0.id) }
+    return ManualEdits.manualTripListKey(
+      previousKey: previousKey,
+      previousIsNewest: previous != nil && tripsNewestFirst().first?.id == previous?.id,
+      nextKeyAfterPrevious: previousKey.flatMap { k in keys.filter { $0 > k }.min() },
+      minimumKey: keys.min())
+  }
 
   /// SQL twin: `ORDER BY COALESCE(listOrder, id) DESC, id DESC`.
   private func tripsNewestFirst() -> [StoredTrip] {
@@ -608,7 +647,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     if !confirmed && tripRows[i].source == .manual { throw ManualEditError.manualTrip }
     let before = try parks()
     if confirmed {
-      if tripRows[i].status == .uncertain { tripRows[i].status = .confirmed }
+      tripRows[i].status = .confirmed
     } else {
       // Also for an already uncertain trip: "Benim aracım değildi" deletes its unlinked park.
       removeParking(ofTrip: tripID)
@@ -641,17 +680,7 @@ public final class InMemoryDetectionStore: DetectionStore {
       throw ManualEditError.tripOverlap
     }
     let before = try parks()
-    // SQL twin: WHERE startedAt < ? ORDER BY startedAt DESC, key DESC, id DESC LIMIT 1.
-    let previous = tripRows.filter { $0.startedAt < startedAt }.max { a, b in
-      (a.startedAt, listKey(a.id), a.id) < (b.startedAt, listKey(b.id), b.id)
-    }
-    let keys = tripRows.map { listKey($0.id) }
-    let previousKey = previous.map { listKey($0.id) }
-    let key = ManualEdits.manualTripListKey(
-      previousKey: previousKey,
-      previousIsNewest: previous != nil && tripsNewestFirst().first?.id == previous?.id,
-      nextKeyAfterPrevious: previousKey.flatMap { k in keys.filter { $0 > k }.min() },
-      minimumKey: keys.min())
+    let key = listKey(forStart: startedAt)
     let id = nextTripID
     nextTripID += 1
     if let key { listKeys[id] = key }
@@ -664,6 +693,8 @@ public final class InMemoryDetectionStore: DetectionStore {
   @discardableResult
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
+    let trip = tripRows[i]
+    let wasNewest = tripsNewestFirst().first?.id == tripID
     let before = try parks()
     removeParking(ofTrip: tripID)
     routeRows[tripID] = nil
@@ -671,7 +702,10 @@ public final class InMemoryDetectionStore: DetectionStore {
     listKeys[tripID] = nil
     tripDevices[tripID] = nil
     tripRows.remove(at: i)
-    return .make(tripID: tripID, before: before, after: try parks())
+    var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
+    result.deletedTrip = trip.endedAt.map { TripInterval(start: trip.startedAt, end: $0) }
+    result.deletedNewestTrip = wasNewest
+    return result
   }
 
   @discardableResult

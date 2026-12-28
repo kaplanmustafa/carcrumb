@@ -84,6 +84,7 @@ export function diagnosticsGroups(d: Diagnostics): DiagGroup[] {
         { label: t('diag.engine.gpsActive'), value: yesNo(e.gpsActive) },
         { label: t('diag.engine.gpsRequested'), value: yesNo(e.gpsRequested), warn: gpsPending },
         { label: t('diag.engine.geofence'), value: yesNo(e.geofenceActive) },
+        { label: t('diag.engine.restGeofence'), value: yesNo(e.restGeofenceActive) },
         { label: t('diag.engine.carLink'), value: yesNo(e.carLinkConnected) },
         { label: t('diag.engine.audioRoute'), value: routeLabels[d.carLink.route] },
         { label: t('diag.engine.knownCar'), value: yesNo(d.carLink.knownCarConnected) },

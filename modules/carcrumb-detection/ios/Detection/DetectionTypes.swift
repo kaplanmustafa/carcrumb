@@ -50,7 +50,7 @@ public enum TripStatus: String, Codable, Sendable {
   case confirmed
   /// No car link during the trip (bus, taxi, someone else's car). Out of statistics until the
   /// user confirms it. Writes a park only on a park confirmation (walking + distance), and
-  /// then only a LOW one that does not move the geofence ("Bağlantısız park", 20 Dec 2026).
+  /// then only a LOW one, whose geofence is a wake source only ("Bağlantısız park", 22 Dec 2026).
   case uncertain
 }
 
@@ -97,7 +97,7 @@ public struct DetectionConfig: Equatable, Sendable {
   public var weakGpsWindow: TimeInterval = 30
   /// Safety net ("GPS'siz park", 21 Dec 2026): an unlinked trip whose MAYBE_PARKED timeout is
   /// reached with at least this much cumulative walking since the walking start writes a LOW
-  /// "Olası park" (uncertain trip, no geofence) instead of no park.
+  /// "Olası park" (uncertain trip, wake-only geofence) instead of no park.
   public var timeoutWalkPark: TimeInterval = 60
   /// CMPedometer steps → walking time ("GPS'siz park"): Δsteps / this, capped by the time since
   /// the previous step update, so a late or bunched update never adds phantom time.

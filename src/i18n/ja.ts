@@ -44,7 +44,7 @@ export const ja: Dictionary = {
     'モーションとフィットネスのデータを使って、CarCrumbは運転中か、車を降りて歩き始めたかを区別します。歩数や階の変化から、屋内駐車場での駐車も判断します。このデータはこのiPhone上でのみ処理されます。',
   'permission.always.title': 'バックグラウンドでの記録',
   'permission.always.explanation':
-    'アプリを開かなくても移動と駐車位置が自動で保存されるように、CarCrumbは位置情報に常にアクセスする必要があります。GPSは運転中のみオンになり、それ以外はiOSの省電力な位置情報通知を使います。次の画面で選択できます。',
+    'アプリを開かなくても移動と駐車位置が自動で保存されるように、CarCrumbは位置情報に常にアクセスする必要があります。GPSは運転の可能性を検知したときのみオンになり、それ以外はiOSの省電力な位置情報通知を使います。次の画面で選択できます。',
   'permission.notifications.title': '駐車の通知',
   'permission.notifications.explanation':
     'CarCrumbが駐車位置を保存すると、短い通知が届きます。ロック画面に表示されることがあるため、通知には住所や位置情報は含まれません。通知は「設定」でいつでもオフにできます。',
@@ -137,6 +137,7 @@ export const ja: Dictionary = {
   'edit.removeUnlinked.confirm': '駐車を削除',
   'edit.markUncertain.title': 'この移動を「不確か」にしますか？',
   'edit.markUncertain.message': 'この移動は統計から外れ、保存済みの駐車位置は削除されます。',
+  'edit.markUncertain.messageRecovered': 'この移動は「不確か」となり、統計には含まれません。保存済みの駐車位置がある場合は削除されます。',
   'edit.markUncertain.confirm': '「不確か」にする',
   'edit.split': '移動を分割',
   'edit.merge': '次の移動と結合',
@@ -274,6 +275,7 @@ export const ja: Dictionary = {
   'diag.engine.gpsActive': 'GPSオン',
   'diag.engine.gpsRequested': 'GPS要求中',
   'diag.engine.geofence': '駐車ジオフェンス',
+  'diag.engine.restGeofence': '待機場所ジオフェンス',
   'diag.engine.carLink': '車との接続',
   'diag.engine.audioRoute': 'オーディオ出力',
   'diag.engine.knownCar': '登録済みの車のデバイスに接続',

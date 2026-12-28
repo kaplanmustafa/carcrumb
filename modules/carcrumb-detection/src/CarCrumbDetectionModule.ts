@@ -66,7 +66,7 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
   // database transaction; on success the park geofence follows the current park. Only closed
   // trips can be edited. Rejections: `ManualEditErrorCode` (nothing changed).
   /**
-   * true: "Bu benim aracımdı" (uncertain → confirmed; counts in statistics; no park is
+   * true: "Bu benim aracımdı" (uncertain / recovered → confirmed; counts in statistics; no park is
    * written retroactively; its unlinked park becomes a normal park; the park geofence already
    * follows the newest park). false: "Benim aracım değildi" (→ uncertain; the trip's park is
    * deleted, also the unlinked park of an already uncertain trip). true on a confirmed trip:
@@ -79,11 +79,11 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    * only a later trip's park does. Keeps the last 3 parks. Rejects with ERR_TRIP_OPEN while
    * driving, ERR_INVALID_COORDINATE for an invalid point. The coordinates are never logged.
    * Trip binding (docs/DECISIONS.md "Elle park bağı"; `result.tripId`):
-   * - `tripId` omitted / null: the newest trip, only if it is closed, not uncertain and ended
+   * - `tripId` omitted / null: the newest trip, only if it is closed, confirmed and ended
    *   within the last 12 h (it then replaces that trip's park); otherwise no trip (an older
    *   trip's park is kept).
    * - `tripId` given (pin sheet right after addManualTrip): that trip, no 12 h limit. It must
-   *   exist (ERR_TRIP_NOT_FOUND), be closed (ERR_TRIP_OPEN), not be uncertain and be the newest
+   *   exist (ERR_TRIP_NOT_FOUND), be closed (ERR_TRIP_OPEN), be confirmed and be the newest
    *   trip in list order (ERR_NOT_NEWEST_TRIP); ERR_INVALID_ARGUMENT for a non-integer id.
    */
   setManualParking(latitude: number, longitude: number, tripId?: number | null): Promise<ManualEditResult>;

@@ -135,6 +135,12 @@ final class TraceRecorder {
     write(TraceRecord(time: now, route: route), at: now)
   }
 
+  /// liveUpdates `stationary` changed ("Bekleme çemberi" evidence); no location data.
+  func recordLiveStationary(_ stationary: Bool, at now: Date) {
+    guard isRecording(now: now) else { return }
+    write(TraceRecord(time: now, liveStationary: stationary), at: now)
+  }
+
   /// Application Support/traces if it exists (no creation).
   static func existingDirectory() -> URL? {
     guard let base = try? FileManager.default.url(

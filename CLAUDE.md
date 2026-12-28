@@ -43,7 +43,7 @@ Birleştirme öncesi her zaman `/review` çalıştır. Alt ajanlar başka alt aj
 ## Değişmez kurallar
 - Arka plan algılama mantığı JS'e taşınmaz. SQLite'a yalnızca Swift yazar.
 - Durum makinesi saf fonksiyon: `reduce(state, event, now) -> (state, [Effect])`.
-- GPS yalnızca sürüş sırasında açık; uyandırıcılar: önemli konum değişikliği, CLVisit, en son yazılan park noktası (yüksek ya da düşük güvenli) etrafında ~150 m geofence.
+- GPS yalnızca sürüş sırasında açık; uyandırıcılar: önemli konum değişikliği, CLVisit, en son yazılan park noktası (yüksek ya da düşük güvenli) etrafında ~150 m geofence; park yoksa ya da ~1 km'den uzaksa telefonun durduğu yerde yalnızca uyandıran bekleme çemberi (28 Aralık 2026).
 - Park noktası = `automotive → walking` geçiş anındaki tampon konumu (son ~60 sn), son GPS noktası değil.
 - Trafikte duruş park sayılmaz; park için yürüme + duruş noktasından 30–50 m uzaklaşma gerekir.
 - Düşük güvenli park kaydı yüksek güvenlinin üzerine yazılmaz; son 3 park noktası tutulur.

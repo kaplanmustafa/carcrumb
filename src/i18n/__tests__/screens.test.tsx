@@ -103,6 +103,7 @@ const diagnostics = (authorization: Diagnostics['location']['authorization']): D
     gpsActive: false,
     gpsRequested: true,
     geofenceActive: true,
+    restGeofenceActive: false,
     carLinkConnected: false,
     traceRecording: true,
   },

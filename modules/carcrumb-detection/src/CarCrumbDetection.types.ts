@@ -63,7 +63,10 @@ export type Diagnostics = {
     gpsActive: boolean;
     /** The state machine wants GPS; true while gpsActive is false means a restart is pending. */
     gpsRequested: boolean;
+    /** Park geofence. */
     geofenceActive: boolean;
+    /** Rest geofence ("Bekleme çemberi", docs/DECISIONS.md): wake source only, never a park. */
+    restGeofenceActive: boolean;
     /** Car link level: CarPlay (`.carAudio`) or an accepted car Bluetooth device in the route. */
     carLinkConnected: boolean;
     /** "Sensör kaydı" switch is on right now (any build; see getTraceRecording()). */
@@ -210,7 +213,7 @@ export type ManualEditResult = {
  *   than 60 s in the future, a duration over 24 h, a start before 2000, or a distance that is not
  *   null / finite / 0...2_000_000 m,
  * - ERR_TRIP_OVERLAP: addManualTrip's interval overlaps another trip (touching endpoints are fine),
- * - ERR_NOT_NEWEST_TRIP: setManualParking got a tripId that is uncertain or not the newest trip,
+ * - ERR_NOT_NEWEST_TRIP: setManualParking got a tripId that is not confirmed or not the newest trip,
  * - ERR_MANUAL_TRIP: splitTrip / mergeTrips / setTripConfirmed(false) on a manually added trip,
  * - ERR_INVALID_ARGUMENT: a trip id that is not a non-negative integer,
  * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
@@ -234,7 +237,8 @@ export type ManualEditErrorCode =
  * Mirrors `StoredTripStatus` in Swift; 'open' = trip in progress (no status yet).
  * 'uncertain' = no car link (bus, taxi): out of statistics until confirmed; may have one
  * low-confidence, unlinked park (`ParkingRecord.unlinked`).
- * 'recovered' = reconstructed from motion history without a route (not produced yet).
+ * 'recovered' = a missed trip found later in the motion history (docs/DECISIONS.md "Kurtarma"): no
+ * route, park or distance; out of statistics until confirmed (setTripConfirmed).
  */
 export type TripStatusName = 'confirmed' | 'uncertain' | 'recovered' | 'open';
 

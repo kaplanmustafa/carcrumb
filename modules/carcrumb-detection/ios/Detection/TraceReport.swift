@@ -288,6 +288,8 @@ private struct Builder {
         add("route", "Ses yolu (\(route.reason.rawValue)): araç bağlantısı \(link)\(known); çıkış: \(out)")
       }
       lastRoute = (route.carLink, route.knownCarConnected, outputs)
+    case .liveStationary:
+      break
     }
   }
 

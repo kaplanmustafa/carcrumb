@@ -8,6 +8,7 @@ const base: Diagnostics = {
     gpsActive: true,
     gpsRequested: true,
     geofenceActive: false,
+    restGeofenceActive: false,
     carLinkConnected: true,
     traceRecording: true,
   },
@@ -92,6 +93,12 @@ describe('diagnosticsGroups', () => {
     expect(row(on, 'Motor', 'Kayıtlı araç cihazı bağlı').value).toBe('Evet');
     const labels = group(on, 'Motor').rows.map((r) => r.label);
     expect(labels.indexOf('Kayıtlı araç cihazı bağlı')).toBe(labels.indexOf('Ses çıkışı') + 1);
+  });
+
+  it('"Bekleme çemberi" follows restGeofenceActive', () => {
+    expect(row(base, 'Motor', 'Bekleme çemberi').value).toBe('Hayır');
+    const on = { ...base, engine: { ...base.engine, restGeofenceActive: true } };
+    expect(row(on, 'Motor', 'Bekleme çemberi').value).toBe('Evet');
   });
 
   it('never contains coordinates (only labels and Turkish values)', () => {
