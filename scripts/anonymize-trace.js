@@ -12,8 +12,10 @@
  *   around the synthetic point 41.0 / -40.0 (open Atlantic). Distances between points are
  *   kept (to well under a metre over a city-sized area), so the state machine replays the
  *   same way; the real place and the real road shape's orientation are gone.
+ *   Also nested ones, e.g. `shortTrip.evidence.park` ("Çok kısa yolculuk", 28 Dec 2026).
  * - Time: every epoch-seconds value (1e9..1e10) is shifted by a random whole number of days
- *   (30..400), so intervals and time of day stay, the real date does not.
+ *   (30..400), so intervals and time of day stay, the real date does not
+ *   (also nested: `shortTrip.evidence` `session`, `startedAt`, `endedAt`).
  * - Devices (route records, 20 Dec 2026): every `name` field (Bluetooth device name, e.g.
  *   "Ahmet's CarPlay") is deleted. Every `uid` field (Bluetooth device id, a MAC address
  *   like "AA:BB:CC:DD:EE:FF-tacl") is replaced by "dev-" + a hash that is stable within this

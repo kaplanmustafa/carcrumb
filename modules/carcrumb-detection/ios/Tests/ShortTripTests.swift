@@ -28,6 +28,8 @@ final class ShortTripTests: XCTestCase {
     var gate = ShortTripGate()
     var history: [MotionHistoryEntry] = []
     var steps: Int? = 40
+    var stepsDuring: Int? = 0
+    var deleted: [TripInterval] = []
     var motionAvailable = true
     var answersAtOnce = true
     var queries: [(generation: Int, now: Date)] = []
@@ -40,8 +42,10 @@ final class ShortTripTests: XCTestCase {
       let step = gate.admit(event, state: state, now: now, motionAvailable: motionAvailable)
       if step == .hold { return }
       if step == .holdAndQuery { return query(now) }
+      let wasResting = state.isResting
       let (next, fx) = reducer.reduce(state, event, now: now)
       state = next
+      if !wasResting, next.isResting { gate.reset() }
       effects += fx
       if step == .reduceAndQuery { query(now) }
     }
@@ -54,10 +58,10 @@ final class ShortTripTests: XCTestCase {
 
     mutating func answer(_ generation: Int, asked: Date, now: Date) {
       guard gate.isCurrent(generation), case let .maybeDriving(since, _, departure) = state, let departure else { return }
-      let evidence = ShortTripFinder.drive(in: history, after: departure.parkedAt, now: asked).flatMap {
+      let evidence = ShortTripFinder.drive(in: history, after: departure.parkedAt, deleted: deleted, now: asked).flatMap {
         ShortTripFinder.evidence(
           drive: $0, session: since, departure: departure, fixes: gate.fixes, hadCarLink: gate.linkSeen,
-          steps: gate.linkSeen ? nil : steps, timedOut: gate.isHolding)
+          steps: steps, stepsDuring: stepsDuring, timedOut: gate.isHolding)
       }
       guard gate.answer(generation) else { return }
       if let evidence { process(.shortTrip(evidence), now: now) }
@@ -106,7 +110,7 @@ final class ShortTripTests: XCTestCase {
   }
 
   func testWithCarLinkTheTripIsConfirmedAndTheParkStaysLow() {
-    var sim = Sim(history: Self.driveHome, steps: 0) // no steps needed
+    var sim = Sim(history: Self.driveHome)
     sim.send(.carLink(connected: true), 30)
     sim.send(.location(Self.fix(north: 400, at: 95)), 95)
     sim.send(.motion(.walking, startedAt: Self.at(90)), 100) // still connected: no park yet
@@ -137,7 +141,7 @@ final class ShortTripTests: XCTestCase {
   }
 
   func testLostCarLinkNeedsNoWalkingAtTheTimeout() {
-    var sim = Sim(history: [Self.entry(0, .automotive), Self.entry(90, .stationary)])
+    var sim = Sim(history: [Self.entry(0, .automotive), Self.entry(90, .stationary)], steps: 0)
     sim.send(.carLink(connected: true), 30)
     sim.send(.location(Self.fix(north: 400, at: 95)), 95)
     sim.send(.carLink(connected: false), 100)
@@ -155,10 +159,10 @@ final class ShortTripTests: XCTestCase {
   }
 
   private func assertNotRecorded(
-    _ history: [MotionHistoryEntry], steps: Int? = 40, home: Double = 400, accuracy: Double = 8,
+    _ history: [MotionHistoryEntry], steps: Int? = 40, stepsDuring: Int? = 0, deleted: [TripInterval] = [], home: Double = 400, accuracy: Double = 8,
     file: StaticString = #filePath, line: UInt = #line
   ) {
-    var sim = Sim(history: history, steps: steps)
+    var sim = Sim(history: history, steps: steps, stepsDuring: stepsDuring, deleted: deleted)
     driveToHome(&sim, home: home, accuracy: accuracy)
     sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
     sim.tick(from: 120, through: 330)
@@ -211,6 +215,161 @@ final class ShortTripTests: XCTestCase {
     XCTAssertTrue(sim.queries.isEmpty)
   }
 
+  // MARK: False automotive pieces
+
+  func testScatteredFalseAutomotiveOnAWalkOrRideDoesNotAddUp() {
+    for activity in [MotionActivity.walking, .cycling, .running] {
+      // 4 × 20 s automotive, 30 s on foot / bike in between.
+      assertNotRecorded([
+        Self.entry(-600, activity), Self.entry(-90, .automotive), Self.entry(-70, activity),
+        Self.entry(-40, .automotive), Self.entry(-20, activity), Self.entry(10, .automotive), Self.entry(30, activity),
+        Self.entry(60, .automotive), Self.entry(80, activity), Self.entry(90, .walking),
+      ])
+    }
+  }
+
+  func testLowConfidencePieceDoesNotRestartThePedestrianCount() {
+    XCTAssertNil(ShortTripFinder.drive(in: [
+      Self.entry(0, .automotive), Self.entry(40, .walking), Self.entry(55, .automotive, low: true),
+      Self.entry(57, .walking), Self.entry(72, .automotive), Self.entry(112, .walking),
+    ], after: Self.at(-1200), now: Self.at(120)))
+  }
+
+  func testWalkingBeforeARealDriveOnlyCutsWhatIsBeforeIt() {
+    let drive = ShortTripFinder.drive(in: [
+      Self.entry(-100, .automotive), Self.entry(-80, .walking), Self.entry(0, .automotive), Self.entry(90, .walking),
+    ], after: Self.at(-1200), now: Self.at(100))
+    XCTAssertEqual(drive, ShortTripFinder.Drive(start: Self.at(0), end: Self.at(90), walkedAfter: true))
+  }
+
+  func testRedLightIsBridged() {
+    for (activity, low) in [(MotionActivity.stationary, false), (.unknown, false), (.walking, true)] {
+      let drive = ShortTripFinder.drive(in: [
+        Self.entry(0, .automotive), Self.entry(35, activity, low: low), Self.entry(80, .automotive), Self.entry(110, .walking),
+      ], after: Self.at(-1200), now: Self.at(120))
+      XCTAssertEqual(drive, ShortTripFinder.Drive(start: Self.at(0), end: Self.at(110), walkedAfter: true), "\(activity)")
+    }
+    // A confident walking report below 30 s is bridged too, 30 s is not.
+    func start(walk: TimeInterval) -> Date? {
+      ShortTripFinder.drive(in: [
+        Self.entry(0, .automotive), Self.entry(60, .walking), Self.entry(60 + walk, .automotive), Self.entry(200, .walking),
+      ], after: Self.at(-1200), now: Self.at(210))?.start
+    }
+    XCTAssertEqual(start(walk: 29), Self.at(0))
+    XCTAssertEqual(start(walk: 30), Self.at(90))
+  }
+
+  func testStepsAtWalkingPaceDuringTheDriveRejectIt() {
+    assertNotRecorded(Self.driveHome, stepsDuring: 90) // 1 step/s for 90 s
+    for steps in [89, nil] {
+      var sim = Sim(history: Self.driveHome, stepsDuring: steps)
+      driveToHome(&sim)
+      sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+      assertShortTrip(sim, status: .uncertain)
+    }
+  }
+
+  // MARK: Limits
+
+  private func evidence(
+    north: Double = 400, delay: TimeInterval = 5, hadCarLink: Bool = false, steps: Int? = 40, timedOut: Bool = false
+  ) -> ShortTripEvidence? {
+    ShortTripFinder.evidence(
+      drive: ShortTripFinder.Drive(start: Self.at(0), end: Self.at(90), walkedAfter: true), session: Self.at(30),
+      departure: Self.market, fixes: [Self.fix(north: north, at: 90 + delay)], hadCarLink: hadCarLink,
+      steps: steps, timedOut: timedOut)
+  }
+
+  func testDistanceLimitSubtractsBothAccuracies() {
+    XCTAssertNotNil(evidence(north: 264)) // 250 + 8 + 5 = 263
+    XCTAssertNil(evidence(north: 262))
+  }
+
+  func testParkFixDelayLimit() {
+    XCTAssertNotNil(evidence(delay: 180))
+    XCTAssertNil(evidence(delay: 181))
+    XCTAssertNil(evidence(delay: -1), "taken before the drive ended")
+  }
+
+  func testDriveAgeLimit() {
+    XCTAssertNotNil(ShortTripFinder.drive(in: Self.driveHome, after: Self.at(-1200), now: Self.at(690)))
+    XCTAssertNil(ShortTripFinder.drive(in: Self.driveHome, after: Self.at(-1200), now: Self.at(691)))
+  }
+
+  func testEarlyDecisionNeedsStepsAlsoWithCarLink() {
+    XCTAssertNil(evidence(hadCarLink: true, steps: 9))
+    XCTAssertNotNil(evidence(hadCarLink: true, steps: 10))
+    XCTAssertNotNil(evidence(hadCarLink: true, steps: nil), "no pedometer")
+    XCTAssertNotNil(evidence(hadCarLink: true, steps: 0, timedOut: true))
+    XCTAssertNil(evidence(hadCarLink: false, steps: 0, timedOut: true))
+  }
+
+  func testDeletedTripDoesNotComeBack() {
+    assertNotRecorded(Self.driveHome, deleted: [TripInterval(start: Self.at(-60), end: Self.at(20))])
+    XCTAssertNotNil(ShortTripFinder.drive(
+      in: Self.driveHome, after: Self.at(-1200), deleted: [TripInterval(start: Self.at(-300), end: Self.at(0))],
+      now: Self.at(100)), "a new drive right after a deleted one")
+  }
+
+  // MARK: Sequences
+
+  func testTwoShortTripsInARow() {
+    var sim = Sim(history: Self.driveHome + [Self.entry(400, .automotive), Self.entry(500, .walking)])
+    driveToHome(&sim)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    assertShortTrip(sim, status: .uncertain)
+    XCTAssertEqual(sim.gate.fixes, [], "nothing is kept while resting")
+    sim.effects = []
+
+    sim.send(.wake(.geofenceExit), 420)
+    sim.send(.location(Self.fix(north: 900, at: 505)), 505)
+    sim.send(.motion(.walking, startedAt: Self.at(500)), 520)
+    let point = ParkPoint(location: Self.fix(north: 900, at: 505), confidence: .low, parkedAt: Self.at(500))
+    XCTAssertEqual(sim.state, .parked(point))
+    XCTAssertEqual(sim.effects, [
+      .startGPS, .stopGPS,
+      .beginTrip(startedAt: Self.at(400)),
+      .endTrip(status: .uncertain, endedAt: Self.at(500)),
+      .saveParking(point),
+      .setGeofence(center: point.location, radius: 150),
+    ])
+  }
+
+  func testBackAtTheOldParkBeforeTheDecision() {
+    var sim = Sim(history: Self.driveHome)
+    driveToHome(&sim)
+    sim.send(.location(Self.fix(north: 20, at: 300)), 300)
+    sim.send(.tick, 330)
+    assertNothing(sim)
+  }
+
+  func testRelaunchLosesTheFixesAndANewOneIsEnough() {
+    var sim = Sim(history: Self.driveHome)
+    driveToHome(&sim)
+    sim.gate = ShortTripGate() // new process, restored MAYBE_DRIVING
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    XCTAssertEqual(sim.state.name, "MAYBE_DRIVING", "no fix, no proof")
+    sim.send(.location(Self.fix(north: 400, at: 118)), 118)
+    sim.send(.tick, 125)
+    XCTAssertEqual(sim.state, .parked(
+      ParkPoint(location: Self.fix(north: 400, at: 118), confidence: .low, parkedAt: Self.at(90))))
+  }
+
+  /// Known limit (docs/DECISIONS.md): sitting in the connected car past the timeout.
+  func testSittingInTheConnectedCarPastTheTimeoutIsMissed() {
+    var sim = Sim(history: [Self.entry(0, .automotive), Self.entry(90, .stationary)])
+    sim.send(.carLink(connected: true), 30)
+    sim.send(.location(Self.fix(north: 400, at: 95)), 95)
+    sim.tick(from: 105, through: 330)
+    assertNothing(sim)
+  }
+
+  func testNoFixesAreKeptWithoutMotionPermission() {
+    var sim = Sim(history: Self.driveHome, motionAvailable: false)
+    driveToHome(&sim)
+    XCTAssertEqual(sim.gate.fixes, [])
+  }
+
   // MARK: Red light
 
   func testRedLightThenDrivingOnIsOneNormalTrip() {
@@ -240,6 +399,26 @@ final class ShortTripTests: XCTestCase {
     sim.answer(query.generation, asked: query.now, now: Self.at(113))
     XCTAssertEqual(sim.state, before)
     XCTAssertFalse(sim.effects.contains(where: \.isEndTrip))
+  }
+
+  func testAutomotiveMakesAnEarlyAnswerStale() throws {
+    var sim = Sim(history: Self.driveHome, answersAtOnce: false)
+    driveToHome(&sim)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    let query = try XCTUnwrap(sim.queries.first)
+    sim.send(.motion(.automotive, startedAt: Self.at(111)), 112)
+    sim.answer(query.generation, asked: query.now, now: Self.at(113))
+    XCTAssertEqual(sim.state.name, "MAYBE_DRIVING")
+    XCTAssertEqual(sim.effects, [.startGPS])
+  }
+
+  func testAutomotiveDoesNotCancelTheTimeoutsQuery() throws {
+    var sim = Sim(history: Self.driveHome, answersAtOnce: false)
+    driveToHome(&sim)
+    sim.send(.tick, 330)
+    let query = try XCTUnwrap(sim.queries.first)
+    sim.send(.motion(.automotive, startedAt: Self.at(331)), 332)
+    XCTAssertTrue(sim.gate.isCurrent(query.generation))
   }
 
   func testAnswerAfterAnEditIsDropped() throws {
@@ -321,5 +500,14 @@ final class ShortTripTests: XCTestCase {
     XCTAssertEqual(report.trips.map(\.origin), ["shortTrip"])
     XCTAssertEqual(report.trips.first?.status, "uncertain")
     XCTAssertEqual(report.trips.first?.park?.confidence, "low")
+  }
+}
+
+private extension DetectionState {
+  var isResting: Bool {
+    switch self {
+    case .idle, .parked: return true
+    case .maybeDriving, .driving, .maybeParked: return false
+    }
   }
 }

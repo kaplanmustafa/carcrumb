@@ -148,6 +148,13 @@ public struct DetectionConfig: Equatable, Sendable {
   /// "Çok kısa yolculuk" (28 Dec 2026, `ShortTripFinder`): medium / high confidence automotive
   /// time needed since the last park and trip.
   public var shortTripMinAutomotive: TimeInterval = 60
+  /// "Çok kısa yolculuk": this much confident walking / running / cycling between two automotive
+  /// pieces separates them, so scattered false pieces on a walk or a bike ride do not add up.
+  public var shortTripMaxPedestrianGap: TimeInterval = 30
+  /// "Çok kısa yolculuk": at this many steps per second during the "drive" the user walked
+  /// (walking is ~1.8). Lower values stay possible in a real drive: Core Motion reports its end
+  /// late, so the first steps after getting out fall inside.
+  public var shortTripMaxStepRate: Double = 1.0
   /// "Çok kısa yolculuk": distance (m) from the departure park, both accuracies subtracted.
   public var shortTripMinDistance: Double = 250
   /// "Çok kısa yolculuk": the drive ended at most this long ago.

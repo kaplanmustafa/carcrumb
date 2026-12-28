@@ -6,6 +6,9 @@ import Foundation
 /// while the user walks into a building. Runs only while the state is MAYBE_PARKED, started and
 /// stopped with the altimeter (`startAltimeter` / `stopAltimeter` effects).
 ///
+/// Exception: `queryCount` reads past steps once, without starting updates, to judge a "Çok kısa
+/// yolculuk" (28 Dec 2026) in MAYBE_DRIVING.
+///
 /// Each update carries the cumulative step count since `from`: the walking start of the stop
 /// (`startAltimeter(since:)`; Core Motion keeps step history, so steps before a late walking
 /// report or a relaunch are included and every session of a stop shares the origin); only an

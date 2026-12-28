@@ -329,7 +329,7 @@ public final class DetectionEngine: @unchecked Sendable {
 
   // MARK: Very short trip (docs/DECISIONS.md "Çok kısa yolculuk")
 
-  /// Motion history → steps since the drive ended (unlinked only) → `.shortTrip`. Asynchronous;
+  /// Motion history → steps during and after the drive → `.shortTrip`. Asynchronous;
   /// `finishShortTripQuery` is always reached unless Core Motion never answers, in which case
   /// `ShortTripGate` lets the timeout pass after `shortTripQueryTimeout`.
   private func queryShortTrip(now: Date) {
@@ -341,31 +341,40 @@ public final class DetectionEngine: @unchecked Sendable {
     let after = ends.filter { $0 <= now }.reduce(departure.parkedAt, max)
     let from = max(after, now.addingTimeInterval(-Self.shortTripLookback))
     guard from < now else { return finishShortTripQuery(nil, generation: generation) }
+    let deleted: [TripInterval] = {
+      if case let .ledger(ledger) = missedTripFile.load() { return ledger.deleted }
+      return []
+    }()
     motion.queryMissedTripHistory(from: from, to: now) { [weak self] history in
       guard let self else { return }
       self.queue.async {
         guard self.shortTrip.isCurrent(generation) else { return }
-        guard let drive = ShortTripFinder.drive(in: history ?? [], after: after, now: now, config: self.reducer.config) else {
+        guard let drive = ShortTripFinder.drive(
+          in: history ?? [], after: after, deleted: deleted, now: now, config: self.reducer.config) else {
           return self.finishShortTripQuery(nil, generation: generation)
         }
-        guard !self.shortTrip.linkSeen, PedometerSensor.isAvailable, PedometerSensor.isAuthorized else {
-          return self.judgeShortTrip(drive, steps: nil, generation: generation)
+        guard PedometerSensor.isAvailable, PedometerSensor.isAuthorized else {
+          return self.judgeShortTrip(drive, steps: nil, stepsDuring: nil, generation: generation)
         }
-        self.pedometer.queryCount(from: drive.end, to: Date()) { [weak self] steps in
-          guard let self else { return }
-          self.queue.async { self.judgeShortTrip(drive, steps: steps ?? 0, generation: generation) }
+        self.pedometer.queryCount(from: drive.start, to: drive.end) { [weak self] stepsDuring in
+          self?.pedometer.queryCount(from: drive.end, to: Date()) { [weak self] steps in
+            guard let self else { return }
+            self.queue.async {
+              self.judgeShortTrip(drive, steps: steps ?? 0, stepsDuring: stepsDuring, generation: generation)
+            }
+          }
         }
       }
     }
   }
 
-  private func judgeShortTrip(_ drive: ShortTripFinder.Drive, steps: Int?, generation: Int) {
+  private func judgeShortTrip(_ drive: ShortTripFinder.Drive, steps: Int?, stepsDuring: Int?, generation: Int) {
     dispatchPrecondition(condition: .onQueue(queue))
     guard shortTrip.isCurrent(generation), case let .maybeDriving(since, _, departure) = state, let departure else { return }
     finishShortTripQuery(
       ShortTripFinder.evidence(
         drive: drive, session: since, departure: departure, fixes: shortTrip.fixes, hadCarLink: shortTrip.linkSeen,
-        steps: steps, timedOut: shortTrip.isHolding, config: reducer.config),
+        steps: steps, stepsDuring: stepsDuring, timedOut: shortTrip.isHolding, config: reducer.config),
       generation: generation)
   }
 
@@ -515,6 +524,7 @@ public final class DetectionEngine: @unchecked Sendable {
     // The GPS session is over (trip ended or never confirmed): its devices are written.
     if !state.isGPSState {
       sessionDevices.removeAll()
+      if old.isGPSState { shortTrip.reset() } // its fixes are not kept while resting
       if old.isGPSState, !parkGeofenceSet {
         // The session's own last fix is the more precise one; else the arrival held meanwhile.
         let placed = lastSessionFix.map { placeRestGeofence($0, source: .gpsSessionEnd, now: now) } ?? false

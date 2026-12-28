@@ -42,31 +42,47 @@ public enum ShortTripFinder {
     }
   }
 
-  /// The latest drive in the history, or nil: still going on, too short, too long ago.
+  /// The latest drive in the history, or nil: still going on, too short, too long ago, or one the
+  /// user deleted.
   /// - Parameter after: the later of the last park and the last trip's end. An automotive entry
   ///   that began before it belongs to that trip and is not used, not even partly.
+  /// - Parameter deleted: trips the user deleted (`MissedTripLedger.deleted`). Without
+  ///   `MissedTripFinder.overlapMargin`: a new drive may begin right after a deleted one.
   public static func drive(
-    in history: [MotionHistoryEntry], after: Date, now: Date, config: DetectionConfig = DetectionConfig()
+    in history: [MotionHistoryEntry], after: Date, deleted: [TripInterval] = [], now: Date, config: DetectionConfig = DetectionConfig()
   ) -> Drive? {
     let entries = history.filter { $0.start < now }.sorted { $0.start < $1.start }
     guard let last = entries.lastIndex(where: { $0.activity == .automotive }), last + 1 < entries.count else { return nil }
     let end = entries[last + 1].start
     guard now.timeIntervalSince(end) <= config.shortTripMaxAge else { return nil }
 
-    // Backwards over the automotive entries of the same drive (traffic lights in between).
+    // Backwards over the automotive entries of the same drive. Traffic lights in between
+    // (stationary, unknown, a short or low confidence walking report) are bridged.
     var start = end
     var confident: TimeInterval = 0
-    for i in stride(from: last, through: 0, by: -1) where entries[i].activity == .automotive {
+    var onFootOrBike: TimeInterval = 0
+    for i in stride(from: last, through: 0, by: -1) {
       let entryEnd = entries[i + 1].start
+      guard entries[i].activity == .automotive else {
+        if [.walking, .running, .cycling].contains(entries[i].activity), !entries[i].lowConfidence {
+          onFootOrBike += entryEnd.timeIntervalSince(entries[i].start)
+        }
+        continue
+      }
+      guard onFootOrBike < config.shortTripMaxPedestrianGap else { break }
       guard entries[i].start >= after,
             start.timeIntervalSince(entryEnd) <= MissedTripFinder.maxInterruption else { break }
       let duration = entryEnd.timeIntervalSince(entries[i].start)
       // Phone switched off meanwhile: the entry says nothing (see MissedTripFinder).
       guard duration <= MissedTripFinder.maxEntryDuration else { return nil }
-      if !entries[i].lowConfidence { confident += duration }
+      if !entries[i].lowConfidence {
+        confident += duration
+        onFootOrBike = 0 // a low confidence piece does not start the count again
+      }
       start = entries[i].start
     }
     guard confident >= config.shortTripMinAutomotive else { return nil }
+    guard !deleted.contains(where: { $0.start < end && $0.end > start }) else { return nil }
     let walked = entries[(last + 1)...].contains {
       ($0.activity == .walking || $0.activity == .running) && !$0.lowConfidence
     }
@@ -79,19 +95,22 @@ public enum ShortTripFinder {
   ///   - fixes: fixes of this MAYBE_DRIVING, oldest first.
   ///   - steps: pedometer steps since `drive.end`; nil: the pedometer cannot be used, so the
   ///     "Adım şartı" is skipped. A failed count is 0.
+  ///   - stepsDuring: pedometer steps during the drive; nil: not known, not judged.
   ///   - timedOut: decided at the MAYBE_DRIVING timeout, not at a walking report.
   public static func evidence(
     drive: Drive, session: Date, departure: ParkPoint, fixes: [LocationSample], hadCarLink: Bool,
-    steps: Int?, timedOut: Bool, config: DetectionConfig = DetectionConfig()
+    steps: Int?, stepsDuring: Int? = nil, timedOut: Bool, config: DetectionConfig = DetectionConfig()
   ) -> ShortTripEvidence? {
-    if hadCarLink {
-      // A lost car link ends a trip without walking only at a timeout (like Karar B).
-      guard drive.walkedAfter || timedOut else { return nil }
-    } else {
-      // "Bağlantısız park" + "Adım şartı": otherwise the user may still sit in the vehicle.
+    // A lost car link ends a trip without walking at the timeout (like Karar B). Every other
+    // decision rests on the walking, so it must be real ("Bağlantısız park" + "Adım şartı"):
+    // otherwise the user may still sit in the vehicle.
+    if !(hadCarLink && timedOut) {
       guard drive.walkedAfter else { return nil }
       if let steps, steps < config.unlinkedMinSteps { return nil }
     }
+    // One long false automotive entry while walking.
+    if let stepsDuring,
+       Double(stepsDuring) >= config.shortTripMaxStepRate * drive.end.timeIntervalSince(drive.start) { return nil }
     let usable = fixes.filter {
       $0.accuracy >= 0 && $0.accuracy <= config.goodAccuracy && $0.speed <= config.maxWalkingSpeed
         && $0.timestamp >= drive.end
@@ -166,14 +185,22 @@ public struct ShortTripGate: Sendable {
       return .reduce
     case let .location(sample):
       if sample.speed >= config.drivingSpeed { return .reduce } // a normal trip begins
-      if sample.accuracy >= 0, sample.accuracy <= config.goodAccuracy {
+      if motionAvailable, sample.accuracy >= 0, sample.accuracy <= config.goodAccuracy {
         fixes.append(sample)
         if fixes.count > Self.maxFixes { fixes.removeFirst() }
       }
     case let .motion(activity, _):
       walkingReport = activity == .walking || activity == .running
       if walkingReport { walkingSeen = true }
-      if activity == .automotive { walkingSeen = false } // driving (again)
+      if activity == .automotive { // driving (again)
+        walkingSeen = false
+        // An early answer in flight would end the trip at a stop that is already over. At the
+        // timeout the answer stays wanted: it bounds how long GPS is on.
+        if !isHolding, queryStartedAt != nil {
+          generation += 1
+          queryStartedAt = nil
+        }
+      }
     default:
       break
     }
