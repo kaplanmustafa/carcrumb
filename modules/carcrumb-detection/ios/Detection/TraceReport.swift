@@ -179,7 +179,7 @@ private struct Builder {
       cycleMaybeDriving = record.time
     }
 
-    let splitting = effects.contains(where: \.isEndTrip) && effects.contains(where: \.isBeginTrip)
+    let splitting = effects.isShortStopSplit
     let sourceTrip: Trip? = {
       if case let .restore(persisted) = record.payload { return persisted.state.reportTrip }
       return previous.reportTrip
@@ -191,6 +191,8 @@ private struct Builder {
         add("gps", "GPS açık")
       case .stopGPS:
         add("gps", "GPS kapalı")
+      case let .beginTrip(startedAt, _) where effects.isWholeTrip:
+        beginShortTrip(startedAt: startedAt)
       case let .beginTrip(startedAt, startPoint):
         beginTrip(startedAt: startedAt, startPoint: startPoint, previous: previous, next: next, fix: fix, splitting: splitting)
       case let .setTripStartPoint(point):
@@ -268,7 +270,7 @@ private struct Builder {
           add("signal", degraded ? "Konum sinyali zayıf (unavailable / accuracy limited)" : "Konum sinyali düzeldi")
         }
         lastSignalDegraded = degraded
-      case .location, .tick, .altitude, .steps, .pedometerAvailability:
+      case .location, .tick, .altitude, .steps, .pedometerAvailability, .shortTrip:
         break
       }
     case let .restore(persisted):
@@ -304,7 +306,7 @@ private struct Builder {
     case let .wake(source): return ": \(source.rawValue)"
     case let .carLink(connected): return connected ? ": bağlandı" : ": koptu"
     case let .locationSignal(degraded): return degraded ? ": zayıf" : ": düzeldi"
-    case .tick, .altitude, .steps, .pedometerAvailability: return ""
+    case .tick, .altitude, .steps, .pedometerAvailability, .shortTrip: return ""
     }
   }
 
@@ -356,6 +358,15 @@ private struct Builder {
     }
     trips.append(trip)
     open = trips.count - 1
+    resetCycle()
+  }
+
+  /// "Çok kısa yolculuk": driving speed was never seen, the trip comes from the motion history.
+  mutating func beginShortTrip(startedAt: Date) {
+    let index = trips.count + 1
+    trips.append(TraceReport.TripSummary(index: index, origin: "shortTrip", drivingAt: now, startAt: rel(startedAt), startPoint: .noDeparture))
+    open = trips.count - 1
+    add("trip", "Yolculuk #\(index): çok kısa yolculuk, hareket geçmişinden (başlangıcı \(ReportFormat.clock(rel(startedAt))))")
     resetCycle()
   }
 
@@ -443,7 +454,10 @@ private struct Builder {
         return startedAt ?? record.time
       }
       return nil
-    case .idle, .maybeDriving, .parked:
+    case .maybeDriving:
+      if case let .shortTrip(evidence)? = record.event { return evidence.endedAt }
+      return nil
+    case .idle, .parked:
       return nil
     }
   }
@@ -514,6 +528,7 @@ extension TraceReport {
       switch trip.origin {
       case "shortStopSplit": return "kısa durak sonrası"
       case "restore": return "geri yüklendi"
+      case "shortTrip": return "çok kısa, hareket geçmişinden"
       default: return "uyanma ile"
       }
     }()

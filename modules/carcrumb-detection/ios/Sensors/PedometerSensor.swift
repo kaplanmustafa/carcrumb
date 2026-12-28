@@ -51,6 +51,15 @@ final class PedometerSensor: @unchecked Sendable {
     pedometer.stopUpdates()
   }
 
+  /// One-off count from the step history ("Çok kısa yolculuk"); independent of `start`. nil when
+  /// it could not be read. `completion` runs on CMPedometer's queue.
+  func queryCount(from: Date, to: Date, completion: @escaping @Sendable (Int?) -> Void) {
+    guard Self.isAvailable, Self.isAuthorized else { return completion(nil) }
+    pedometer.queryPedometerData(from: from, to: to) { data, _ in
+      completion(data?.numberOfSteps.intValue)
+    }
+  }
+
   private func deliver(_ count: Int, session generation: Int) {
     lock.lock()
     guard session.accepts(generation), count > lastSent else { lock.unlock(); return }

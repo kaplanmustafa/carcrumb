@@ -1,0 +1,8 @@
+{"restoreResting":{"savedAt":1799998800,"state":"PARKED"},"t":1800000029}
+{"event":{"source":"geofenceExit","type":"wake"},"t":1800000030}
+{"event":{"activity":"automotive","startedAt":1800000000,"type":"motion"},"t":1800000031}
+{"event":{"sample":{"accuracy":60,"latitude":41.0018,"longitude":-40,"speed":-1,"timestamp":1800000045},"type":"location"},"t":1800000045}
+{"event":{"type":"tick"},"t":1800000060}
+{"event":{"sample":{"accuracy":8,"latitude":41.0036,"longitude":-40,"speed":-1,"timestamp":1800000095},"type":"location"},"t":1800000095}
+{"event":{"activity":"walking","startedAt":1800000090,"type":"motion"},"t":1800000110}
+{"event":{"evidence":{"endedAt":1800000090,"hadCarLink":false,"park":{"accuracy":8,"latitude":41.0036,"longitude":-40,"speed":-1,"timestamp":1800000095},"session":1800000030,"startedAt":1800000000},"type":"shortTrip"},"t":1800000111}

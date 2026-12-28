@@ -18,6 +18,7 @@ import Foundation
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
 //   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
+//   {"event":{"evidence":{"endedAt":1800000095,"hadCarLink":false,"park":{…sample…},"session":1800000030,"startedAt":1800000005},"type":"shortTrip"},"t":1800000130}
 //   {"liveStationary":true,"t":1800000640}
 //
 // `t` is the `now` the engine passed to the reducer (or to `StateRestorePolicy`), so replay
@@ -53,6 +54,10 @@ import Foundation
 //   started (on only in MAYBE_PARKED). A reducer input; no location data, copied unchanged.
 // - `pedometerAvailability` events (21 Dec 2026, "Adım şartı"): CMPedometer available and
 //   authorized. A reducer input; copied unchanged.
+// - `shortTrip` events (28 Dec 2026, "Çok kısa yolculuk"): the accepted drive from the motion
+//   history. A reducer input. `park` is a location sample; the anonymiser moves it and the
+//   dates like all others. While the MAYBE_DRIVING timeout waits for the history (≤ ~10 s),
+//   the events withheld from the reducer are not recorded.
 // - `restore` records may carry the trip's `stopEvidence` / `pendingStop` / `gpsDegraded` /
 //   `candidateExcludedSince` (optional keys). They never carry the previous park: a
 //   MAYBE_DRIVING restore is written with `departure` removed and a trip without
@@ -283,7 +288,7 @@ public enum TraceFormat {
 
 extension DetectionEvent: Codable {
   private enum CodingKeys: String, CodingKey {
-    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count, available
+    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count, available, evidence
   }
 
   /// Stable event type name; also safe to log (no payload).
@@ -297,6 +302,7 @@ extension DetectionEvent: Codable {
     case .locationSignal: return "locationSignal"
     case .steps: return "steps"
     case .pedometerAvailability: return "pedometerAvailability"
+    case .shortTrip: return "shortTrip"
     case .tick: return "tick"
     }
   }
@@ -315,6 +321,7 @@ extension DetectionEvent: Codable {
     case "locationSignal": self = .locationSignal(degraded: try c.decode(Bool.self, forKey: .degraded))
     case "steps": self = .steps(count: try c.decode(Int.self, forKey: .count))
     case "pedometerAvailability": self = .pedometerAvailability(available: try c.decode(Bool.self, forKey: .available))
+    case "shortTrip": self = .shortTrip(try c.decode(ShortTripEvidence.self, forKey: .evidence))
     case "tick": self = .tick
     default:
       throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "unknown event type \(type)")
@@ -335,6 +342,7 @@ extension DetectionEvent: Codable {
     case let .locationSignal(degraded): try c.encode(degraded, forKey: .degraded)
     case let .steps(count): try c.encode(count, forKey: .count)
     case let .pedometerAvailability(available): try c.encode(available, forKey: .available)
+    case let .shortTrip(evidence): try c.encode(evidence, forKey: .evidence)
     case .tick: break
     }
   }

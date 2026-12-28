@@ -74,6 +74,10 @@ import Foundation
 ///   trip and decides nothing; a route-point fix after the window drops it. Unconfirmed
 ///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
 ///   not forget where the car is. Short-stop splits never carry a start point.
+/// - "Çok kısa yolculuk" (28 Dec 2026): `.shortTrip` in the MAYBE_DRIVING it was collected for,
+///   car link not connected → the whole trip and a LOW park in one list (`stopGPS, beginTrip,
+///   endTrip, saveParking, setGeofence`), confirmed with car link, else uncertain. The evidence
+///   rules are in `ShortTripFinder`; in any other state the event changes nothing.
 /// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
 ///   when it is entered, `stopAltimeter` is put first when it is left (any path).
 public struct DetectionReducer: Sendable {
@@ -176,12 +180,28 @@ public struct DetectionReducer: Sendable {
       return (.driving(trip), [.beginTrip(startedAt: since, startPoint: start)])
     case let .carLink(connected):
       return (.maybeDriving(since: since, carLink: connected, departure: departure), [])
+    // The departure is not checked: the evidence was judged against it, and a restore record in
+    // a trace leaves it out. Tolerance: dates pass through JSON in traces.
+    case let .shortTrip(evidence) where !carLink && abs(evidence.session.timeIntervalSince(since)) < 0.001:
+      return finishShortTrip(evidence)
     default:
       guard now.timeIntervalSince(since) >= config.maybeDrivingTimeout else { return (state, []) }
       // Not a drive: back to where we came from. The car is still at its park (IDLE and PARKED
       // reduce alike; only the remembered park differs), so the next trip can start there.
       return (departure.map { .parked($0) } ?? .idle, [.stopGPS])
     }
+  }
+
+  /// "Çok kısa yolculuk": no route and no start point; the park is always low.
+  private func finishShortTrip(_ evidence: ShortTripEvidence) -> (DetectionState, [Effect]) {
+    let point = ParkPoint(location: evidence.park, confidence: .low, parkedAt: evidence.endedAt)
+    return (.parked(point), [
+      .stopGPS,
+      .beginTrip(startedAt: evidence.startedAt),
+      .endTrip(status: evidence.hadCarLink ? .confirmed : .uncertain, endedAt: evidence.endedAt),
+      .saveParking(point),
+      .setGeofence(center: evidence.park, radius: config.geofenceRadius),
+    ])
   }
 
   /// "Başlangıç noktası" (docs/DECISIONS.md, 22 Dec 2026): the departure park as the trip's
@@ -265,7 +285,7 @@ public struct DetectionReducer: Sendable {
     case let .pedometerAvailability(available):
       trip.pedometerAvailable = available
 
-    case .wake, .tick, .altitude, .steps:
+    case .wake, .tick, .altitude, .steps, .shortTrip:
       // Wake is not movement evidence either (SLC/visit are coarse and fire at standstill);
       // the engine re-syncs the car link level before reducing a wake instead. Altitude and
       // steps are only used in MAYBE_PARKED (altimeter and pedometer are off otherwise).
@@ -452,7 +472,7 @@ public struct DetectionReducer: Sendable {
         evidence.altitudeBaseline = relativeMeters
       }
 
-    case .wake, .tick:
+    case .wake, .tick, .shortTrip:
       break
     }
     trip.stopEvidence = evidence
