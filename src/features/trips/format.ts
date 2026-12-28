@@ -34,7 +34,7 @@ function cached<T extends Intl.DateTimeFormat | Intl.NumberFormat>(kind: string,
   return f;
 }
 
-function formatNumber(n: number, fractionDigits = 0): string {
+export function formatNumber(n: number, fractionDigits = 0): string {
   return cached(`n${fractionDigits}`, (l) =>
     new Intl.NumberFormat(l, { minimumFractionDigits: fractionDigits, maximumFractionDigits: fractionDigits, useGrouping: false }),
   ).format(n);

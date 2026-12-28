@@ -218,7 +218,7 @@ export function EmbeddedView({
   height: keyof typeof size;
   interactive?: boolean;
   onPress?: () => void;
-  children: ReactElement;
+  children: ReactElement | null;
 }) {
   const pressedAt = useRef<TouchPoint | null>(null);
   if (onPress) {

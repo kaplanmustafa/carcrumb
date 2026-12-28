@@ -34,6 +34,7 @@ final class ShortTripTests: XCTestCase {
     var answersAtOnce = true
     var queries: [(generation: Int, now: Date)] = []
     var effects: [Effect] = []
+    var log: [DecisionLogEntry] = []
     let reducer = DetectionReducer()
 
     mutating func send(_ event: DetectionEvent, _ seconds: TimeInterval) { process(event, now: at(seconds)) }
@@ -44,6 +45,8 @@ final class ShortTripTests: XCTestCase {
       if step == .holdAndQuery { return query(now) }
       let wasResting = state.isResting
       let (next, fx) = reducer.reduce(state, event, now: now)
+      log += DecisionLogRules.transition(
+        from: state, to: next, event: event, effects: fx, leftRestGeofence: false, maxSpeed: nil, shortTrip: gate, now: now)
       state = next
       if !wasResting, next.isResting { gate.reset() }
       effects += fx
@@ -58,13 +61,15 @@ final class ShortTripTests: XCTestCase {
 
     mutating func answer(_ generation: Int, asked: Date, now: Date) {
       guard gate.isCurrent(generation), case let .maybeDriving(since, _, departure) = state, let departure else { return }
-      let evidence = ShortTripFinder.drive(in: history, after: departure.parkedAt, deleted: deleted, now: asked).flatMap {
-        ShortTripFinder.evidence(
+      let result = ShortTripFinder.findDrive(in: history, after: departure.parkedAt, deleted: deleted, now: asked).flatMap {
+        ShortTripFinder.judge(
           drive: $0, session: since, departure: departure, fixes: gate.fixes, hadCarLink: gate.linkSeen,
           steps: steps, stepsDuring: stepsDuring, timedOut: gate.isHolding)
       }
-      guard gate.answer(generation) else { return }
-      if let evidence { process(.shortTrip(evidence), now: now) }
+      var rejection: ShortTripRejection?
+      if case let .failure(reason) = result { rejection = reason }
+      guard gate.answer(generation, rejection: rejection) else { return }
+      if case let .success(evidence) = result { process(.shortTrip(evidence), now: now) }
       if gate.isHolding, case .maybeDriving = state { process(.tick, now: now) }
     }
 
@@ -464,6 +469,111 @@ final class ShortTripTests: XCTestCase {
     sim.send(.tick, 330)
     sim.send(.location(Self.fix(north: 450, at: 333, speed: 9)), 333)
     XCTAssertEqual(sim.state.name, "DRIVING")
+  }
+
+  // MARK: Decision log ("Karar günlüğü")
+
+  /// The whole log of one MAYBE_DRIVING: the wake, one reason, the timeout.
+  private func assertReason(
+    _ code: DecisionLogCode, value: Double? = nil, limit: Double? = nil, _ sim: Sim, at seconds: TimeInterval = 330,
+    file: StaticString = #filePath, line: UInt = #line
+  ) {
+    XCTAssertEqual(sim.log, [
+      DecisionLogEntry(at: Self.at(30), code: .wakeParkGeofence),
+      DecisionLogEntry(at: Self.at(seconds), code: code, value: value, limit: limit),
+      DecisionLogEntry(at: Self.at(seconds), code: .driveNotConfirmed, limit: 18),
+    ], file: file, line: line)
+  }
+
+  /// Early queries are answered (and rejected) several times before the timeout.
+  private func timedOut(_ configure: (inout Sim) -> Void, home: Double = 400, accuracy: Double = 8) -> Sim {
+    var sim = Sim(history: Self.driveHome)
+    configure(&sim)
+    driveToHome(&sim, home: home, accuracy: accuracy)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    sim.tick(from: 120, through: 330)
+    return sim
+  }
+
+  func testOneReasonPerTimeout() {
+    let sim = timedOut { $0.steps = 9 }
+    XCTAssertGreaterThan(sim.queries.count, 2)
+    assertReason(.shortTripTooFewSteps, value: 9, limit: 10, sim)
+
+    assertReason(.shortTripNoDrive, timedOut { $0.history = [Self.entry(-600, .walking)] })
+    assertReason(.shortTripDriveTooShort, value: 59, limit: 60, timedOut {
+      $0.history = [Self.entry(30.5, .automotive), Self.entry(90, .walking)]
+    })
+    assertReason(.shortTripDeletedTrip, timedOut { $0.deleted = [TripInterval(start: Self.at(-60), end: Self.at(20))] })
+    assertReason(.shortTripNoWalking, timedOut { $0.history = [Self.entry(0, .automotive), Self.entry(90, .stationary)] })
+    assertReason(.shortTripWalkingPace, timedOut { $0.stepsDuring = 90 })
+    assertReason(.shortTripNoFix, timedOut({ _ in }, accuracy: 21))
+    assertReason(.shortTripTooClose, value: 240, limit: 250, timedOut({ _ in }, home: 260)) // 260 - 8 - 5
+    assertReason(.shortTripMotionUnavailable, timedOut { $0.motionAvailable = false })
+    assertReason(.shortTripNoPark, timedOut { $0.state = .idle })
+    // Still in traffic: no finished drive.
+    assertReason(.shortTripNoDrive, timedOut { $0.history = [Self.entry(0, .automotive)] })
+    // Ended 700 s before the wake, judged at 330 s: 17.2 min.
+    assertReason(.shortTripDriveTooOld, value: 18, limit: 10, timedOut {
+      $0.history = [Self.entry(-900, .automotive), Self.entry(-700, .walking)]
+    })
+  }
+
+  /// The reason of the timeout's query, not of an earlier one.
+  func testOnlyTheTimeoutsReasonIsLogged() {
+    var sim = Sim(history: Self.driveHome, steps: 9)
+    driveToHome(&sim)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    sim.tick(from: 120, through: 315) // too few steps
+    sim.steps = 40
+    sim.stepsDuring = 90
+    sim.send(.tick, 330)
+    assertReason(.shortTripWalkingPace, sim)
+  }
+
+  func testReasonWithoutAnAnswer() {
+    var sim = Sim(history: Self.driveHome, answersAtOnce: false)
+    driveToHome(&sim)
+    sim.send(.tick, 330)
+    XCTAssertEqual(sim.log.map(\.code), [.wakeParkGeofence], "still waiting")
+    sim.send(.tick, 345)
+    assertReason(.shortTripNoAnswer, sim, at: 345)
+  }
+
+  func testReasonWhileTheCarLinkIsConnected() {
+    var sim = Sim(history: Self.driveHome)
+    sim.send(.carLink(connected: true), 30)
+    sim.send(.location(Self.fix(north: 400, at: 95)), 95)
+    sim.tick(from: 105, through: 330)
+    XCTAssertEqual(sim.log.map(\.code), [.wakeCarLink, .shortTripCarLinkConnected, .driveNotConfirmed])
+  }
+
+  func testNoReasonWhenRecordedOrDriving() {
+    var sim = Sim(history: Self.driveHome)
+    driveToHome(&sim)
+    sim.send(.motion(.walking, startedAt: Self.at(90)), 110)
+    assertShortTrip(sim, status: .uncertain)
+    XCTAssertEqual(sim.log.map(\.code), [.wakeParkGeofence])
+
+    var driving = Sim(history: Self.driveHome)
+    driveToHome(&driving)
+    driving.send(.location(Self.fix(north: 450, at: 112, speed: 9)), 112)
+    XCTAssertEqual(driving.log.map(\.code), [.wakeParkGeofence, .drivingStarted])
+  }
+
+  func testDriveRejections() {
+    func rejection(_ history: [MotionHistoryEntry], after: TimeInterval = -1200, now: TimeInterval) -> ShortTripRejection? {
+      if case let .failure(reason) = ShortTripFinder.findDrive(in: history, after: Self.at(after), now: Self.at(now)) { return reason }
+      return nil
+    }
+    XCTAssertNil(rejection(Self.driveHome, now: 690))
+    XCTAssertEqual(rejection(Self.driveHome, now: 691), .driveTooOld(age: 601))
+    XCTAssertEqual(rejection(Self.driveHome, after: 10, now: 2000), .noDrive, "the trip before, not an old new one")
+    XCTAssertEqual(rejection([Self.entry(0, .automotive)], now: 100), .noDrive, "still going on")
+    XCTAssertEqual(rejection([Self.entry(-3600, .automotive), Self.entry(90, .walking)], after: -4000, now: 100), .noDrive)
+    XCTAssertEqual(
+      ShortTripRejection.driveTooOld(age: 601).logEntry(at: Self.t0),
+      DecisionLogEntry(at: Self.t0, code: .shortTripDriveTooOld, value: 11, limit: 10))
   }
 
   // MARK: Kurtarma, trace

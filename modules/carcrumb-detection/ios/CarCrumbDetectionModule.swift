@@ -358,6 +358,13 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    // MARK: Decision log (docs/DECISIONS.md "Karar günlüğü")
+
+    /// [{ at, code, value, limit }], newest first. No coordinates, names or ids. Never rejects.
+    AsyncFunction("getDecisionLog") { (promise: Promise) in
+      DetectionEngine.shared.decisionLogEntries { promise.resolve($0.map(BridgeValues.decision)) }
+    }
+
     // MARK: Car audio probe (docs/DECISIONS.md "CarPlay denemesi")
 
     /// { current, ambient, inputs }: audio port kinds only (see CarAudioProbe): the route now,
@@ -475,6 +482,16 @@ enum BridgeValues {
       "status": t.status?.rawValue ?? "open",
       "distanceMeters": t.distanceMeters.map { $0 as Any } ?? NSNull(),
       "source": t.source.rawValue,
+    ]
+  }
+
+  /// Keep in sync with `DecisionLogEntry` (TS).
+  static func decision(_ e: DecisionLogEntry) -> [String: Any] {
+    [
+      "at": ms(e.at),
+      "code": e.code.rawValue,
+      "value": e.value.map { $0 as Any } ?? NSNull(),
+      "limit": e.limit.map { $0 as Any } ?? NSNull(),
     ]
   }
 

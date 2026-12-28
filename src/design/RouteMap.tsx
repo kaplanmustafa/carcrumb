@@ -125,19 +125,23 @@ export function PickPointMap({
   showUserLocation: boolean;
   height?: keyof typeof size;
 }) {
+  // No map in the background, see ParkMapPage. The picked point lives in the caller and stays.
+  const foreground = useIsForeground();
   return (
     <EmbeddedView height={height}>
-      <AppleMaps.View
-        style={styles.fill}
-        cameraPosition={camera}
-        markers={picked ? [{ id: 'picked', coordinates: picked, title: t('map.park'), systemImage: icon.parked }] : []}
-        onMapClick={(e) => {
-          const { latitude, longitude } = e.coordinates;
-          if (typeof latitude === 'number' && typeof longitude === 'number') onPick({ latitude, longitude });
-        }}
-        properties={{ isMyLocationEnabled: showUserLocation, selectionEnabled: false }}
-        uiSettings={{ myLocationButtonEnabled: showUserLocation, compassEnabled: false, togglePitchEnabled: false }}
-      />
+      {foreground ? (
+        <AppleMaps.View
+          style={styles.fill}
+          cameraPosition={camera}
+          markers={picked ? [{ id: 'picked', coordinates: picked, title: t('map.park'), systemImage: icon.parked }] : []}
+          onMapClick={(e) => {
+            const { latitude, longitude } = e.coordinates;
+            if (typeof latitude === 'number' && typeof longitude === 'number') onPick({ latitude, longitude });
+          }}
+          properties={{ isMyLocationEnabled: showUserLocation, selectionEnabled: false }}
+          uiSettings={{ myLocationButtonEnabled: showUserLocation, compassEnabled: false, togglePitchEnabled: false }}
+        />
+      ) : null}
     </EmbeddedView>
   );
 }
