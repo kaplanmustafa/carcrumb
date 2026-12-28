@@ -49,15 +49,12 @@ export const ptBR: Dictionary = {
   'permission.notifications.explanation':
     'Quando o CarCrumb salva sua vaga, ele envia uma notificação curta. Como ela pode aparecer na Tela Bloqueada, não contém endereço nem localização. Você pode desativar as notificações nos Ajustes quando quiser.',
 
-  'park.confidence.high': 'Alta',
-  'park.confidence.low': 'Baixa',
   'park.confidence.lowHint': 'Localização estimada. Em lugares como garagens cobertas, pode variar algumas dezenas de metros; as vagas anteriores estão abaixo.',
   'park.confidenceRow.high': 'Confiança alta',
   'park.confidenceRow.low': 'Confiança baixa',
   'park.unlinked.title': 'Possível estacionamento',
-  'park.unlinked.label': 'Sem conexão com o carro',
   'park.unlinked.hint':
-    'Nesta viagem o iPhone não estava conectado a um carro; pode ter sido um ônibus ou um táxi. Se era o seu carro, confirme a viagem no Histórico com “Era o meu carro”.',
+    'Nesta viagem o iPhone não estava conectado a um carro; pode ter sido um ônibus ou um táxi. Se era o seu carro, confirme a viagem em Viagens com “Era o meu carro”.',
   'park.mark': 'Marcar vaga',
   'park.fix': 'Corrigir vaga',
 
@@ -85,12 +82,9 @@ export const ptBR: Dictionary = {
   'home.manual.title': 'Registrar manualmente',
   'home.manual.footer': 'Com a localização desativada, você pode marcar a vaga no mapa e adicionar viagens manualmente.',
   'home.park.section': 'Seu carro',
-  'home.park.titleHigh': 'Vaga salva',
   'home.park.titleLow': 'Vaga (estimada)',
-  'home.park.manual': 'Corrigida manualmente',
   'home.park.parkedAt': 'Estacionado',
-  'home.park.confidence': 'Confiança',
-  'home.park.directions': 'Rota a pé',
+  'home.park.directions': 'Ir até meu carro',
   'home.park.storeUnavailable': 'Seus registros aparecem quando o iPhone for desbloqueado.',
   'home.park.none': 'Nenhuma vaga salva ainda.',
   'home.park.noneLocationOff': 'Com a localização desativada, a vaga não é salva automaticamente; você pode marcá-la no mapa.',
@@ -102,10 +96,11 @@ export const ptBR: Dictionary = {
   'home.always.footer': 'Você pode ativar “Sempre” em Ajustes › Localização.',
   'home.always.body':
     'Viagens e vagas só são gravadas com o app aberto. Para gravar também com o app fechado, é preciso acesso à localização sempre.',
-  'home.history.title': 'Histórico',
-  'home.status.title': 'Status',
-  'home.status.footer': 'Seus dados de localização ficam apenas neste iPhone.',
 
+  'date.today': 'Hoje {time}',
+  'date.yesterday': 'Ontem {time}',
+  'trips.all': 'Todas as viagens',
+  'trip.question': 'Era o seu carro?',
   'trips.title': 'Viagens',
   'trips.add': 'Adicionar viagem',
   'trips.empty.title': 'Nenhuma viagem ainda',
@@ -120,7 +115,6 @@ export const ptBR: Dictionary = {
   'trip.status.open': 'Em andamento',
   'trip.manual': 'Adicionada manualmente',
   'trip.manualNote': 'Você adicionou esta viagem; ela não tem rota.',
-  'trip.routeFooter': 'A rota é armazenada e desenhada apenas neste dispositivo.',
   'trip.routeLoading': 'Carregando rota…',
   'trip.routeError': 'Não foi possível ler a rota agora.',
   'trip.noRouteManual': 'Viagens adicionadas manualmente não têm rota.',
@@ -130,8 +124,7 @@ export const ptBR: Dictionary = {
   'trip.duration': 'Duração',
   'trip.distance': 'Distância',
 
-  'edit.title': 'Corrigir',
-  'edit.footer': 'As correções alteram permanentemente os registros deste dispositivo.',
+  'edit.title': 'Editar',
   'edit.confirmMine': 'Era o meu carro',
   'edit.notCar': 'Não era o meu carro',
   'edit.removeUnlinked.title': 'Apagar o possível estacionamento?',

@@ -50,15 +50,12 @@ export const fr: Dictionary = {
   'permission.notifications.explanation':
     'Quand CarCrumb enregistre votre emplacement, il vous envoie une courte notification. Comme elle peut apparaître sur l’écran verrouillé, elle ne contient ni adresse ni position. Vous pouvez désactiver les notifications à tout moment dans Réglages.',
 
-  'park.confidence.high': 'Élevée',
-  'park.confidence.low': 'Faible',
   'park.confidence.lowHint': 'Position estimée. Dans un parking couvert par exemple, l’écart peut atteindre quelques dizaines de mètres ; les stationnements précédents sont listés ci-dessous.',
   'park.confidenceRow.high': 'Fiabilité élevée',
   'park.confidenceRow.low': 'Fiabilité faible',
   'park.unlinked.title': 'Stationnement possible',
-  'park.unlinked.label': 'Aucune connexion au véhicule',
   'park.unlinked.hint':
-    'Pendant ce trajet, l’iPhone n’était connecté à aucune voiture ; c’était peut-être un bus ou un taxi. Si c’était votre voiture, confirmez le trajet dans l’Historique avec « C’était ma voiture ».',
+    'Pendant ce trajet, l’iPhone n’était connecté à aucune voiture ; c’était peut-être un bus ou un taxi. Si c’était votre voiture, confirmez le trajet dans « Trajets » avec « C’était ma voiture ».',
   'park.mark': 'Marquer l’emplacement',
   'park.fix': 'Corriger l’emplacement',
 
@@ -86,12 +83,9 @@ export const fr: Dictionary = {
   'home.manual.title': 'Enregistrer à la main',
   'home.manual.footer': 'Localisation désactivée, vous pouvez marquer votre emplacement sur la carte et ajouter des trajets à la main.',
   'home.park.section': 'Votre voiture',
-  'home.park.titleHigh': 'Emplacement enregistré',
   'home.park.titleLow': 'Emplacement (estimé)',
-  'home.park.manual': 'Corrigé à la main',
   'home.park.parkedAt': 'Garée',
-  'home.park.confidence': 'Fiabilité',
-  'home.park.directions': 'Itinéraire à pied',
+  'home.park.directions': 'Aller à ma voiture',
   'home.park.storeUnavailable': 'Vos données s’affichent une fois l’iPhone déverrouillé.',
   'home.park.none': 'Aucun stationnement enregistré.',
   'home.park.noneLocationOff': 'Localisation désactivée, l’emplacement n’est pas enregistré automatiquement ; vous pouvez le marquer sur la carte.',
@@ -103,10 +97,11 @@ export const fr: Dictionary = {
   'home.always.footer': 'Vous pouvez activer « Toujours » dans Réglages › Localisation.',
   'home.always.body':
     'Les trajets et l’emplacement ne sont enregistrés que lorsque l’app est ouverte. Pour les enregistrer aussi app fermée, l’accès permanent à la position est nécessaire.',
-  'home.history.title': 'Historique',
-  'home.status.title': 'État',
-  'home.status.footer': 'Vos données de localisation restent uniquement sur cet iPhone.',
 
+  'date.today': 'Aujourd’hui {time}',
+  'date.yesterday': 'Hier {time}',
+  'trips.all': 'Tous les trajets',
+  'trip.question': 'Était-ce votre voiture ?',
   'trips.title': 'Trajets',
   'trips.add': 'Ajouter un trajet',
   'trips.empty.title': 'Aucun trajet',
@@ -120,7 +115,6 @@ export const fr: Dictionary = {
   'trip.status.open': 'En cours',
   'trip.manual': 'Ajouté à la main',
   'trip.manualNote': 'Vous avez ajouté ce trajet ; il n’a pas d’itinéraire.',
-  'trip.routeFooter': 'L’itinéraire est stocké et tracé uniquement sur cet appareil.',
   'trip.routeLoading': 'Chargement de l’itinéraire…',
   'trip.routeError': 'Impossible de lire l’itinéraire pour le moment.',
   'trip.noRouteManual': 'Les trajets ajoutés à la main n’ont pas d’itinéraire.',
@@ -130,8 +124,7 @@ export const fr: Dictionary = {
   'trip.duration': 'Durée',
   'trip.distance': 'Distance',
 
-  'edit.title': 'Corriger',
-  'edit.footer': 'Les corrections modifient définitivement les données de cet appareil.',
+  'edit.title': 'Modifier',
   'edit.confirmMine': 'C’était ma voiture',
   'edit.notCar': 'Ce n’était pas ma voiture',
   'edit.removeUnlinked.title': 'Supprimer le stationnement possible ?',

@@ -49,15 +49,12 @@ export const zhHans: Dictionary = {
   'permission.notifications.explanation':
     'CarCrumb 保存停车位置时，会向你发送一条简短通知。由于通知可能显示在锁定屏幕上，其中不包含地址或位置。你可以随时在“设置”中关闭通知。',
 
-  'park.confidence.high': '高',
-  'park.confidence.low': '低',
   'park.confidence.lowHint': '估计位置。在室内停车场等地方可能偏差数十米；之前的停车位置列在下方。',
   'park.confidenceRow.high': '可信度高',
   'park.confidenceRow.low': '可信度低',
   'park.unlinked.title': '可能的停车位置',
-  'park.unlinked.label': '未连接车辆',
   'park.unlinked.hint':
-    '本次行程中 iPhone 未连接到车辆，可能是公交车或出租车。如果是你的车，请在“历史”中用“这是我的车”确认该行程。',
+    '本次行程中 iPhone 未连接到车辆，可能是公交车或出租车。如果是你的车，请在“行程”中用“这是我的车”确认该行程。',
   'park.mark': '标记停车位置',
   'park.fix': '更正停车位置',
 
@@ -83,12 +80,9 @@ export const zhHans: Dictionary = {
   'home.manual.title': '手动记录',
   'home.manual.footer': '位置关闭时，你可以在地图上标记停车位置，也可以手动添加行程。',
   'home.park.section': '你的车',
-  'home.park.titleHigh': '已保存停车位置',
   'home.park.titleLow': '停车位置（估计）',
-  'home.park.manual': '已手动更正',
   'home.park.parkedAt': '停车时间',
-  'home.park.confidence': '可信度',
-  'home.park.directions': '步行路线',
+  'home.park.directions': '走到我的车',
   'home.park.storeUnavailable': '解锁 iPhone 后会显示记录。',
   'home.park.none': '尚无停车记录。',
   'home.park.noneLocationOff': '位置关闭时不会自动保存停车位置；你可以在地图上标记。',
@@ -100,10 +94,11 @@ export const zhHans: Dictionary = {
   'home.always.footer': '你可以在“设置”›“位置”中开启“始终”。',
   'home.always.body':
     '目前仅在 App 打开时记录行程和停车位置。要在 App 关闭时也记录，需要始终访问位置。',
-  'home.history.title': '历史',
-  'home.status.title': '状态',
-  'home.status.footer': '你的位置数据仅保留在这台 iPhone 上。',
 
+  'date.today': '今天 {time}',
+  'date.yesterday': '昨天 {time}',
+  'trips.all': '所有行程',
+  'trip.question': '这是你的车吗？',
   'trips.title': '行程',
   'trips.add': '添加行程',
   'trips.empty.title': '尚无行程',
@@ -118,7 +113,6 @@ export const zhHans: Dictionary = {
   'trip.status.open': '进行中',
   'trip.manual': '手动添加',
   'trip.manualNote': '此行程由你添加；没有路线。',
-  'trip.routeFooter': '路线仅在此设备上保存和绘制。',
   'trip.routeLoading': '正在载入路线…',
   'trip.routeError': '暂时无法读取路线。',
   'trip.noRouteManual': '手动添加的行程没有路线。',
@@ -128,8 +122,7 @@ export const zhHans: Dictionary = {
   'trip.duration': '时长',
   'trip.distance': '距离',
 
-  'edit.title': '更正',
-  'edit.footer': '更正会永久更改此设备上的记录。',
+  'edit.title': '编辑',
   'edit.confirmMine': '这是我的车',
   'edit.notCar': '这不是我的车',
   'edit.removeUnlinked.title': '删除可能的停车位置？',

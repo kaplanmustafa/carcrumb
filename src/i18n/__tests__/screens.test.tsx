@@ -23,6 +23,7 @@ jest.mock('../../design/components', () =>
     'Destination',
     'DestructiveButton',
     'DetailRow',
+    'Disclosure',
     'EmptyState',
     'FlagRow',
     'InfoRow',
@@ -42,7 +43,7 @@ jest.mock('../../design/components', () =>
     'Txt',
   ]),
 );
-jest.mock('../../design/RouteMap', () => require('../../__testutils__/elementTree').stubComponents(['RouteMap', 'PickPointMap']));
+jest.mock('../../design/RouteMap', () => require('../../__testutils__/elementTree').stubComponents(['RouteMap', 'ParkMap', 'PickPointMap']));
 
 type El = ReactElement<Record<string, unknown> & { children?: ReactNode }>;
 type Comp = ((props: unknown) => ReactNode) & { stub?: true };
@@ -144,10 +145,10 @@ const navigation = {
   onPathChange: noop,
   destinations: null,
   historyValue: 'history',
-  diagnosticsValue: 'diagnostics',
   settingsValue: 'settings',
   fixParkValue: 'fixpark',
   addTripValue: 'addtrip',
+  recentTrips: [trip({}), trip({ id: 4, status: 'uncertain' })],
 };
 const route = Array.from({ length: 5 }, (_, i) => ({ latitude: 41 + i / 1000, longitude: -40, timestamp: NOW - (40 - i * 7) * MIN }));
 const editActions = { onSetConfirmed: noop, onDelete: noop, onMergeWithNext: noop };

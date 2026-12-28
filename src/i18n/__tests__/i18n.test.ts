@@ -72,7 +72,8 @@ describe('dictionaries', () => {
     const d = dictionaries[l];
     expect(d['permission.location.explanation']).toContain('CarCrumb');
     expect(d['permission.location.explanation']).toContain('iPhone');
-    expect(d['home.status.footer']).toContain('iPhone');
+    // French: the Maps app is called "Plans".
+    expect(d['home.directionsNote']).toMatch(/Apple|Plans/);
   });
 });
 

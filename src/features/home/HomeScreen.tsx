@@ -1,13 +1,13 @@
 /**
- * Home: "Arabam nerede" + detection status + context-dependent permission cards.
+ * Home: "Arabam nerede" on a map, the latest trips, context-dependent permission cards
+ * (DECISIONS "Sade ana ekran").
  * Presentational only (data and actions come in as props) so CI preview screens can
  * render it with synthetic data.
  */
-import type { ParkingRecord } from '../../../modules/carcrumb-detection';
+import type { ParkingRecord, TripRecord } from '../../../modules/carcrumb-detection';
 import type { ReactNode } from 'react';
 
 import {
-  InfoRow,
   NavLabel,
   NavRow,
   PrimaryButton,
@@ -18,10 +18,14 @@ import {
   TimeRow,
   Txt,
 } from '../../design/components';
+import { ParkMap } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { statePresentation } from '../detection/presentation';
-import { confidenceCopy, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
+import { confidenceHint, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
+import { cameraForRoute } from '../trips/camera';
+import { formatWhen } from '../trips/format';
+import { TripRow } from '../trips/TripRow';
 import type { HomeData } from './useHomeData';
 
 export type HomeActions = {
@@ -31,14 +35,16 @@ export type HomeActions = {
   onAnswerCar?: (uid: string, isCar: boolean) => void;
 };
 
+const RECENT_TRIPS = 3;
+
 /** Drill-down pages (history, trip detail) pushed from the home screen. */
 export type HomeNavigation = {
   path: string[];
   onPathChange: (path: string[]) => void;
   destinations: ReactNode;
   historyValue: string;
-  /** Field-test diagnostics page; omitted in previews. */
-  diagnosticsValue?: string;
+  /** Newest first; the home screen shows the first few. */
+  recentTrips?: readonly TripRecord[];
   /** Settings page; omitted in previews. */
   settingsValue?: string;
   /** Manual park correction / marking page; omitted in previews. */
@@ -63,15 +69,17 @@ export function HomeScreen({
   const alternatives = park && park.confidence === 'low' ? data.recentParkings.filter((p) => p.id !== park.id) : [];
   const state = statePresentation[data.state];
   const suggestion = actions.onAnswerCar ? data.carSuggestion : null;
-  const parkTitle = !park ? '' : park.unlinked ? unlinkedParkCopy.title : park.confidence === 'high' ? t('home.park.titleHigh') : t('home.park.titleLow');
-  const parkLabel = !park
+  const parkTitle = !park
     ? ''
-    : park.source === 'manual'
-      ? t('home.park.manual')
-      : park.unlinked
-        ? unlinkedParkCopy.label
-        : confidenceCopy[park.confidence].label;
-  const parkHint = !park ? undefined : park.unlinked ? unlinkedParkCopy.hint : confidenceCopy[park.confidence].hint;
+    : park.unlinked
+      ? unlinkedParkCopy.title
+      : park.confidence === 'high'
+        ? t('home.park.parkedAt')
+        : t('home.park.titleLow');
+  const parkCamera = park ? cameraForRoute([park]) : null;
+  // The status is worth a row only while something is happening; at rest the park says it all.
+  const active = data.state !== 'IDLE' && data.state !== 'PARKED';
+  const parkHint = !park ? undefined : park.unlinked ? unlinkedParkCopy.hint : confidenceHint(park.confidence);
   // DECISIONS "Konumsuz mod araçları": always available; up front while location is off.
   const parkRow = navigation?.fixParkValue ? (
     <NavRow value={navigation.fixParkValue}>
@@ -84,11 +92,22 @@ export function HomeScreen({
     </NavRow>
   ) : null;
 
+  const settingsValue = navigation?.settingsValue;
+  const settings =
+    navigation && settingsValue
+      ? {
+          label: t('settings.title'),
+          iconName: 'settings' as const,
+          onPress: () => navigation.onPathChange([...navigation.path, settingsValue]),
+        }
+      : undefined;
+
   return (
     <Screen
       title="CarCrumb"
       path={navigation?.path}
       onPathChange={navigation?.onPathChange}
+      action={settings}
       destinations={navigation?.destinations}>
       {locationOff ? (
         <Section title={t('home.locationOff.title')} footer={t('home.locationOff.footer')}>
@@ -113,18 +132,21 @@ export function HomeScreen({
         </Section>
       ) : null}
 
-      <Section
-        title={t('home.park.section')}
-        footer={park ? [parkHint, t('home.directionsNote')].filter(Boolean).join(' ') : undefined}>
+      {active ? (
+        <Section footer={state.description}>
+          <StatusLabel title={state.title} iconName={state.iconName} tone={state.tone} />
+        </Section>
+      ) : null}
+
+      <Section title={t('home.park.section')} footer={parkHint}>
         {park ? (
           <>
+            {parkCamera ? <ParkMap camera={parkCamera} /> : null}
             <StatusLabel
-              title={parkTitle}
+              title={`${parkTitle} · ${formatWhen(park.parkedAt)}`}
               iconName="parked"
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
-            <TimeRow label={t('home.park.parkedAt')} date={new Date(park.parkedAt)} />
-            <InfoRow label={t('home.park.confidence')} value={parkLabel} />
             <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
             {locationOff ? null : parkRow}
           </>
@@ -157,28 +179,15 @@ export function HomeScreen({
       ) : null}
 
       {navigation ? (
-        <Section title={t('home.history.title')}>
+        <Section title={t('trips.title')}>
+          {(navigation.recentTrips ?? []).slice(0, RECENT_TRIPS).map((trip) => (
+            <TripRow key={trip.id} trip={trip} />
+          ))}
           <NavRow value={navigation.historyValue}>
-            <NavLabel title={t('trips.title')} iconName="history" />
+            <NavLabel title={t('trips.all')} iconName="history" />
           </NavRow>
-          {locationOff ? null : addTripRow}
-          {navigation.diagnosticsValue ? (
-            <NavRow value={navigation.diagnosticsValue}>
-              <NavLabel title={t('diag.title')} iconName="diagnostics" />
-            </NavRow>
-          ) : null}
-          {navigation.settingsValue ? (
-            <NavRow value={navigation.settingsValue}>
-              <NavLabel title={t('settings.title')} iconName="settings" />
-            </NavRow>
-          ) : null}
         </Section>
       ) : null}
-
-      <Section title={t('home.status.title')} footer={t('home.status.footer')}>
-        <StatusLabel title={state.title} iconName={state.iconName} tone={state.tone} />
-        <Txt tone="secondary">{state.description}</Txt>
-      </Section>
     </Screen>
   );
 }

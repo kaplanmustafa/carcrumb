@@ -62,6 +62,19 @@ export function formatTime(ms: number): string {
   return cached('time', (l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit', ...hourOption() })).format(new Date(ms));
 }
 
+const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+/** "Bugün 14:32", "Dün 18:10", otherwise "26 Kas 14:32". */
+export function formatWhen(ms: number, now: number = Date.now()): string {
+  const today = new Date(now);
+  const day = dayOf(new Date(ms));
+  if (day === dayOf(today)) return t('date.today', { time: formatTime(ms) });
+  if (day === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()) {
+    return t('date.yesterday', { time: formatTime(ms) });
+  }
+  return formatDateTime(ms);
+}
+
 /** "28 Aralık" (day and full month name). */
 export function formatDayMonth(date: Date): string {
   return cached('dayMonth', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long' })).format(date);

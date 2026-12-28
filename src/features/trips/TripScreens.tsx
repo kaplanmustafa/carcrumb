@@ -3,40 +3,43 @@
  * pages of the home screen's navigation stack. Presentational: data comes in as props.
  */
 import type { TripRecord } from '../../../modules/carcrumb-detection';
-import { DetailRow, Destination, EmptyState, InfoRow, NavRow, Section, Txt } from '../../design/components';
+import { Destination, EmptyState, InfoRow, NavLabel, NavRow, Section, Txt } from '../../design/components';
 import { RouteMap } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { cameraForRoute } from './camera';
-import { formatDateTime, formatDistance, formatDuration, formatTime, MANUAL_TRIP, statusCopy, tripSummary } from './format';
-import { TripEditSection, type TripEditActions } from './EditScreens';
+import { formatDateTime, formatDistance, formatDuration, formatTime, MANUAL_TRIP, statusCopy } from './format';
+import { TripEditSection, TripQuestionSection, type TripEditActions } from './EditScreens';
+import { TripRow, tripValue } from './TripRow';
 import type { RouteState } from './useTrips';
 
 export const HISTORY = 'history';
-export const tripValue = (id: number) => `trip:${id}`;
+export { tripValue };
 export const tripIdFromValue = (value: string): number | null => {
   const m = /^trip:(\d+)$/.exec(value);
   return m ? Number(m[1]) : null;
 };
 
-export function HistoryPage({ trips, loaded }: { trips: TripRecord[]; loaded: boolean }) {
+export function HistoryPage({ trips, loaded, addTripValue }: { trips: TripRecord[]; loaded: boolean; addTripValue?: string }) {
+  const empty = loaded && trips.length === 0;
   return (
     <Destination value={HISTORY} title={t('trips.title')}>
-      {loaded && trips.length === 0 ? (
+      {addTripValue ? (
+        <Section>
+          <NavRow value={addTripValue}>
+            <NavLabel title={t('trips.add')} iconName="addTrip" />
+          </NavRow>
+        </Section>
+      ) : null}
+      {empty ? (
         <EmptyState
           title={t('trips.empty.title')}
           iconName="history"
           description={t('trips.empty.description')}
         />
       ) : (
-        <Section footer={t('trips.footer')}>
+        <Section footer={trips.some((trip) => trip.status === 'uncertain') ? t('trips.footer') : undefined}>
           {trips.map((trip) => (
-            <NavRow key={trip.id} value={tripValue(trip.id)}>
-              <DetailRow
-                title={formatDateTime(trip.startedAt)}
-                detail={tripSummary(trip)}
-                note={trip.source === 'manual' ? MANUAL_TRIP.label : trip.status === 'confirmed' ? undefined : statusCopy[trip.status].label}
-              />
-            </NavRow>
+            <TripRow key={trip.id} trip={trip} />
           ))}
         </Section>
       )}
@@ -60,7 +63,8 @@ export function TripPage({
   const status = manual ? MANUAL_TRIP : statusCopy[trip.status];
   return (
     <Destination value={tripValue(trip.id)} title={formatDateTime(trip.startedAt)}>
-      <Section footer={t('trip.routeFooter')}>
+      {edit ? <TripQuestionSection trip={trip} hasUnlinkedPark={edit.hasUnlinkedPark ?? false} actions={edit.actions} /> : null}
+      <Section>
         {route.status === 'loading' ? <Txt tone="secondary">{t('trip.routeLoading')}</Txt> : null}
         {route.status === 'error' ? <Txt tone="secondary">{t('trip.routeError')}</Txt> : null}
         {route.status === 'ready' && camera && route.points.length > 1 ? (
@@ -75,13 +79,12 @@ export function TripPage({
         <InfoRow label={t('trip.end')} value={trip.endedAt === null ? statusCopy.open.label : formatTime(trip.endedAt)} />
         {trip.endedAt !== null ? <InfoRow label={t('trip.duration')} value={formatDuration(trip.endedAt - trip.startedAt)} /> : null}
         {trip.distanceMeters !== null ? <InfoRow label={t('trip.distance')} value={formatDistance(trip.distanceMeters)} /> : null}
-        <InfoRow label={t('common.status')} value={status.label} />
+        {trip.status === 'confirmed' && !manual ? null : <InfoRow label={t('common.status')} value={status.label} />}
       </Section>
       {edit ? (
         <TripEditSection
           trip={trip}
           next={edit.next}
-          hasUnlinkedPark={edit.hasUnlinkedPark ?? false}
           canSplit={route.status === 'ready' && route.points.length >= 3}
           actions={edit.actions}
         />

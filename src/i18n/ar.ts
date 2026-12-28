@@ -49,15 +49,12 @@ export const ar: Dictionary = {
   'permission.notifications.explanation':
     'عندما يحفظ CarCrumb مكان ركنك، يرسل إليك إشعارًا قصيرًا. ولأنه قد يظهر على شاشة القفل، لا يتضمن الإشعار عنوانًا أو موقعًا. يمكنك إيقاف الإشعارات من الإعدادات في أي وقت.',
 
-  'park.confidence.high': 'عالية',
-  'park.confidence.low': 'منخفضة',
   'park.confidence.lowHint': 'موقع تقديري. في أماكن مثل مواقف السيارات المغلقة قد ينحرف بضع عشرات من الأمتار؛ أماكن الركن السابقة أدناه.',
   'park.confidenceRow.high': 'ثقة عالية',
   'park.confidenceRow.low': 'ثقة منخفضة',
   'park.unlinked.title': 'ركن محتمل',
-  'park.unlinked.label': 'لا اتصال بالسيارة',
   'park.unlinked.hint':
-    'لم يكن الهاتف متصلًا بسيارة في هذه الرحلة؛ ربما كانت حافلة أو سيارة أجرة. إن كانت سيارتك، فأكّد الرحلة في السجل عبر «كانت سيارتي».',
+    'لم يكن الهاتف متصلًا بسيارة في هذه الرحلة؛ ربما كانت حافلة أو سيارة أجرة. إن كانت سيارتك، فأكّد الرحلة في «الرحلات» عبر «كانت سيارتي».',
   'park.mark': 'تحديد مكان الركن',
   'park.fix': 'تصحيح مكان الركن',
 
@@ -88,12 +85,9 @@ export const ar: Dictionary = {
   'home.manual.title': 'التسجيل يدويًا',
   'home.manual.footer': 'عندما يكون الموقع متوقفًا يمكنك تحديد مكان الركن على الخريطة وإضافة الرحلات يدويًا.',
   'home.park.section': 'سيارتك',
-  'home.park.titleHigh': 'مكان الركن محفوظ',
   'home.park.titleLow': 'مكان الركن (تقديري)',
-  'home.park.manual': 'مُصحَّح يدويًا',
   'home.park.parkedAt': 'رُكنت',
-  'home.park.confidence': 'الثقة',
-  'home.park.directions': 'مسار المشي',
+  'home.park.directions': 'اذهب إلى سيارتي',
   'home.park.storeUnavailable': 'تظهر السجلات بعد فتح قفل الهاتف.',
   'home.park.none': 'لا يوجد مكان ركن محفوظ بعد.',
   'home.park.noneLocationOff': 'عندما يكون الموقع متوقفًا لا يُحفظ مكان الركن تلقائيًا؛ يمكنك تحديده على الخريطة.',
@@ -105,10 +99,11 @@ export const ar: Dictionary = {
   'home.always.footer': 'يمكنك تفعيل «دائمًا» من الإعدادات › الموقع.',
   'home.always.body':
     'لا تُسجَّل الرحلات ومكان الركن إلا والتطبيق مفتوح. لتسجيلها والتطبيق مغلق أيضًا، يلزم الوصول إلى الموقع دائمًا.',
-  'home.history.title': 'السجل',
-  'home.status.title': 'الحالة',
-  'home.status.footer': 'تبقى بيانات موقعك على هذا الـ iPhone فقط.',
 
+  'date.today': 'اليوم {time}',
+  'date.yesterday': 'أمس {time}',
+  'trips.all': 'كل الرحلات',
+  'trip.question': 'هل كانت هذه سيارتك؟',
   'trips.title': 'الرحلات',
   'trips.add': 'إضافة رحلة',
   'trips.empty.title': 'لا توجد رحلات بعد',
@@ -123,7 +118,6 @@ export const ar: Dictionary = {
   'trip.status.open': 'جارية',
   'trip.manual': 'مُضافة يدويًا',
   'trip.manualNote': 'أنت أضفت هذه الرحلة؛ لا مسار لها.',
-  'trip.routeFooter': 'يُخزَّن المسار ويُرسم على هذا الجهاز فقط.',
   'trip.routeLoading': 'جارٍ تحميل المسار…',
   'trip.routeError': 'تعذّرت قراءة المسار حاليًا.',
   'trip.noRouteManual': 'الرحلات المضافة يدويًا ليس لها مسار.',
@@ -133,8 +127,7 @@ export const ar: Dictionary = {
   'trip.duration': 'المدة',
   'trip.distance': 'المسافة',
 
-  'edit.title': 'تصحيح',
-  'edit.footer': 'تغيّر التصحيحات السجلات على هذا الجهاز نهائيًا.',
+  'edit.title': 'تعديل',
   'edit.confirmMine': 'كانت سيارتي',
   'edit.notCar': 'لم تكن سيارتي',
   'edit.removeUnlinked.title': 'حذف الركن المحتمل؟',

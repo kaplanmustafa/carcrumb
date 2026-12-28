@@ -49,15 +49,12 @@ export const de: Dictionary = {
   'permission.notifications.explanation':
     'Wenn CarCrumb deinen Parkplatz speichert, bekommst du eine kurze Mitteilung. Da sie auf dem Sperrbildschirm erscheinen kann, enthält sie weder Adresse noch Standort. Du kannst Mitteilungen jederzeit in den Einstellungen deaktivieren.',
 
-  'park.confidence.high': 'Hoch',
-  'park.confidence.low': 'Niedrig',
   'park.confidence.lowHint': 'Geschätzter Standort. In Parkhäusern und Ähnlichem kann er einige Dutzend Meter abweichen; frühere Parkplätze stehen unten.',
   'park.confidenceRow.high': 'Hohe Zuverlässigkeit',
   'park.confidenceRow.low': 'Niedrige Zuverlässigkeit',
   'park.unlinked.title': 'Möglicher Parkplatz',
-  'park.unlinked.label': 'Keine Fahrzeugverbindung',
   'park.unlinked.hint':
-    'Auf dieser Fahrt war dein iPhone nicht mit einem Auto verbunden; es könnte ein Bus oder Taxi gewesen sein. War es dein Auto, bestätige die Fahrt im Verlauf mit „Das war mein Auto“.',
+    'Auf dieser Fahrt war dein iPhone nicht mit einem Auto verbunden; es könnte ein Bus oder Taxi gewesen sein. War es dein Auto, bestätige die Fahrt unter „Fahrten“ mit „Das war mein Auto“.',
   'park.mark': 'Parkplatz markieren',
   'park.fix': 'Parkplatz korrigieren',
 
@@ -84,12 +81,9 @@ export const de: Dictionary = {
   'home.manual.title': 'Manuell erfassen',
   'home.manual.footer': 'Bei ausgeschaltetem Standort kannst du den Parkplatz auf der Karte markieren und Fahrten von Hand hinzufügen.',
   'home.park.section': 'Dein Auto',
-  'home.park.titleHigh': 'Parkplatz gespeichert',
   'home.park.titleLow': 'Parkplatz (geschätzt)',
-  'home.park.manual': 'Manuell korrigiert',
   'home.park.parkedAt': 'Geparkt',
-  'home.park.confidence': 'Zuverlässigkeit',
-  'home.park.directions': 'Fußgängerroute',
+  'home.park.directions': 'Zu meinem Auto',
   'home.park.storeUnavailable': 'Deine Daten erscheinen, sobald dein iPhone entsperrt ist.',
   'home.park.none': 'Noch kein Parkplatz gespeichert.',
   'home.park.noneLocationOff': 'Bei ausgeschaltetem Standort wird der Parkplatz nicht automatisch gespeichert; du kannst ihn auf der Karte markieren.',
@@ -101,10 +95,11 @@ export const de: Dictionary = {
   'home.always.footer': 'Unter Einstellungen › Standort kannst du „Immer“ aktivieren.',
   'home.always.body':
     'Fahrten und Parkplätze werden nur bei geöffneter App aufgezeichnet. Damit das auch bei geschlossener App klappt, ist dauerhafter Standortzugriff nötig.',
-  'home.history.title': 'Verlauf',
-  'home.status.title': 'Status',
-  'home.status.footer': 'Deine Standortdaten bleiben nur auf diesem iPhone.',
 
+  'date.today': 'Heute {time}',
+  'date.yesterday': 'Gestern {time}',
+  'trips.all': 'Alle Fahrten',
+  'trip.question': 'War das dein Auto?',
   'trips.title': 'Fahrten',
   'trips.add': 'Fahrt hinzufügen',
   'trips.empty.title': 'Noch keine Fahrten',
@@ -119,7 +114,6 @@ export const de: Dictionary = {
   'trip.status.open': 'Läuft',
   'trip.manual': 'Manuell hinzugefügt',
   'trip.manualNote': 'Du hast diese Fahrt hinzugefügt; sie hat keine Route.',
-  'trip.routeFooter': 'Die Route wird nur auf diesem Gerät gespeichert und gezeichnet.',
   'trip.routeLoading': 'Route wird geladen …',
   'trip.routeError': 'Die Route konnte gerade nicht gelesen werden.',
   'trip.noRouteManual': 'Manuell hinzugefügte Fahrten haben keine Route.',
@@ -129,8 +123,7 @@ export const de: Dictionary = {
   'trip.duration': 'Dauer',
   'trip.distance': 'Strecke',
 
-  'edit.title': 'Korrigieren',
-  'edit.footer': 'Korrekturen ändern die Daten auf diesem Gerät dauerhaft.',
+  'edit.title': 'Bearbeiten',
   'edit.confirmMine': 'Das war mein Auto',
   'edit.notCar': 'Das war nicht mein Auto',
   'edit.removeUnlinked.title': 'Möglichen Parkplatz löschen?',

@@ -23,7 +23,7 @@ Bitince gelen QR kodu iPhone kamerasıyla okut ve yükle. İlk açılışta Ayar
 Sensör kaydı her derlemede vardır ama varsayılan kapalıdır: Teşhis → "Sensör kaydı" anahtarını aç (7 gün sonra kendiliğinden kapanır). Kayıt ham konum ve Bluetooth cihaz adı/kimliği içerir (anonimleştirme betiği bunları siler). Yalnızca kendi telefonunda kullan; başka birine dağıtma.
 
 ## 3. İzinler
-Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçünü de ver; "Her Zaman" olmadan arka planda algılama çalışmaz. Ana ekran → Teşhis'te "Konum → Yetki: Her Zaman" görünmeli.
+Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçünü de ver; "Her Zaman" olmadan arka planda algılama çalışmaz. Ayarlar (sağ üst) → Teşhis'te "Konum → Yetki: Her Zaman" görünmeli.
 
 ## 4. Senaryolar (her biri en az bir kez)
 | Senaryo | Beklenen |
@@ -50,7 +50,7 @@ Her testten sonra Teşhis ekranında uyarı (turuncu ikon) var mı bak; varsa ek
 Kayıtlar **gerçek konum ve rota** içerir (ev, iş, park yerlerin). Repoya ekleme, kimseyle paylaşma.
 
 **Telefondan Windows bilgisayara (bilinçli tek istisna: iCloud, hemen silinerek):**
-1. Ana ekran → Teşhis → "Kayıt dosyaları" → ilgili günün dosyası (`trace-YYYY-MM-DD.jsonl`) → paylaş menüsü → **Dosyalar'a Kaydet → iCloud Drive** içinde `carcrumb-trace` adlı bir klasör.
+1. Ayarlar (sağ üst) → Teşhis → "Kayıt dosyaları" → ilgili günün dosyası (`trace-YYYY-MM-DD.jsonl`) → paylaş menüsü → **Dosyalar'a Kaydet → iCloud Drive** içinde `carcrumb-trace` adlı bir klasör.
 2. Bilgisayarda iCloud for Windows ya da icloud.com üzerinden dosyayı indir; proje klasörünün **dışına** koy (örn. `Belgeler\carcrumb-ham`).
 3. Hemen iCloud'dan sil, ardından **Son Silinenler**'den de sil (iPhone: Dosyalar → Göz At → Son Silinenler).
 

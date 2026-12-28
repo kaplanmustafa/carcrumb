@@ -12,7 +12,7 @@ import type { HomeData } from '../useHomeData';
 jest.mock('../../../design/components', () => {
   const stub = (name: string) => Object.assign(() => null, { displayName: name });
   return {
-    InfoRow: stub('InfoRow'),
+    DetailRow: stub('DetailRow'),
     NavLabel: stub('NavLabel'),
     NavRow: stub('NavRow'),
     PrimaryButton: stub('PrimaryButton'),
@@ -24,6 +24,8 @@ jest.mock('../../../design/components', () => {
     Txt: stub('Txt'),
   };
 });
+
+jest.mock('../../../design/RouteMap', () => ({ ParkMap: Object.assign(() => null, { displayName: 'ParkMap' }) }));
 
 // ---- Tree helpers ---------------------------------------------------------------------------
 
@@ -106,14 +108,24 @@ const base = (over: Partial<HomeData> = {}): HomeData => ({
 // ---- Tests ----------------------------------------------------------------------------------
 
 describe('HomeScreen sections', () => {
-  it('always shows the car and status sections', () => {
-    const r = render(base());
-    expect(r.titles).toEqual(['Aracın', 'Durum']);
+  it('at rest: only the car section', () => {
+    expect(render(base()).titles).toEqual(['Aracın']);
+    expect(render(base({ state: 'PARKED', parking: park(1, 'high') })).titles).toEqual(['Aracın']);
+  });
+
+  it.each([
+    ['MAYBE_DRIVING', 'Hareket algılandı'],
+    ['DRIVING', 'Sürüşte'],
+    ['MAYBE_PARKED', 'Park ediliyor'],
+  ] as const)('%s: the status comes first', (state, title) => {
+    const els = flatten(HomeScreen({ data: base({ state }), actions: makeActions() }));
+    expect(els.find((e) => nameOf(e) === 'StatusLabel')?.props.title).toBe(title);
+    expect(render(base({ state })).titles).toEqual([undefined, 'Aracın']);
   });
 
   it('without diagnostics (engine not started) shows no permission cards', () => {
     const r = render(base({ diagnostics: null, trips: [confirmedTrip], alwaysAsked: true }));
-    expect(r.titles).toEqual(['Aracın', 'Durum']);
+    expect(r.titles).toEqual(['Aracın']);
   });
 
   describe('konumsuz mod card', () => {
@@ -178,16 +190,20 @@ describe('HomeScreen sections', () => {
       expect(render(base({ storeUnavailable: true })).texts('Aracın')[0]).toBe('Kayıtlar telefonun kilidi açılınca görünür.');
     });
 
+    it('the park is shown on the map', () => {
+      const map = (data: HomeData) => render(data).inside('Aracın').find((e) => nameOf(e) === 'ParkMap');
+      expect(map(base({ parking: park(1, 'high') }))?.props.camera).toMatchObject({ coordinates: { latitude: 41.0, longitude: -40.0 } });
+      expect(map(base())).toBeUndefined();
+    });
+
     it('high-confidence park: directions button, no hint, no alternatives', () => {
       const actions = makeActions();
       const current = park(3, 'high');
       const r = render(base({ parking: current, recentParkings: [current, park(2, 'high'), park(1, 'low')] }), actions);
-      const footer = r.section('Aracın')?.props.footer as string;
-      expect(footer).not.toContain('Konum tahmini');
-      expect(footer).toContain('Apple Haritalar');
+      expect(r.section('Aracın')?.props.footer).toBeUndefined();
       expect(r.section('Önceki parklar')).toBeUndefined();
       const buttons = r.buttons('Aracın');
-      expect(buttons).toHaveLength(1);
+      expect(buttons.map((b) => b.props.label)).toEqual(['Aracıma git']);
       (buttons[0].props.onPress as () => void)();
       expect(actions.onDirections).toHaveBeenCalledWith(current);
     });
@@ -251,18 +267,14 @@ describe('unlinked park (DECISIONS "Bağlantısız park")', () => {
   const unlinked = (id: number): ParkingRecord => ({ ...park(id, 'low'), unlinked: true });
   const statusTitle = (r: ReturnType<typeof render>) =>
     r.inside('Aracın').find((e) => nameOf(e) === 'StatusLabel')?.props.title;
-  const confidence = (r: ReturnType<typeof render>) =>
-    r.inside('Aracın').find((e) => nameOf(e) === 'InfoRow' && e.props.label === 'Güven')?.props.value;
 
-  it('current unlinked park: "Olası park", Güven "Araç bağlantısı yok", unlinked hint instead of the estimate hint', () => {
+  it('current unlinked park: "Olası park" with its time, unlinked hint instead of the estimate hint', () => {
     const current = unlinked(3);
     const r = render(base({ parking: current, recentParkings: [current] }));
-    expect(statusTitle(r)).toBe('Olası park');
-    expect(confidence(r)).toBe('Araç bağlantısı yok');
+    expect(statusTitle(r)).toMatch(/^Olası park · /);
     const footer = r.section('Aracın')?.props.footer as string;
     expect(footer).toContain('telefon araca bağlı değildi');
     expect(footer).not.toContain('Konum tahmini');
-    expect(footer).toContain('Apple Haritalar');
   });
 
   it('current unlinked park: earlier parks stay listed as alternatives', () => {
@@ -286,13 +298,11 @@ describe('unlinked park (DECISIONS "Bağlantısız park")', () => {
     expect(labels).toEqual(['Olası park', 'Yüksek güven', 'Düşük güven']);
   });
 
-  it('normal parks keep their titles; a manual park still says "Elle düzeltildi"', () => {
+  it('normal parks: "Park edildi", an estimate says so', () => {
     const high = render(base({ parking: park(1, 'high') }));
-    expect(statusTitle(high)).toBe('Park yeri kayıtlı');
+    expect(statusTitle(high)).toMatch(/^Park edildi · /);
     const low = render(base({ parking: park(1, 'low') }));
-    expect(statusTitle(low)).toBe('Park yeri (tahmini)');
-    const manual = render(base({ parking: { ...park(1, 'high'), source: 'manual' } }));
-    expect(confidence(manual)).toBe('Elle düzeltildi');
+    expect(statusTitle(low)).toMatch(/^Park yeri \(tahmini\) · /);
   });
 });
 
@@ -317,9 +327,9 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
   };
   const rowsOf = (data: HomeData, title: string) => navRows(data).find((x) => x.title === title)?.rows ?? [];
 
-  it('with location: "işaretle" under the car when there is no park, "Yolculuk ekle" under history', () => {
+  it('with location: "işaretle" under the car when there is no park; adding a trip lives in the trip list', () => {
     expect(rowsOf(base(), 'Aracın')).toEqual(['Park yerini işaretle']);
-    expect(rowsOf(base(), 'Geçmiş')).toEqual(['Yolculuklar', 'Yolculuk ekle']);
+    expect(rowsOf(base(), 'Yolculuklar')).toEqual(['Tüm yolculuklar']);
     expect(navRows(base()).map((x) => x.title)).not.toContain('Elle kaydet');
   });
 
@@ -333,6 +343,23 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(titles.indexOf('Elle kaydet')).toBeLessThan(titles.indexOf('Aracın'));
     expect(rowsOf(data, 'Elle kaydet')).toEqual(['Park yerini işaretle', 'Yolculuk ekle']);
     expect(rowsOf(data, 'Aracın')).toEqual([]);
-    expect(rowsOf(data, 'Geçmiş')).toEqual(['Yolculuklar']);
+    expect(rowsOf(data, 'Yolculuklar')).toEqual(['Tüm yolculuklar']);
+  });
+
+  it('the three latest trips link to their pages, before "Tüm yolculuklar"', () => {
+    const recentTrips = [9, 8, 7, 6].map((id) => ({ ...confirmedTrip, id }));
+    const els = flatten(HomeScreen({ data: base(), actions: makeActions(), navigation: { ...navigation, recentTrips } }));
+    const values = els.filter((e) => nameOf(e) === 'NavRow').map((e) => e.props.value);
+    expect(values.slice(-4)).toEqual(['trip:9', 'trip:8', 'trip:7', 'history']);
+  });
+
+  it('Settings is a navigation bar button that pushes the page; none without a value', () => {
+    const onPathChange = jest.fn();
+    const screen = (nav: object) => flatten(HomeScreen({ data: base(), actions: makeActions(), navigation: { ...navigation, onPathChange, ...nav } }))[0];
+    const action = screen({ settingsValue: 'settings' }).props.action as { label: string; onPress: () => void };
+    expect(action.label).toBe('Ayarlar');
+    action.onPress();
+    expect(onPathChange).toHaveBeenCalledWith(['settings']);
+    expect(screen({}).props.action).toBeUndefined();
   });
 });

@@ -11,13 +11,17 @@ Karar: `@expo/ui` (gerçek SwiftUI bileşenleri) + kendi token'larımız (DECISI
 - İzin açıklama ekranları yalnızca `PermissionScreen` ile yapılır: tek buton ("Devam"), ikinci buton verilemez (CLAUDE.md).
 - Durum rengi yalnızca ikona uygulanır; metin her zaman metin renginde kalır (sistem yeşili/turuncusu beyaz üzerinde 3:1'in altında).
 
+- Ekran başına tek ana düğme; seyrek işler "Düzenle" ya da Ayarlar altında durur. Bilgi yalnızca bir şey söylediğinde gösterilir (her şey yolundaysa satır yok).
+
 ## Dosyalar
 - `src/design/tokens.ts` — `color`, `space`, `radius`, `typography` (rol → metin stili), `icon` (kavram → SF Symbol).
 - `src/design/components.tsx`:
 
 | Bileşen | SwiftUI karşılığı | Kullanım |
 |---|---|---|
-| `Screen` | Host + NavigationStack + Form | Her ekranın kökü, büyük başlık |
+| `Screen` | Host + NavigationStack + Form | Her ekranın kökü, büyük başlık; `action` ile sağ üstte tek simge düğmesi (ör. Ayarlar) |
+| `Disclosure` | DisclosureGroup | Seyrek kullanılan satırları tek satır altında toplar ("Düzenle") |
+| `ParkMap` (`RouteMap.tsx`) | AppleMaps.View | Ana ekranda park yeri; dokunulmaz, kaydırma sayfaya geçer |
 | `Section` | Section | Başlıklı satır grubu, isteğe bağlı açıklama |
 | `PermissionScreen` | Host + ContentUnavailableView | İzin açıklaması; sabit tek "Devam" butonu |
 | `Txt` | Text + font + foregroundStyle | `role`: display, title, heading, body, secondary, caption, metric |

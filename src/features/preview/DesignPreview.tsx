@@ -15,6 +15,8 @@ import { statePresentation } from '../detection/presentation';
 import { HomeScreen } from '../home/HomeScreen';
 import type { HomeData } from '../home/useHomeData';
 import { OnboardingScreen } from '../permissions/OnboardingScreen';
+import { SETTINGS } from '../settings/SettingsPage';
+import { ADD_TRIP, FIX_PARK } from '../trips/EditScreens';
 import { HISTORY, HistoryPage, TripPage, tripValue } from '../trips/TripScreens';
 import { formatDistance, formatDuration } from '../trips/format';
 import { t } from '../../i18n';
@@ -185,7 +187,7 @@ function HistoryPreview({ withTrip, store = false }: { withTrip: boolean; store?
         historyValue: HISTORY,
         destinations: (
           <>
-            <HistoryPage trips={previewTrips} loaded />
+            <HistoryPage trips={previewTrips} loaded addTripValue={ADD_TRIP} />
             {withTrip ? (
               <TripPage
                 trip={store ? { ...previewTrips[0], distanceMeters: 3_100 } : previewTrips[0]}
@@ -208,7 +210,22 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
   if (screen === 'trip') return <HistoryPreview withTrip />;
   if (screen === 'store-trip') return <HistoryPreview withTrip store />;
   if (screen === 'home-parked' || screen === 'home-low' || screen === 'home-off') {
-    return <HomeScreen data={homeData(screen)} actions={previewActions} />;
+    return (
+      <HomeScreen
+        data={homeData(screen)}
+        actions={previewActions}
+        navigation={{
+          path: [],
+          onPathChange: noop,
+          destinations: null,
+          historyValue: HISTORY,
+          settingsValue: SETTINGS,
+          fixParkValue: FIX_PARK,
+          addTripValue: ADD_TRIP,
+          recentTrips: screen === 'home-off' ? [] : previewTrips,
+        }}
+      />
+    );
   }
 
   if (screen === 'components') {
@@ -228,11 +245,11 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
         </Section>
         <Section title={t('preview.infoRows')} footer={t('preview.infoRowsFooter')}>
           <InfoRow label={t('preview.lastPark')} value="14:32" />
-          <InfoRow label={t('home.park.confidence')} value={t('park.confidence.high')} />
+          <InfoRow label={t('common.status')} value={t('common.on')} />
         </Section>
         <Section title={t('preview.buttons')}>
           <PrimaryButton label={t('preview.directions')} iconName="directions" onPress={noop} />
-          <SecondaryButton label={t('home.history.title')} iconName="history" onPress={noop} />
+          <SecondaryButton label={t('trips.title')} iconName="history" onPress={noop} />
         </Section>
       </Screen>
     );
