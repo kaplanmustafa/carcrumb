@@ -49,15 +49,12 @@ export const ja: Dictionary = {
   'permission.notifications.explanation':
     'CarCrumbが駐車位置を保存すると、短い通知が届きます。ロック画面に表示されることがあるため、通知には住所や位置情報は含まれません。通知は「設定」でいつでもオフにできます。',
 
-  'park.confidence.high': '高',
-  'park.confidence.low': '低',
   'park.confidence.lowHint': '推定された位置です。屋内駐車場などでは数十メートルずれることがあります。以前の駐車位置は下にあります。',
   'park.confidenceRow.high': '信頼度：高',
   'park.confidenceRow.low': '信頼度：低',
   'park.unlinked.title': '駐車の可能性',
-  'park.unlinked.label': '車との接続なし',
   'park.unlinked.hint':
-    'この移動ではiPhoneが車に接続されていませんでした。バスやタクシーだった可能性があります。自分の車だった場合は、「履歴」で「自分の車だった」をタップして確定してください。',
+    'この移動ではiPhoneが車に接続されていませんでした。バスやタクシーだった可能性があります。自分の車だった場合は、「移動」で「自分の車だった」をタップして確定してください。',
   'park.mark': '駐車位置を指定',
   'park.fix': '駐車位置を修正',
 
@@ -66,7 +63,7 @@ export const ja: Dictionary = {
   'map.splitPoint': '分割地点',
   'map.park': '駐車位置',
 
-  'home.directionsNote': '徒歩経路のために、駐車位置はタップしたときにのみApple マップに渡されます。',
+  'home.directionsNote': '「車まで歩く」をタップすると、駐車位置がApple マップに渡されます。地図の表示中は、表示範囲の地図データがAppleから読み込まれます。',
   'home.locationOff.title': '位置情報オフ',
   'home.locationOff.footer': '保存済みの駐車位置と履歴は引き続き表示されます。',
   'home.locationOff.status': '自動記録オフ',
@@ -83,12 +80,10 @@ export const ja: Dictionary = {
   'home.manual.title': '手動で記録',
   'home.manual.footer': '位置情報がオフの間も、地図で駐車位置を指定したり、移動を手動で追加したりできます。',
   'home.park.section': 'あなたの車',
-  'home.park.titleHigh': '駐車位置を保存済み',
   'home.park.titleLow': '駐車位置（推定）',
   'home.park.manual': '手動で修正',
   'home.park.parkedAt': '駐車',
-  'home.park.confidence': '信頼度',
-  'home.park.directions': '徒歩経路',
+  'home.park.directions': '車まで歩く',
   'home.park.storeUnavailable': 'iPhoneのロックを解除すると記録が表示されます。',
   'home.park.none': 'まだ駐車の記録はありません。',
   'home.park.noneLocationOff': '位置情報がオフの間は駐車位置は自動で保存されません。地図で指定できます。',
@@ -100,10 +95,11 @@ export const ja: Dictionary = {
   'home.always.footer': '「設定」›「位置情報」で「常に」をオンにできます。',
   'home.always.body':
     '移動と駐車位置はアプリを開いている間だけ記録されています。アプリを閉じているときも記録するには、位置情報への常時アクセスが必要です。',
-  'home.history.title': '履歴',
-  'home.status.title': '状態',
-  'home.status.footer': '位置情報はこのiPhoneにのみ保存されます。',
 
+  'date.today': '今日 {time}',
+  'date.yesterday': '昨日 {time}',
+  'trips.all': 'すべての移動',
+  'trip.question': '自分の車でしたか？',
   'trips.title': '移動',
   'trips.add': '移動を追加',
   'trips.empty.title': 'まだ移動はありません',
@@ -118,7 +114,6 @@ export const ja: Dictionary = {
   'trip.status.open': '進行中',
   'trip.manual': '手動で追加',
   'trip.manualNote': 'この移動はあなたが追加しました。経路はありません。',
-  'trip.routeFooter': '経路はこのデバイスにのみ保存・表示されます。',
   'trip.routeLoading': '経路を読み込み中…',
   'trip.routeError': '経路を今は読み込めませんでした。',
   'trip.noRouteManual': '手動で追加した移動には経路がありません。',
@@ -128,8 +123,7 @@ export const ja: Dictionary = {
   'trip.duration': '所要時間',
   'trip.distance': '距離',
 
-  'edit.title': '修正',
-  'edit.footer': '修正すると、このデバイスの記録が完全に変更されます。',
+  'edit.title': '編集',
   'edit.confirmMine': '自分の車だった',
   'edit.notCar': '自分の車ではなかった',
   'edit.removeUnlinked.title': '駐車の可能性を削除しますか？',

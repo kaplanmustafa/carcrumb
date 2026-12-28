@@ -4,7 +4,7 @@
  * Presentational: values and actions come in as props.
  */
 import type { CarDeviceRecord, NotificationAuthorization, RouteRetention } from '../../../modules/carcrumb-detection';
-import { ChoiceRow, Destination, DestructiveButton, InfoRow, LinkRow, Section, ToggleRow, Txt } from '../../design/components';
+import { ChoiceRow, Destination, DestructiveButton, InfoRow, LinkRow, NavLabel, NavRow, Section, ToggleRow, Txt } from '../../design/components';
 import { t } from '../../i18n';
 
 export const SETTINGS = 'settings';
@@ -32,7 +32,10 @@ export function SettingsPage({
   notificationAuth,
   onParkNotificationsChange,
   onOpenPrivacyPolicy,
+  diagnosticsValue,
 }: {
+  /** Diagnostics page, pushed from the bottom of Settings. */
+  diagnosticsValue?: string;
   /** Opens the privacy policy (Safari); only on the user's tap. */
   onOpenPrivacyPolicy: () => void;
   /** "Park bildirimi" setting (DECISIONS "Park bildirimi"). */
@@ -86,7 +89,7 @@ export function SettingsPage({
 
       <Section
         title={t('settings.privacy.title')}
-        footer={t('settings.privacy.footer')}>
+        footer={`${t('settings.privacy.footer')} ${t('home.directionsNote')}`}>
         {retention ? (
           <ChoiceRow label={t('settings.retention.label')} options={retentionOptions()} value={retention} onChange={onRetentionChange} />
         ) : (
@@ -113,6 +116,14 @@ export function SettingsPage({
         />
         )}
       </Section>
+
+      {diagnosticsValue ? (
+        <Section>
+          <NavRow value={diagnosticsValue}>
+            <NavLabel title={t('diag.title')} iconName="diagnostics" />
+          </NavRow>
+        </Section>
+      ) : null}
     </Destination>
   );
 }

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 
 import CarCrumbDetection, { type RoutePoint, type TripRecord } from '../../../modules/carcrumb-detection';
 import { sortTripsForHistory } from './format';
@@ -13,7 +14,10 @@ type TripsState = {
   loaded: boolean;
 };
 
-/** Trip history. Refreshes on detection state changes (a trip ends). */
+/**
+ * Trip history. Refreshes on detection state changes (a trip ends) and when the app comes to
+ * the front: a read made while the phone was still locked came back empty.
+ */
 export function useTrips(): TripsState & { refresh: () => Promise<void> } {
   const [state, setState] = useState<TripsState>({
     trips: [],
@@ -37,10 +41,14 @@ export function useTrips(): TripsState & { refresh: () => Promise<void> } {
   useEffect(() => {
     mounted.current = true;
     const sub = CarCrumbDetection.addListener('onStateChange', () => void refresh());
+    const appSub = AppState.addEventListener('change', (s) => {
+      if (s === 'active') void refresh();
+    });
     void refresh();
     return () => {
       mounted.current = false;
       sub.remove();
+      appSub.remove();
     };
   }, [refresh]);
 

@@ -7,6 +7,7 @@ import {
   DateTimeRow,
   Destination,
   DestructiveButton,
+  Disclosure,
   InfoRow,
   NavLabel,
   NavRow,
@@ -44,17 +45,60 @@ export type TripEditActions = {
   onMergeWithNext: (trip: TripRecord, next: TripRecord) => void;
 };
 
-/** "Düzelt" section at the bottom of a trip page. Nothing for a running trip. */
+/**
+ * "Bu senin aracın mıydı?" on a trip nobody vouched for yet: uncertain (no car link) or
+ * recovered (DECISIONS "Kurtarma": counts only once the user confirms it).
+ */
+export function TripQuestionSection({
+  trip,
+  actions,
+  hasUnlinkedPark = false,
+}: {
+  trip: TripRecord;
+  /** Uncertain trip with an "Olası park": "Benim aracım değildi" removes it. */
+  hasUnlinkedPark?: boolean;
+  actions: TripEditActions;
+}) {
+  if (!canEdit(trip) || trip.source === 'manual') return null;
+  if (trip.status !== 'uncertain' && trip.status !== 'recovered') return null;
+  return (
+    <Section title={t('trip.question')}>
+      <PrimaryButton label={t('edit.confirmMine')} iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
+      {trip.status === 'recovered' ? (
+        <NotMyCarButton trip={trip} actions={actions} message={t('edit.markUncertain.messageRecovered')} />
+      ) : hasUnlinkedPark ? (
+        <DestructiveButton
+          label={t('edit.notCar')}
+          confirmTitle={t('edit.removeUnlinked.title')}
+          confirmMessage={t('edit.removeUnlinked.message')}
+          confirmLabel={t('edit.removeUnlinked.confirm')}
+          onConfirm={() => actions.onSetConfirmed(trip, false)}
+        />
+      ) : null}
+    </Section>
+  );
+}
+
+function NotMyCarButton({ trip, actions, message }: { trip: TripRecord; actions: TripEditActions; message: string }) {
+  return (
+    <DestructiveButton
+      label={t('edit.notCar')}
+      confirmTitle={t('edit.markUncertain.title')}
+      confirmMessage={message}
+      confirmLabel={t('edit.markUncertain.confirm')}
+      onConfirm={() => actions.onSetConfirmed(trip, false)}
+    />
+  );
+}
+
+/** "Düzenle" at the bottom of a trip page: corrections, folded. Nothing for a running trip. */
 export function TripEditSection({
   trip,
   next,
   canSplit,
   actions,
-  hasUnlinkedPark = false,
 }: {
   trip: TripRecord;
-  /** Uncertain trip with an "Olası park": offer removing it ("Benim aracım değildi"). */
-  hasUnlinkedPark?: boolean;
   /** The merge target (next trip), if any. */
   next: TripRecord | null;
   canSplit: boolean;
@@ -64,56 +108,33 @@ export function TripEditSection({
   // DECISIONS "Konumsuz mod araçları": a hand-added trip can only be deleted.
   const manual = trip.source === 'manual';
   return (
-    <Section title={t('edit.title')} footer={t('edit.footer')}>
-      {manual ? null : trip.status === 'uncertain' ? (
-        <>
-          <PrimaryButton label={t('edit.confirmMine')} iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
-          {hasUnlinkedPark ? (
-            <DestructiveButton
-              label={t('edit.notCar')}
-              confirmTitle={t('edit.removeUnlinked.title')}
-              confirmMessage={t('edit.removeUnlinked.message')}
-              confirmLabel={t('edit.removeUnlinked.confirm')}
-              onConfirm={() => actions.onSetConfirmed(trip, false)}
-            />
-          ) : null}
-        </>
-      ) : (
-        <>
-          {/* DECISIONS "Kurtarma": a recovered trip counts only once the user confirms it. */}
-          {trip.status === 'recovered' ? (
-            <PrimaryButton label={t('edit.confirmMine')} iconName="confirm" onPress={() => actions.onSetConfirmed(trip, true)} />
-          ) : null}
+    <Section>
+      <Disclosure label={t('edit.title')}>
+        {trip.status === 'confirmed' && !manual ? (
+          <NotMyCarButton trip={trip} actions={actions} message={t('edit.markUncertain.message')} />
+        ) : null}
+        {canSplit && !manual ? (
+          <NavRow value={splitValue(trip.id)}>
+            <NavLabel title={t('edit.split')} iconName="split" />
+          </NavRow>
+        ) : null}
+        {next && !manual ? (
           <DestructiveButton
-            label={t('edit.notCar')}
-            confirmTitle={t('edit.markUncertain.title')}
-            confirmMessage={trip.status === 'recovered' ? t('edit.markUncertain.messageRecovered') : t('edit.markUncertain.message')}
-            confirmLabel={t('edit.markUncertain.confirm')}
-            onConfirm={() => actions.onSetConfirmed(trip, false)}
+            label={t('edit.merge')}
+            confirmTitle={t('edit.merge.title')}
+            confirmMessage={t('edit.merge.message', { time: formatTime(next.startedAt) })}
+            confirmLabel={t('edit.merge.confirm')}
+            onConfirm={() => actions.onMergeWithNext(trip, next)}
           />
-        </>
-      )}
-      {canSplit && !manual ? (
-        <NavRow value={splitValue(trip.id)}>
-          <NavLabel title={t('edit.split')} iconName="split" />
-        </NavRow>
-      ) : null}
-      {next && !manual ? (
+        ) : null}
         <DestructiveButton
-          label={t('edit.merge')}
-          confirmTitle={t('edit.merge.title')}
-          confirmMessage={t('edit.merge.message', { time: formatTime(next.startedAt) })}
-          confirmLabel={t('edit.merge.confirm')}
-          onConfirm={() => actions.onMergeWithNext(trip, next)}
+          label={t('edit.delete')}
+          confirmTitle={t('edit.delete.title')}
+          confirmMessage={t('edit.delete.message')}
+          confirmLabel={t('common.delete')}
+          onConfirm={() => actions.onDelete(trip)}
         />
-      ) : null}
-      <DestructiveButton
-        label={t('edit.delete')}
-        confirmTitle={t('edit.delete.title')}
-        confirmMessage={t('edit.delete.message')}
-        confirmLabel={t('common.delete')}
-        onConfirm={() => actions.onDelete(trip)}
-      />
+      </Disclosure>
     </Section>
   );
 }

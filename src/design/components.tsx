@@ -10,6 +10,7 @@ import {
   ConfirmationDialog,
   ContentUnavailableView,
   DatePicker,
+  DisclosureGroup,
   Form,
   Host,
   Image,
@@ -25,6 +26,7 @@ import {
   Text,
   TextField,
   Toggle,
+  Toolbar,
   VStack,
 } from '@expo/ui/swift-ui';
 import {
@@ -48,9 +50,22 @@ import { color, icon, radius, size, space, typography, type IconName, type Statu
 
 type TextTone = keyof typeof color.text;
 
+/** One icon button at the trailing end of the navigation bar (e.g. Settings on the home screen). */
+export type BarAction = { label: string; iconName: IconName; onPress: () => void };
+
 /** A grouped form with a large navigation title: the body of a screen or a pushed page. */
-function Page({ title, children }: { title: string; children: ReactNode }) {
-  return <Form modifiers={[navigationTitle(title), tint(color.accent)]}>{children}</Form>;
+function Page({ title, action, children }: { title: string; action?: BarAction; children: ReactNode }) {
+  const form = <Form modifiers={[navigationTitle(title), tint(color.accent)]}>{children}</Form>;
+  if (!action) return form;
+  return (
+    <Toolbar>
+      {form}
+      <Toolbar.Content>
+        {/* The bar shows the icon only; the label is what VoiceOver reads. */}
+        <Button label={action.label} systemImage={icon[action.iconName]} onPress={action.onPress} modifiers={[tint(color.accent)]} />
+      </Toolbar.Content>
+    </Toolbar>
+  );
 }
 
 /**
@@ -64,8 +79,10 @@ export function Screen({
   destinations,
   path,
   onPathChange,
+  action,
 }: {
   title: string;
+  action?: BarAction;
   children: ReactNode;
   destinations?: ReactNode;
   path?: string[];
@@ -74,7 +91,9 @@ export function Screen({
   return (
     <Host style={styles.fill}>
       <NavigationStack path={path} onPathChange={onPathChange}>
-        <Page title={title}>{children}</Page>
+        <Page title={title} action={action}>
+          {children}
+        </Page>
         {destinations}
       </NavigationStack>
     </Host>
@@ -133,11 +152,26 @@ export function DetailRow({ title, detail, note }: { title: string; detail: stri
 /**
  * Embeds a React Native view (e.g. the map) in a form row at a token height. The row takes
  * its height from the hosted view (`matchContents.vertical`) and its width from the form.
+ * `interactive={false}`: a picture. Touches fall through to the form, so swiping over it scrolls,
+ * and VoiceOver skips it (say the same in a row next to it).
  */
-export function EmbeddedView({ height, children }: { height: keyof typeof size; children: ReactElement }) {
+export function EmbeddedView({
+  height,
+  interactive = true,
+  children,
+}: {
+  height: keyof typeof size;
+  interactive?: boolean;
+  children: ReactElement;
+}) {
   return (
     <RNHostView matchContents={{ vertical: true }}>
-      <View style={[styles.embedded, { height: size[height] }]}>{children}</View>
+      <View
+        pointerEvents={interactive ? 'auto' : 'none'}
+        accessibilityElementsHidden={!interactive}
+        style={[styles.embedded, { height: size[height] }]}>
+        {children}
+      </View>
     </RNHostView>
   );
 }
@@ -427,6 +461,16 @@ export function DestructiveButton({
         <Text>{confirmMessage}</Text>
       </ConfirmationDialog.Message>
     </ConfirmationDialog>
+  );
+}
+
+/** Rarely used rows folded behind one row ("Düzenle"); closed until the user opens it. */
+export function Disclosure({ label, children }: { label: string; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <DisclosureGroup label={label} isExpanded={open} onIsExpandedChange={setOpen}>
+      {children}
+    </DisclosureGroup>
   );
 }
 

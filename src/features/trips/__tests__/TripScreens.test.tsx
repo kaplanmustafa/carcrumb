@@ -12,6 +12,7 @@ jest.mock('../../../design/components', () =>
     'Destination',
     'EmptyState',
     'InfoRow',
+    'NavLabel',
     'NavRow',
     'Section',
     'Txt',
@@ -64,6 +65,14 @@ describe('HistoryPage', () => {
       'Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; parkları “Olası park” olarak yazılır.',
     );
   });
+
+  it('no uncertain trip → no explanation; "Yolculuk ekle" is offered, also in an empty list', () => {
+    expect(all(flatten(HistoryPage({ trips: [trip()], loaded: true })), 'Section')[0].props.footer).toBeUndefined();
+    for (const trips of [[], [trip()]]) {
+      const els = flatten(HistoryPage({ trips, loaded: true, addTripValue: 'addtrip' }));
+      expect(all(els, 'NavRow')[0].props.value).toBe('addtrip');
+    }
+  });
 });
 
 describe('TripPage', () => {
@@ -79,7 +88,8 @@ describe('TripPage', () => {
     const els = page(trip(), { status: 'error' });
     expect(texts(els)).toContain('Rota şu an okunamadı.');
     expect(all(els, 'RouteMap')).toHaveLength(0);
-    expect(info(els)['Durum']).toBe('Onaylı');
+    expect(info(els)['Süre']).toBe('23 dk');
+    expect(info(els)).not.toHaveProperty('Durum');
   });
 
   it('ready with a route → map with the points, no fallback text', () => {

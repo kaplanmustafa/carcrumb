@@ -201,13 +201,13 @@ function Root() {
         path,
         onPathChange: setPath,
         historyValue: HISTORY,
-        diagnosticsValue: DIAGNOSTICS,
+        recentTrips: history.trips,
         settingsValue: SETTINGS,
         fixParkValue: FIX_PARK,
         addTripValue: ADD_TRIP,
         destinations: (
           <>
-            <HistoryPage trips={history.trips} loaded={history.loaded} />
+            <HistoryPage trips={history.trips} loaded={history.loaded} addTripValue={ADD_TRIP} />
             {/* One destination per trip on the stack (built on demand, see NavigationDestination). */}
             {path.includes(DIAGNOSTICS) ? <PushedDiagnostics /> : null}
             {path.includes(SETTINGS) ? (
@@ -420,6 +420,7 @@ function PushedSettings({ onHistoryDeleted }: { onHistoryDeleted: () => void }) 
   }, [loadCarDevices]);
   return (
     <SettingsPage
+      diagnosticsValue={DIAGNOSTICS}
       // Opened only on tap; the URL has no user data. A failure (no browser) changes nothing.
       onOpenPrivacyPolicy={() => void Linking.openURL(privacyPolicyUrl()).catch(() => undefined)}
       carDevices={carDevices}

@@ -49,15 +49,12 @@ export const en: Dictionary = {
   'permission.notifications.explanation':
     'When CarCrumb saves your parking spot, it sends you a short notification. Because it can appear on the Lock Screen, the notification contains no address or location. You can turn notifications off in Settings at any time.',
 
-  'park.confidence.high': 'High',
-  'park.confidence.low': 'Low',
   'park.confidence.lowHint': 'Estimated location. In places like indoor garages it can be off by a few dozen meters; previous parking spots are listed below.',
   'park.confidenceRow.high': 'High confidence',
   'park.confidenceRow.low': 'Low confidence',
   'park.unlinked.title': 'Possible parking spot',
-  'park.unlinked.label': 'No car connection',
   'park.unlinked.hint':
-    'Your iPhone wasn’t connected to a car on this trip; it may have been a bus or a taxi. If it was your car, confirm the trip in History with “This Was My Car”.',
+    'Your iPhone wasn’t connected to a car on this trip; it may have been a bus or a taxi. If it was your car, confirm the trip in Trips with “This Was My Car”.',
   'park.mark': 'Mark Parking Spot',
   'park.fix': 'Correct Parking Spot',
 
@@ -66,7 +63,7 @@ export const en: Dictionary = {
   'map.splitPoint': 'Split point',
   'map.park': 'Parking spot',
 
-  'home.directionsNote': 'For walking directions, the parking location is passed to Apple Maps only when you tap.',
+  'home.directionsNote': 'When you tap “Walk to My Car”, your parking spot is passed to Apple Maps. While a map is shown, the visible area loads from Apple.',
   'home.locationOff.title': 'Location Off',
   'home.locationOff.footer': 'Your saved parking spot and history stay visible.',
   'home.locationOff.status': 'Automatic recording off',
@@ -84,12 +81,10 @@ export const en: Dictionary = {
   'home.manual.title': 'Record Manually',
   'home.manual.footer': 'With location off, you can mark your parking spot on the map and add trips by hand.',
   'home.park.section': 'Your Car',
-  'home.park.titleHigh': 'Parking spot saved',
   'home.park.titleLow': 'Parking spot (estimated)',
   'home.park.manual': 'Corrected manually',
   'home.park.parkedAt': 'Parked',
-  'home.park.confidence': 'Confidence',
-  'home.park.directions': 'Walking Directions',
+  'home.park.directions': 'Walk to My Car',
   'home.park.storeUnavailable': 'Your records appear once your iPhone is unlocked.',
   'home.park.none': 'No parking spot saved yet.',
   'home.park.noneLocationOff': 'With location off, your parking spot isn’t saved automatically; you can mark it on the map.',
@@ -101,10 +96,11 @@ export const en: Dictionary = {
   'home.always.footer': 'You can turn on “Always” in Settings › Location.',
   'home.always.body':
     'Trips and parking spots are recorded only while the app is open. To record them while the app is closed too, location access is needed at all times.',
-  'home.history.title': 'History',
-  'home.status.title': 'Status',
-  'home.status.footer': 'Your location data stays only on this iPhone.',
 
+  'date.today': 'Today {time}',
+  'date.yesterday': 'Yesterday {time}',
+  'trips.all': 'All Trips',
+  'trip.question': 'Was This Your Car?',
   'trips.title': 'Trips',
   'trips.add': 'Add Trip',
   'trips.empty.title': 'No Trips Yet',
@@ -119,7 +115,6 @@ export const en: Dictionary = {
   'trip.status.open': 'In progress',
   'trip.manual': 'Added manually',
   'trip.manualNote': 'You added this trip; it has no route.',
-  'trip.routeFooter': 'The route is stored and drawn only on this device.',
   'trip.routeLoading': 'Loading route…',
   'trip.routeError': 'The route couldn’t be read right now.',
   'trip.noRouteManual': 'Manually added trips have no route.',
@@ -129,8 +124,7 @@ export const en: Dictionary = {
   'trip.duration': 'Duration',
   'trip.distance': 'Distance',
 
-  'edit.title': 'Corrections',
-  'edit.footer': 'Corrections permanently change the records on this device.',
+  'edit.title': 'Edit',
   'edit.confirmMine': 'This Was My Car',
   'edit.notCar': 'This Wasn’t My Car',
   'edit.removeUnlinked.title': 'Delete possible parking spot?',

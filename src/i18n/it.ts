@@ -49,15 +49,12 @@ export const it: Dictionary = {
   'permission.notifications.explanation':
     'Quando CarCrumb salva il parcheggio, ti invia una breve notifica. Poiché può comparire nella schermata di blocco, la notifica non contiene indirizzi né posizioni. Puoi disattivare le notifiche in Impostazioni in qualsiasi momento.',
 
-  'park.confidence.high': 'Alta',
-  'park.confidence.low': 'Bassa',
   'park.confidence.lowHint': 'Posizione stimata. In luoghi come i garage coperti può scostarsi di qualche decina di metri; i parcheggi precedenti sono qui sotto.',
   'park.confidenceRow.high': 'Affidabilità alta',
   'park.confidenceRow.low': 'Affidabilità bassa',
   'park.unlinked.title': 'Possibile parcheggio',
-  'park.unlinked.label': 'Nessun collegamento all’auto',
   'park.unlinked.hint':
-    'In questo viaggio l’iPhone non era collegato a un’auto; potrebbe essere stato un autobus o un taxi. Se era la tua auto, conferma il viaggio in Cronologia con «Era la mia auto».',
+    'In questo viaggio l’iPhone non era collegato a un’auto; potrebbe essere stato un autobus o un taxi. Se era la tua auto, conferma il viaggio in Viaggi con «Era la mia auto».',
   'park.mark': 'Segna il parcheggio',
   'park.fix': 'Correggi il parcheggio',
 
@@ -66,7 +63,7 @@ export const it: Dictionary = {
   'map.splitPoint': 'Punto di divisione',
   'map.park': 'Parcheggio',
 
-  'home.directionsNote': 'Per il percorso a piedi, la posizione del parcheggio viene passata a Mappe di Apple solo quando tocchi il pulsante.',
+  'home.directionsNote': 'Quando tocchi «Vai alla mia auto», il parcheggio viene passato a Mappe di Apple. Quando è visibile una mappa, l’area mostrata viene caricata da Apple.',
   'home.locationOff.title': 'Posizione disattivata',
   'home.locationOff.footer': 'Il parcheggio salvato e la cronologia restano visibili.',
   'home.locationOff.status': 'Registrazione automatica disattivata',
@@ -85,12 +82,10 @@ export const it: Dictionary = {
   'home.manual.title': 'Registra a mano',
   'home.manual.footer': 'Con la posizione disattivata puoi segnare il parcheggio sulla mappa e aggiungere viaggi a mano.',
   'home.park.section': 'La tua auto',
-  'home.park.titleHigh': 'Parcheggio salvato',
   'home.park.titleLow': 'Parcheggio (stimato)',
   'home.park.manual': 'Corretto a mano',
   'home.park.parkedAt': 'Parcheggiata',
-  'home.park.confidence': 'Affidabilità',
-  'home.park.directions': 'Percorso a piedi',
+  'home.park.directions': 'Vai alla mia auto',
   'home.park.storeUnavailable': 'I dati compaiono quando sblocchi l’iPhone.',
   'home.park.none': 'Nessun parcheggio salvato.',
   'home.park.noneLocationOff': 'Con la posizione disattivata il parcheggio non viene salvato automaticamente; puoi segnarlo sulla mappa.',
@@ -102,10 +97,11 @@ export const it: Dictionary = {
   'home.always.footer': 'Puoi attivare «Sempre» in Impostazioni › Posizione.',
   'home.always.body':
     'Viaggi e parcheggio vengono registrati solo con l’app aperta. Per registrarli anche ad app chiusa serve l’accesso costante alla posizione.',
-  'home.history.title': 'Cronologia',
-  'home.status.title': 'Stato',
-  'home.status.footer': 'I tuoi dati di posizione restano solo su questo iPhone.',
 
+  'date.today': 'Oggi {time}',
+  'date.yesterday': 'Ieri {time}',
+  'trips.all': 'Tutti i viaggi',
+  'trip.question': 'Era la tua auto?',
   'trips.title': 'Viaggi',
   'trips.add': 'Aggiungi viaggio',
   'trips.empty.title': 'Ancora nessun viaggio',
@@ -120,7 +116,6 @@ export const it: Dictionary = {
   'trip.status.open': 'In corso',
   'trip.manual': 'Aggiunto a mano',
   'trip.manualNote': 'Hai aggiunto tu questo viaggio; non ha percorso.',
-  'trip.routeFooter': 'Il percorso viene salvato e disegnato solo su questo dispositivo.',
   'trip.routeLoading': 'Caricamento percorso…',
   'trip.routeError': 'Impossibile leggere il percorso al momento.',
   'trip.noRouteManual': 'I viaggi aggiunti a mano non hanno percorso.',
@@ -130,8 +125,7 @@ export const it: Dictionary = {
   'trip.duration': 'Durata',
   'trip.distance': 'Distanza',
 
-  'edit.title': 'Correggi',
-  'edit.footer': 'Le correzioni modificano in modo permanente i dati su questo dispositivo.',
+  'edit.title': 'Modifica',
   'edit.confirmMine': 'Era la mia auto',
   'edit.notCar': 'Non era la mia auto',
   'edit.removeUnlinked.title': 'Eliminare il possibile parcheggio?',

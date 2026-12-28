@@ -2,6 +2,7 @@
  * Maps on Apple MapKit (expo-maps; DECISIONS "Harita"). Lines and pins are drawn on the
  * device; CarCrumb sends no coordinates anywhere (map tiles come from Apple).
  * - RouteMap: a trip's route, read-only, optional highlighted point (split preview).
+ * - ParkMap: the car's place on the home screen; a still picture (scrolling passes through).
  * - PickPointMap: tap to choose a point (manual park correction); may show the user's own
  *   location dot so they can tap where they stand.
  */
@@ -12,6 +13,7 @@ import type { MapCamera, RouteCoordinate } from '../features/trips/camera';
 import { t } from '../i18n';
 import { EmbeddedView } from './components';
 import { color, icon, size } from './tokens';
+import { useForegroundValue } from './useForegroundValue';
 
 const LINE_WIDTH = 5;
 
@@ -41,6 +43,23 @@ export function RouteMap({
           ...(end && points.length > 1 ? [{ id: 'end', coordinates: end, title: t('map.end'), systemImage: icon.parked }] : []),
           ...(highlight ? [{ id: 'highlight', coordinates: highlight, title: t('map.splitPoint'), systemImage: icon.split }] : []),
         ]}
+        properties={{ isMyLocationEnabled: false, selectionEnabled: false }}
+        uiSettings={{ myLocationButtonEnabled: false, compassEnabled: false, togglePitchEnabled: false }}
+      />
+    </EmbeddedView>
+  );
+}
+
+/** Follows `camera` only while the app is in the foreground. */
+export function ParkMap({ camera }: { camera: MapCamera }) {
+  const shown = useForegroundValue(camera);
+  if (!shown) return null;
+  return (
+    <EmbeddedView height="mapCompact" interactive={false}>
+      <AppleMaps.View
+        style={styles.fill}
+        cameraPosition={shown}
+        markers={[{ id: 'park', coordinates: shown.coordinates, title: t('map.park'), systemImage: icon.parked }]}
         properties={{ isMyLocationEnabled: false, selectionEnabled: false }}
         uiSettings={{ myLocationButtonEnabled: false, compassEnabled: false, togglePitchEnabled: false }}
       />

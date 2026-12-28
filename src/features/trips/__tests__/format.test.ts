@@ -1,7 +1,7 @@
 import type { TripRecord } from '../../../../modules/carcrumb-detection';
 import { cameraForRoute } from '../camera';
 import { setLocale } from '../../../i18n';
-import { formatDateTime, formatDistance, formatDuration, formatTime, sortTripsForHistory, tripSummary } from '../format';
+import { formatDateTime, formatDistance, formatDuration, formatTime, formatWhen, sortTripsForHistory, tripSummary } from '../format';
 import { tripIdFromValue, tripValue } from '../TripScreens';
 
 const MIN = 60_000;
@@ -115,5 +115,19 @@ describe('12/24-hour setting', () => {
     expect(formatTime(at(0))).toBe('00:05');
     setLocale('de', 'de-DE', false);
     expect(formatTime(at(12))).toContain('12:05');
+  });
+});
+
+describe('formatWhen', () => {
+  const at = (y: number, m: number, d: number, h: number, min = 0) => new Date(y, m, d, h, min).getTime();
+  const now = at(2026, 11, 1, 0, 30);
+
+  it('names today and yesterday, by calendar day (also over a month change)', () => {
+    expect(formatWhen(at(2026, 11, 1, 0, 5), now)).toBe('Bugün 00:05');
+    expect(formatWhen(at(2026, 10, 30, 23, 50), now)).toBe('Dün 23:50');
+  });
+
+  it('older days and the future get the date', () => {
+    for (const ms of [at(2026, 10, 29, 23, 59), at(2026, 11, 2, 0, 5)]) expect(formatWhen(ms, now)).toBe(formatDateTime(ms));
   });
 });

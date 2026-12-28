@@ -61,15 +61,12 @@ export const tr = {
     "CarCrumb park yerini kaydettiğinde sana kısa bir bildirim gönderir. Kilit ekranında görünebileceği için bildirimde adres ya da konum yer almaz. Bildirimleri Ayarlar'dan istediğin zaman kapatabilirsin.",
 
   // Parking
-  'park.confidence.high': 'Yüksek',
-  'park.confidence.low': 'Düşük',
   'park.confidence.lowHint': 'Konum tahmini. Kapalı otopark gibi yerlerde birkaç on metre sapabilir; önceki parklar aşağıda.',
   'park.confidenceRow.high': 'Yüksek güven',
   'park.confidenceRow.low': 'Düşük güven',
   'park.unlinked.title': 'Olası park',
-  'park.unlinked.label': 'Araç bağlantısı yok',
   'park.unlinked.hint':
-    'Bu yolculukta telefon araca bağlı değildi; otobüs ya da taksi olabilir. Senin aracınsa yolculuğu Geçmiş’te “Bu benim aracımdı” ile onayla.',
+    'Bu yolculukta telefon araca bağlı değildi; otobüs ya da taksi olabilir. Senin aracınsa yolculuğu Yolculuklar’da “Bu benim aracımdı” ile onayla.',
   'park.mark': 'Park yerini işaretle',
   'park.fix': 'Park yerini düzelt',
 
@@ -80,7 +77,7 @@ export const tr = {
   'map.park': 'Park yeri',
 
   // Home
-  'home.directionsNote': 'Yürüyüş rotası için park konumu yalnızca dokunduğunda Apple Haritalar’a aktarılır.',
+  'home.directionsNote': '“Aracıma git”e dokunduğunda park yerin Apple Haritalar’a aktarılır. Haritalar gösterilirken görünen bölge Apple’dan yüklenir.',
   'home.locationOff.title': 'Konum kapalı',
   'home.locationOff.footer': 'Kayıtlı park yerin ve geçmişin görünmeye devam eder.',
   'home.locationOff.status': 'Otomatik kayıt kapalı',
@@ -98,12 +95,10 @@ export const tr = {
   'home.manual.title': 'Elle kaydet',
   'home.manual.footer': 'Konum kapalıyken park yerini haritada işaretleyebilir, yolculuğu elle ekleyebilirsin.',
   'home.park.section': 'Aracın',
-  'home.park.titleHigh': 'Park yeri kayıtlı',
   'home.park.titleLow': 'Park yeri (tahmini)',
   'home.park.manual': 'Elle düzeltildi',
   'home.park.parkedAt': 'Park edildi',
-  'home.park.confidence': 'Güven',
-  'home.park.directions': 'Yürüyüş rotası',
+  'home.park.directions': 'Aracıma git',
   'home.park.storeUnavailable': 'Kayıtlar telefonun kilidi açılınca görünür.',
   'home.park.none': 'Henüz park kaydı yok.',
   'home.park.noneLocationOff': 'Konum kapalıyken park yeri kendiliğinden kaydedilmez; haritada işaretleyebilirsin.',
@@ -115,11 +110,12 @@ export const tr = {
   'home.always.footer': 'Ayarlar › Konum bölümünden “Her Zaman” seçeneğini açabilirsin.',
   'home.always.body':
     'Yolculuk ve park yeri yalnızca uygulama açıkken kaydediliyor. Uygulama kapalıyken de kaydetmek için konuma her zaman erişim gerekiyor.',
-  'home.history.title': 'Geçmiş',
-  'home.status.title': 'Durum',
-  'home.status.footer': "Konum verilerin yalnızca bu iPhone'da kalır.",
 
   // Trips
+  'date.today': 'Bugün {time}',
+  'date.yesterday': 'Dün {time}',
+  'trips.all': 'Tüm yolculuklar',
+  'trip.question': 'Bu senin aracın mıydı?',
   'trips.title': 'Yolculuklar',
   'trips.add': 'Yolculuk ekle',
   'trips.empty.title': 'Henüz yolculuk yok',
@@ -134,7 +130,6 @@ export const tr = {
   'trip.status.open': 'Devam ediyor',
   'trip.manual': 'Elle eklendi',
   'trip.manualNote': 'Bu yolculuğu sen ekledin; rotası yok.',
-  'trip.routeFooter': 'Rota yalnızca bu cihazda saklanır ve çizilir.',
   'trip.routeLoading': 'Rota yükleniyor…',
   'trip.routeError': 'Rota şu an okunamadı.',
   'trip.noRouteManual': 'Elle eklenen yolculukların rotası olmaz.',
@@ -145,8 +140,7 @@ export const tr = {
   'trip.distance': 'Mesafe',
 
   // Manual corrections
-  'edit.title': 'Düzelt',
-  'edit.footer': 'Düzeltmeler bu cihazdaki kayıtları kalıcı olarak değiştirir.',
+  'edit.title': 'Düzenle',
   'edit.confirmMine': 'Bu benim aracımdı',
   'edit.notCar': 'Benim aracım değildi',
   'edit.removeUnlinked.title': 'Olası park silinsin mi?',

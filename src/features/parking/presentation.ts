@@ -1,11 +1,8 @@
 import type { ParkingConfidence } from '../../../modules/carcrumb-detection';
-import { localized, t } from '../../i18n';
+import { t } from '../../i18n';
 
-/** How a park's confidence is explained to the user. */
-export const confidenceCopy: Record<ParkingConfidence, { label: string; hint?: string }> = localized(
-  ['high', 'low'] as const,
-  (c) => (c === 'high' ? { label: t('park.confidence.high') } : { label: t('park.confidence.low'), hint: t('park.confidence.lowHint') }),
-);
+/** Explanation under an estimated park; a high-confidence one needs none. */
+export const confidenceHint = (c: ParkingConfidence): string | undefined => (c === 'low' ? t('park.confidence.lowHint') : undefined);
 
 /** "Yüksek güven" / "Düşük güven": a separate entry so languages can inflect the adjective. */
 export const confidenceRowLabel = (c: ParkingConfidence): string => t(c === 'high' ? 'park.confidenceRow.high' : 'park.confidenceRow.low');
@@ -17,9 +14,6 @@ export const confidenceRowLabel = (c: ParkingConfidence): string => t(c === 'hig
 export const unlinkedParkCopy = {
   get title() {
     return t('park.unlinked.title');
-  },
-  get label() {
-    return t('park.unlinked.label');
   },
   get hint() {
     return t('park.unlinked.hint');

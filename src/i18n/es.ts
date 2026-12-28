@@ -49,15 +49,12 @@ export const es: Dictionary = {
   'permission.notifications.explanation':
     'Cuando CarCrumb guarda tu lugar de aparcamiento, te envía una breve notificación. Como puede verse en la pantalla bloqueada, no incluye dirección ni ubicación. Puedes desactivar las notificaciones en Ajustes cuando quieras.',
 
-  'park.confidence.high': 'Alta',
-  'park.confidence.low': 'Baja',
   'park.confidence.lowHint': 'Ubicación estimada. En lugares como aparcamientos cubiertos puede desviarse unas decenas de metros; los aparcamientos anteriores están abajo.',
   'park.confidenceRow.high': 'Fiabilidad alta',
   'park.confidenceRow.low': 'Fiabilidad baja',
   'park.unlinked.title': 'Posible aparcamiento',
-  'park.unlinked.label': 'Sin conexión al coche',
   'park.unlinked.hint':
-    'En este viaje el iPhone no estaba conectado a ningún coche; pudo ser un autobús o un taxi. Si era tu coche, confirma el viaje en Historial con «Era mi coche».',
+    'En este viaje el iPhone no estaba conectado a ningún coche; pudo ser un autobús o un taxi. Si era tu coche, confirma el viaje en Viajes con «Era mi coche».',
   'park.mark': 'Marcar aparcamiento',
   'park.fix': 'Corregir aparcamiento',
 
@@ -66,7 +63,7 @@ export const es: Dictionary = {
   'map.splitPoint': 'Punto de división',
   'map.park': 'Aparcamiento',
 
-  'home.directionsNote': 'Para la ruta a pie, la ubicación del aparcamiento se pasa a Mapas de Apple solo cuando tocas el botón.',
+  'home.directionsNote': 'Cuando tocas «Ir a mi coche», el lugar de aparcamiento se pasa a Mapas de Apple. Mientras se muestra un mapa, la zona visible se carga desde Apple.',
   'home.locationOff.title': 'Ubicación desactivada',
   'home.locationOff.footer': 'Tu aparcamiento guardado y tu historial siguen visibles.',
   'home.locationOff.status': 'Registro automático desactivado',
@@ -85,12 +82,10 @@ export const es: Dictionary = {
   'home.manual.title': 'Registrar a mano',
   'home.manual.footer': 'Con la ubicación desactivada, puedes marcar el aparcamiento en el mapa y añadir viajes a mano.',
   'home.park.section': 'Tu coche',
-  'home.park.titleHigh': 'Aparcamiento guardado',
   'home.park.titleLow': 'Aparcamiento (estimado)',
   'home.park.manual': 'Corregido a mano',
   'home.park.parkedAt': 'Aparcado',
-  'home.park.confidence': 'Fiabilidad',
-  'home.park.directions': 'Ruta a pie',
+  'home.park.directions': 'Ir a mi coche',
   'home.park.storeUnavailable': 'Tus datos aparecerán cuando desbloquees el iPhone.',
   'home.park.none': 'Aún no hay aparcamientos guardados.',
   'home.park.noneLocationOff': 'Con la ubicación desactivada, el aparcamiento no se guarda automáticamente; puedes marcarlo en el mapa.',
@@ -102,10 +97,11 @@ export const es: Dictionary = {
   'home.always.footer': 'Puedes activar «Siempre» en Ajustes › Ubicación.',
   'home.always.body':
     'Los viajes y el aparcamiento solo se registran con la app abierta. Para registrarlos también con la app cerrada, hace falta acceso permanente a la ubicación.',
-  'home.history.title': 'Historial',
-  'home.status.title': 'Estado',
-  'home.status.footer': 'Tus datos de ubicación se quedan solo en este iPhone.',
 
+  'date.today': 'Hoy {time}',
+  'date.yesterday': 'Ayer {time}',
+  'trips.all': 'Todos los viajes',
+  'trip.question': '¿Era tu coche?',
   'trips.title': 'Viajes',
   'trips.add': 'Añadir viaje',
   'trips.empty.title': 'Aún no hay viajes',
@@ -120,7 +116,6 @@ export const es: Dictionary = {
   'trip.status.open': 'En curso',
   'trip.manual': 'Añadido a mano',
   'trip.manualNote': 'Añadiste este viaje tú; no tiene ruta.',
-  'trip.routeFooter': 'La ruta solo se guarda y se dibuja en este dispositivo.',
   'trip.routeLoading': 'Cargando ruta…',
   'trip.routeError': 'No se pudo leer la ruta en este momento.',
   'trip.noRouteManual': 'Los viajes añadidos a mano no tienen ruta.',
@@ -130,8 +125,7 @@ export const es: Dictionary = {
   'trip.duration': 'Duración',
   'trip.distance': 'Distancia',
 
-  'edit.title': 'Corregir',
-  'edit.footer': 'Las correcciones cambian de forma permanente los datos de este dispositivo.',
+  'edit.title': 'Editar',
   'edit.confirmMine': 'Era mi coche',
   'edit.notCar': 'No era mi coche',
   'edit.removeUnlinked.title': '¿Eliminar el posible aparcamiento?',

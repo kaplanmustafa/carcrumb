@@ -9,6 +9,7 @@ import {
   FixParkPage,
   SplitPage,
   TripEditSection,
+  TripQuestionSection,
   fixParkTripFromValue,
   fixParkValue,
   isFixParkValue,
@@ -24,6 +25,7 @@ jest.mock('../../../design/components', () =>
     'DetailRow',
     'Destination',
     'DestructiveButton',
+    'Disclosure',
     'EmptyState',
     'InfoRow',
     'NavLabel',
@@ -66,7 +68,8 @@ describe('split route values', () => {
 
 describe('TripEditSection', () => {
   const section = (t: TripRecord, next: TripRecord | null, canSplit: boolean, actions = makeActions()) => ({
-    els: flatten(TripEditSection({ trip: t, next, canSplit, actions })),
+    // As on the trip page: the question first, the folded corrections last.
+    els: flatten([TripQuestionSection({ trip: t, actions }), TripEditSection({ trip: t, next, canSplit, actions })]),
     actions,
   });
 
@@ -83,8 +86,8 @@ describe('TripEditSection', () => {
 
   it('uncertain trip with an "Olası park": "Benim aracım değildi" removes it behind a confirmation', () => {
     const actions = makeActions();
-    const els = flatten(TripEditSection({ trip: trip({ status: 'uncertain' }), next: null, canSplit: false, actions, hasUnlinkedPark: true }));
-    expect(labels(els)).toEqual(['Benim aracım değildi', 'Bu benim aracımdı', 'Yolculuğu sil']);
+    const els = flatten(TripQuestionSection({ trip: trip({ status: 'uncertain' }), actions, hasUnlinkedPark: true }));
+    expect(labels(els)).toEqual(['Benim aracım değildi', 'Bu benim aracımdı']);
     const remove = all(els, 'DestructiveButton').find((b) => b.props.label === 'Benim aracım değildi')!;
     expect(remove.props.confirmMessage).toEqual(expect.stringContaining('olası park yeri silinir'));
     press(remove)();
@@ -121,6 +124,12 @@ describe('TripEditSection', () => {
     expect(deny.props.confirmMessage).toEqual(expect.stringContaining('istatistiklere girmez'));
     press(deny)();
     expect(actions.onSetConfirmed).toHaveBeenLastCalledWith(expect.objectContaining({ id: 4 }), false);
+  });
+
+  it('the question is asked only for uncertain and recovered trips; corrections are folded', () => {
+    const asked = (t: TripRecord) => TripQuestionSection({ trip: t, actions: makeActions() }) !== null;
+    expect([trip({ status: 'uncertain' }), trip({ status: 'recovered' }), trip(), trip({ source: 'manual' }), trip({ status: 'open', endedAt: null })].map(asked)).toEqual([true, true, false, false, false]);
+    expect(all(section(trip(), null, false).els, 'Disclosure')[0].props.label).toBe('Düzenle');
   });
 
   it('no next trip: no merge; with next: merge with that trip', () => {
@@ -162,9 +171,17 @@ describe('TripPage → TripEditSection wiring', () => {
     expect(sectionProps({ status: 'ready', points: route(3) })).toEqual(['split:4']);
   });
 
-  it('no edit prop (previews): no Düzelt section', () => {
-    const els = flatten(TripPage({ trip: trip(), route: { status: 'loading' } }));
-    expect(all(els, 'Section').map((s) => s.props.title)).not.toContain('Düzelt');
+  it('no edit prop (previews): no question, no corrections', () => {
+    const els = flatten(TripPage({ trip: trip({ status: 'uncertain' }), route: { status: 'loading' } }));
+    expect(all(els, 'Disclosure')).toHaveLength(0);
+    expect(all(els, 'PrimaryButton')).toHaveLength(0);
+  });
+
+  it.each(['confirmed', 'uncertain', 'recovered'] as const)('%s: what sits in Düzenle', (status) => {
+    const edit = { next: trip({ id: 9 }), actions: makeActions(), hasUnlinkedPark: true };
+    const els = flatten(TripPage({ trip: trip({ status }), route: { status: 'loading' }, edit }));
+    const folded = all(flatten(all(els, 'Disclosure')[0].props.children as Parameters<typeof flatten>[0]), 'DestructiveButton').map((b) => b.props.label);
+    expect(folded).toEqual([...(status === 'confirmed' ? ['Benim aracım değildi'] : []), 'Sonraki yolculukla birleştir', 'Yolculuğu sil']);
   });
 });
 
