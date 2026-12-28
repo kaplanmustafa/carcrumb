@@ -20,7 +20,7 @@ public struct MotionHistoryEntry: Equatable, Sendable {
   }
 }
 
-public struct TripInterval: Equatable, Sendable {
+public struct TripInterval: Equatable, Codable, Sendable {
   public var start: Date
   public var end: Date
 
@@ -46,7 +46,9 @@ public enum MissedTripFinder {
   /// automotive entry, it seems to last until the next one, hours later. Real drives produce a
   /// new entry at every stop or confidence change. The error is on the safe side: a missed
   /// motorway trip with one unbroken entry over an hour is not recovered, instead of a ten
-  /// minute drive shown as an overnight one.
+  /// minute drive shown as an overnight one. The automotive time connected to such an entry
+  /// (interruptions up to `maxInterruption`) goes with it: its ends would otherwise show up as
+  /// one or two short trips that never happened.
   public static let maxEntryDuration: TimeInterval = 60 * 60
   /// At most one history query per interval (engine start and every time the app opens).
   public static let scanInterval: TimeInterval = 10 * 60
@@ -64,12 +66,12 @@ public enum MissedTripFinder {
   ///   - from: the mark; nothing before it is used.
   ///   - now: end of the query.
   public static func scan(history: [MotionHistoryEntry], from: Date, now: Date) -> Scan {
-    struct Piece { var start: Date; var end: Date; var automotive: TimeInterval; var confident: TimeInterval }
+    struct Piece { var start: Date; var end: Date; var automotive: TimeInterval; var confident: TimeInterval; var trusted: Bool }
     let entries = history.filter { $0.start < now }.sorted { $0.start < $1.start }
     var pieces: [Piece] = []
     for (i, entry) in entries.enumerated() where entry.activity == .automotive {
       let end = i + 1 < entries.count ? entries[i + 1].start : now
-      guard end.timeIntervalSince(entry.start) <= maxEntryDuration else { continue }
+      let trusted = end.timeIntervalSince(entry.start) <= maxEntryDuration
       let start = max(entry.start, from)
       let duration = end.timeIntervalSince(start)
       guard duration > 0 else { continue }
@@ -78,8 +80,9 @@ public enum MissedTripFinder {
         pieces[pieces.count - 1].end = end
         pieces[pieces.count - 1].automotive += duration
         pieces[pieces.count - 1].confident += confident
+        if !trusted { pieces[pieces.count - 1].trusted = false }
       } else {
-        pieces.append(Piece(start: start, end: end, automotive: duration, confident: confident))
+        pieces.append(Piece(start: start, end: end, automotive: duration, confident: confident, trusted: trusted))
       }
     }
 
@@ -97,13 +100,14 @@ public enum MissedTripFinder {
     let unsettledStart = settled < pieces.count ? pieces[settled].start : settledBefore
     return Scan(
       candidates: pieces[..<settled]
-        .filter { $0.automotive >= minAutomotive && $0.confident >= minConfident }
+        .filter { $0.trusted && $0.automotive >= minAutomotive && $0.confident >= minConfident }
         .map { TripInterval(start: $0.start, end: $0.end) },
       nextMark: max(from, min(settledBefore, unsettledStart)))
   }
 
-  /// Candidates that do not overlap a recorded trip, `overlapMargin` included. The store calls
-  /// it inside its write transaction, so the answer cannot be stale.
+  /// Candidates that do not overlap a known interval, `overlapMargin` included. Known are the
+  /// recorded trips (the store calls it inside its write transaction, so the answer cannot be
+  /// stale) and the trips the user deleted (`MissedTripLedger.deleted`, the engine).
   public static func excluding(_ candidates: [TripInterval], known: [TripInterval]) -> [TripInterval] {
     candidates.filter { candidate in
       !known.contains {
@@ -121,48 +125,38 @@ public enum MissedTripFinder {
   }
 }
 
-/// The mark: motion before it is never read again. It keeps motion from before the first run
-/// out, and deleted trips from coming back.
-public enum MissedTripMark {
+/// What "Kurtarma" remembers between scans: dates only, no coordinates. Kept in a file that is
+/// not backed up (`MissedTripLedgerFile`).
+public struct MissedTripLedger: Equatable, Codable, Sendable {
   /// Core Motion keeps about 7 days.
   public static let maxLookback: TimeInterval = 7 * 24 * 3600
-  /// A deleted trip's motion can go on a little after its recorded end.
-  public static let deletionMargin: TimeInterval = 10 * 60
 
-  public enum Plan: Equatable, Sendable {
-    /// First run, or a mark far in the future (clock set back since): store `now`, no scan.
-    case reset
-    /// The mark was just moved up to `deletionMargin` ahead by a deletion: nothing to scan yet.
-    case wait
-    case scan(from: Date)
+  /// Motion before the mark is never read again. It starts at the first run, so motion from
+  /// before that stays out.
+  public var mark: Date
+  /// Trips the user deleted: they count as known trips, so they are not found again, while days
+  /// not scanned yet are not skipped. Dropped once older than `maxLookback`.
+  public var deleted: [TripInterval]
+
+  public init(mark: Date, deleted: [TripInterval] = []) {
+    self.mark = mark
+    self.deleted = deleted
   }
 
-  public static func plan(mark: Date?, now: Date) -> Plan {
-    guard let mark, mark <= now.addingTimeInterval(deletionMargin) else { return .reset }
-    guard mark < now else { return .wait }
-    return .scan(from: max(mark, now.addingTimeInterval(-maxLookback)))
+  /// Start of the next scan, at most `maxLookback` ago. nil: the mark lies in the future (clock
+  /// set back since), so it must be set to `now` instead of blocking every scan until then.
+  public func scanStart(now: Date) -> Date? {
+    guard mark <= now else { return nil }
+    return max(mark, now.addingTimeInterval(-Self.maxLookback))
   }
 
-  /// Mark after deleting a trip that ended at `endedAt`: past its end, never moved back, and
-  /// never more than `deletionMargin` ahead of `now` because of this trip (a wrong clock).
-  public static func afterDeletingTrip(mark: Date?, endedAt: Date, now: Date) -> Date {
-    let pastTrip = min(endedAt, now).addingTimeInterval(deletionMargin)
-    return max(mark ?? now, pastTrip)
-  }
-}
-
-/// The mark in `UserDefaults`: one date, no coordinates.
-public final class MissedTripSettings: @unchecked Sendable {
-  public static let markKey = "carcrumb.missedTrips.scannedUntil"
-
-  private let defaults: UserDefaults
-
-  public init(defaults: UserDefaults = .standard) {
-    self.defaults = defaults
+  public mutating func addDeleted(_ trip: TripInterval, now: Date) {
+    deleted.append(trip)
+    prune(now: now)
   }
 
-  public var mark: Date? {
-    get { defaults.object(forKey: Self.markKey) as? Date }
-    set { defaults.set(newValue, forKey: Self.markKey) }
+  public mutating func prune(now: Date) {
+    let limit = now.addingTimeInterval(-Self.maxLookback - MissedTripFinder.overlapMargin)
+    deleted.removeAll { $0.end < limit }
   }
 }

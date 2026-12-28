@@ -95,6 +95,12 @@ describe('diagnosticsGroups', () => {
     expect(labels.indexOf('Kayıtlı araç cihazı bağlı')).toBe(labels.indexOf('Ses çıkışı') + 1);
   });
 
+  it('"Bekleme çemberi" follows restGeofenceActive', () => {
+    expect(row(base, 'Motor', 'Bekleme çemberi').value).toBe('Hayır');
+    const on = { ...base, engine: { ...base.engine, restGeofenceActive: true } };
+    expect(row(on, 'Motor', 'Bekleme çemberi').value).toBe('Evet');
+  });
+
   it('never contains coordinates (only labels and Turkish values)', () => {
     const text = JSON.stringify(diagnosticsGroups(base));
     expect(text).not.toMatch(/-?\d+\.\d{3,}/);

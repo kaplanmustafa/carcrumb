@@ -25,6 +25,9 @@ final class LocationSensor: NSObject {
   var onEvent: ((DetectionEvent) -> Void)?
   /// A CLVisit arrival still in progress: candidate for the rest geofence only, never a wake.
   var onVisitArrival: ((LocationSample) -> Void)?
+  /// The `stationary` flag of the live updates changed (rest geofence evidence, not a reducer
+  /// event). Sent before the location of the same update; false again when the loop ends.
+  var onStationaryChange: ((Bool) -> Void)?
   /// Authorization changed (used to refresh the service session and notify JS).
   var onAuthorizationChange: (() -> Void)?
 
@@ -40,6 +43,8 @@ final class LocationSensor: NSObject {
   private var liveGeneration = 0
   /// Last `.locationSignal` level sent (change-only reporting).
   private var signalDegraded = false
+  /// Last `onStationaryChange` value sent (false at every GPS start).
+  private var stationaryReported = false
   private var restartTask: Task<Void, Never>?
   private var restartAttempts = 0
   /// Background task opened when GPS starts while the app is not active (a wake: geofence
@@ -72,6 +77,13 @@ final class LocationSensor: NSObject {
   /// Park geofence only; the rest geofence has its own flag.
   private(set) var geofenceActive = false
   private(set) var restGeofenceActive = false
+  /// "Geçmişi sil" could not reach the monitor yet: conditions from before it must be removed
+  /// first (`removeConditionsIfClearPending`). A flag only, no coordinates.
+  private static let clearPendingKey = "carcrumb.geofence.clearPending"
+  static var clearPending: Bool {
+    get { UserDefaults.standard.bool(forKey: clearPendingKey) }
+    set { UserDefaults.standard.set(newValue, forKey: clearPendingKey) }
+  }
 
   private var authorizationContinuations: [CheckedContinuation<CLAuthorizationStatus, Never>] = []
   private var started = false
@@ -116,6 +128,8 @@ final class LocationSensor: NSObject {
     } else {
       manager.stopMonitoringSignificantLocationChanges()
       manager.stopMonitoringVisits()
+      // It could not wake the app any more; do not leave the place registered with iOS.
+      clearRestGeofence()
     }
   }
 
@@ -126,6 +140,7 @@ final class LocationSensor: NSObject {
 
   /// The location the system already has (may be old or nil). Read only: requests nothing.
   var lastKnownSample: LocationSample? { manager.location.map { LocationSample($0) } }
+  var isAppInBackground: Bool { UIApplication.shared.applicationState == .background }
 
   /// Shows the system prompt (only if the status allows it) and resolves with the resulting
   /// status. Resolves immediately when no prompt will be shown.
@@ -239,6 +254,7 @@ final class LocationSensor: NSObject {
           let flags = LiveUpdateFlags(update)
           self.lastLiveFlags = flags
           self.reportSignal(flags)
+          self.reportStationary(flags.stationary)
           if let location = update.location {
             self.restartAttempts = 0
             self.onEvent?(.location(LocationSample(location)))
@@ -258,6 +274,7 @@ final class LocationSensor: NSObject {
     guard generation == liveGeneration else { return }
     liveTask = nil
     lastLiveFlags = nil
+    reportStationary(false)
     guard gpsWanted else { return }
     let delay = min(60, 2 << min(restartAttempts, 5)) // 2,4,8,16,32,60
     restartAttempts += 1
@@ -294,6 +311,7 @@ final class LocationSensor: NSObject {
       backgroundSession?.invalidate()
       backgroundSession = nil
       lastLiveFlags = nil
+      reportStationary(false)
     }
   }
 
@@ -305,6 +323,12 @@ final class LocationSensor: NSObject {
     guard degraded != signalDegraded else { return }
     signalDegraded = degraded
     onEvent?(.locationSignal(degraded: degraded))
+  }
+
+  private func reportStationary(_ stationary: Bool) {
+    guard stationary != stationaryReported else { return }
+    stationaryReported = stationary
+    onStationaryChange?(stationary)
   }
 
   private func beginWarmupTaskIfInBackground() {
@@ -326,6 +350,7 @@ final class LocationSensor: NSObject {
     gpsWanted = false
     endWarmupTask()
     signalDegraded = false // the next trip starts undegraded (Trip.gpsDegraded = false)
+    stationaryReported = false // the engine resets its copy at every `startGPS`
     liveGeneration += 1 // the cancelled loop's end is now stale
     restartTask?.cancel()
     restartTask = nil
@@ -349,6 +374,9 @@ final class LocationSensor: NSObject {
       // a plain class the awaits only produce "no async operations" warnings.
       let monitor = await CLMonitor(Self.monitorName)
       guard let self else { return }
+      // Before the events are read and before `self.monitor` lets any set / clear run, so only
+      // conditions from before "Geçmişi sil" can be registered here, never a newer park.
+      await Self.removeConditionsIfClearPending(monitor)
       self.monitor = monitor
       let ids = await monitor.identifiers
       self.geofenceActive = ids.contains(Self.parkConditionID)
@@ -413,18 +441,24 @@ final class LocationSensor: NSObject {
   /// longer lists either. `.monitorUnavailable` when the monitor could not be opened (e.g. no location
   /// permission); how that counts is decided by `GeofenceClearPolicy`. Runs in the same
   /// serialized chain as set/clear (after any earlier operation).
-  func clearGeofenceVerified() async -> GeofenceClearResult {
-    await withCheckedContinuation { (cont: CheckedContinuation<GeofenceClearResult, Never>) in
-      enqueueGeofenceOperation(onUnavailable: { cont.resume(returning: .monitorUnavailable) }) { [weak self] monitor in
-        await monitor.remove(Self.parkConditionID)
-        await monitor.remove(Self.restConditionID)
-        let ids = await monitor.identifiers
-        let parkLeft = ids.contains(Self.parkConditionID)
-        let restLeft = ids.contains(Self.restConditionID)
-        self?.geofenceActive = parkLeft
-        self?.restGeofenceActive = restLeft
-        cont.resume(returning: parkLeft || restLeft ? .stillPresent : .removed)
-      }
+  /// Not async on purpose: the operation takes its place in the chain during this call, so a
+  /// park written right after the deletion is set after the removal. Until the monitor has
+  /// answered, `clearPending` makes the next opening of the monitor do the removal (monitor
+  /// unavailable, process killed).
+  func clearGeofenceVerified(completion: @escaping @MainActor (GeofenceClearResult) -> Void) {
+    Self.clearPending = true
+    enqueueGeofenceOperation(onUnavailable: { completion(.monitorUnavailable) }) { [weak self] monitor in
+      await monitor.remove(Self.parkConditionID)
+      await monitor.remove(Self.restConditionID)
+      let ids = await monitor.identifiers
+      let parkLeft = ids.contains(Self.parkConditionID)
+      let restLeft = ids.contains(Self.restConditionID)
+      self?.geofenceActive = parkLeft
+      self?.restGeofenceActive = restLeft
+      // Also when one is left (reported as a failure, the user can repeat it): a stale flag
+      // would later remove a park condition set after this deletion.
+      Self.clearPending = false
+      completion(parkLeft || restLeft ? .stillPresent : .removed)
     }
   }
 
@@ -443,8 +477,18 @@ final class LocationSensor: NSObject {
         onUnavailable?()
         return
       }
+      // Again here: UserDefaults may have been unreadable (phone locked since boot) when the
+      // monitor opened. A flag left behind would remove the condition set below next time.
+      await Self.removeConditionsIfClearPending(monitor)
       await operation(monitor)
     }
+  }
+
+  private static func removeConditionsIfClearPending(_ monitor: CLMonitor) async {
+    guard clearPending else { return }
+    await monitor.remove(parkConditionID)
+    await monitor.remove(restConditionID)
+    clearPending = false
   }
 
   /// The monitor is opened asynchronously at start; effects may arrive before that.

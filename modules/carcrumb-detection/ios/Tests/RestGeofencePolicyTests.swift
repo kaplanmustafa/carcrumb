@@ -13,11 +13,11 @@ final class RestGeofencePolicyTests: XCTestCase {
   }
 
   private func radius(
-    _ candidate: LocationSample, _ source: RestGeofencePolicy.Source, resting: Bool = true,
+    _ candidate: LocationSample, _ source: RestGeofencePolicy.Source, resting: Bool = true, stationary: Bool = false,
     park: LocationSample? = nil, last: Date? = nil
   ) -> Double? {
     RestGeofencePolicy.radius(
-      isResting: resting, candidate: candidate, source: source, lastPark: park,
+      isResting: resting, candidate: candidate, source: source, isStationary: stationary, lastPark: park,
       lastGPSSessionPlacement: last, now: now)
   }
 
@@ -72,6 +72,61 @@ final class RestGeofencePolicyTests: XCTestCase {
     XCTAssertNil(radius(sample(speed: 1.3), .gpsSessionEnd), "walking")
     XCTAssertNil(radius(sample(speed: -1), .gpsSessionEnd), "unknown speed")
     XCTAssertNotNil(radius(sample(speed: -1), .appOpen), "speed is only required after a GPS session")
+  }
+
+  /// At a standstill iOS stops sending fixes: the last one is old or has no speed.
+  func testStationarySessionEndUsesTheLastFixWhateverItsAgeOrSpeed() {
+    XCTAssertNotNil(radius(sample(speed: -1, age: 280), .gpsSessionEnd, stationary: true))
+    XCTAssertNotNil(radius(sample(speed: 1.3, age: 280), .gpsSessionEnd, stationary: true))
+    XCTAssertNil(radius(sample(speed: 0, age: 280), .gpsSessionEnd), "missing fixes alone are no evidence")
+  }
+
+  func testFixFromMinutesAgoNeedsTheStationaryFlag() {
+    for minutes in [5.0, 10.0] {
+      XCTAssertEqual(radius(sample(age: minutes * 60), .gpsSessionEnd, stationary: true), 150)
+      XCTAssertNil(radius(sample(age: minutes * 60), .gpsSessionEnd, stationary: false))
+    }
+  }
+
+  // MARK: Arrival held during a GPS session
+
+  private func held(_ place: LocationSample, receivedAgo: TimeInterval) -> RestGeofencePolicy.HeldArrival {
+    RestGeofencePolicy.HeldArrival(place: place, receivedAt: now.addingTimeInterval(-receivedAgo))
+  }
+
+  func testHeldArrivalIsPlacedOnceResting() {
+    let place = sample(speed: -1, age: 900)
+    XCTAssertNil(radius(place, .visitArrival, resting: false), "refused while the session runs")
+    let later = RestGeofencePolicy.place(ofHeld: held(place, receivedAgo: 300), lastFix: nil, now: now)
+    XCTAssertEqual(later, place)
+    XCTAssertEqual(later.flatMap { radius($0, .visitArrival) }, 150)
+  }
+
+  func testHeldArrivalExpiresAfterAnHour() {
+    XCTAssertNotNil(RestGeofencePolicy.place(ofHeld: held(sample(), receivedAgo: 3600), lastFix: nil, now: now))
+    XCTAssertNil(RestGeofencePolicy.place(ofHeld: held(sample(), receivedAgo: 3601), lastFix: nil, now: now))
+    XCTAssertNil(RestGeofencePolicy.place(ofHeld: held(sample(), receivedAgo: -3601), lastFix: nil, now: now), "clock set back")
+  }
+
+  func testHeldArrivalIsDroppedWhenALaterFixIsElsewhere() {
+    let arrival = held(sample(age: 900), receivedAgo: 300) // accuracy 20: limit 320 m
+    XCTAssertNil(RestGeofencePolicy.place(ofHeld: arrival, lastFix: sample(north: 400, age: 60), now: now))
+    XCTAssertNotNil(RestGeofencePolicy.place(ofHeld: arrival, lastFix: sample(north: 300, age: 60), now: now))
+    XCTAssertNotNil(RestGeofencePolicy.place(ofHeld: arrival, lastFix: sample(north: 400, age: 1000), now: now), "on the way there")
+  }
+
+  func testStationaryDoesNotLiftTheOtherRules() {
+    XCTAssertNil(radius(sample(accuracy: 101), .gpsSessionEnd, stationary: true))
+    XCTAssertNil(radius(sample(), .gpsSessionEnd, stationary: true, park: sample(north: 500)))
+    XCTAssertNil(radius(sample(), .gpsSessionEnd, stationary: true, last: now.addingTimeInterval(-60)))
+    XCTAssertNil(radius(sample(), .gpsSessionEnd, resting: false, stationary: true))
+    XCTAssertNil(radius(sample(age: 280), .appOpen, stationary: true), "only for a GPS session")
+  }
+
+  func testAppOpenedWhileMovingPlacesNothing() {
+    XCTAssertNil(radius(sample(speed: 0.7), .appOpen))
+    XCTAssertNil(radius(sample(speed: 12), .appOpen))
+    XCTAssertNotNil(radius(sample(speed: 0.69), .appOpen))
   }
 
   func testNoChainOfCirclesWhileWalking() {

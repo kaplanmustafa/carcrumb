@@ -663,6 +663,7 @@ public final class GRDBDetectionStore: DetectionStore {
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     try manualEdit { db in
       let trip = try Self.closedTrip(tripID, db)
+      let newestID = try Int64.fetchOne(db, sql: "SELECT id FROM trips ORDER BY \(Self.tripsNewestFirst) LIMIT 1")
       let before = try Self.parks(db)
       // Explicit (not relying on CASCADE / SET NULL): the park must go, not be detached.
       try db.execute(sql: "DELETE FROM trip_points WHERE tripId = ?", arguments: [tripID])
@@ -670,7 +671,8 @@ public final class GRDBDetectionStore: DetectionStore {
       try db.execute(sql: "DELETE FROM trip_bt_ports WHERE tripId = ?", arguments: [tripID])
       try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [tripID])
       var result = ManualEditResult.make(tripID: tripID, before: before, after: try Self.parks(db))
-      result.deletedTripEndedAt = trip.endedAt
+      result.deletedTrip = trip.endedAt.map { TripInterval(start: trip.startedAt, end: $0) }
+      result.deletedNewestTrip = newestID == tripID
       return result
     }
   }

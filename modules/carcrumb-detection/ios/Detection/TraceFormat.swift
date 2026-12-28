@@ -18,6 +18,7 @@ import Foundation
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
 //   {"route":{"carLink":false,"knownCarConnected":false,"ports":[{"knownCar":false,"name":"…","output":true,"type":"BluetoothA2DPOutput","uid":"…"}],"reason":"change"},"t":1800000002}
+//   {"liveStationary":true,"t":1800000640}
 //
 // `t` is the `now` the engine passed to the reducer (or to `StateRestorePolicy`), so replay
 // is exact.
@@ -38,6 +39,9 @@ import Foundation
 //   reaches the reducer as a `carLink` event); replay ignores it. It shows on a field trace
 //   what the phone saw in the car (e.g. CarAudio vs. a Bluetooth adapter).
 //   `scripts/anonymize-trace.js` deletes `name` and replaces `uid` with a per-file hash.
+// - `liveStationary` (28 Dec 2026, docs/DECISIONS.md "Bekleme çemberi"): liveUpdates started
+//   (true) or stopped reporting `stationary`. Not a reducer input, replay ignores it; it shows why
+//   a rest geofence was or was not placed when the GPS session ended. Copied unchanged.
 // - `altitude` events (21 Dec 2026, docs/DECISIONS.md "GPS'siz park"): CMAltimeter relative
 //   altitude in metres since the altimeter started (on only in MAYBE_PARKED). A reducer input.
 //   Not identifying (relative to an unknown start); the anonymiser copies it unchanged. Older
@@ -68,6 +72,8 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case restoreResting(stateName: String, savedAt: Date)
     /// Audio route snapshot (trace analysis only; not a reducer input).
     case route(AudioRouteTrace)
+    /// liveUpdates `stationary` changed (trace analysis only; not a reducer input).
+    case liveStationary(Bool)
   }
 
   public var time: Date
@@ -105,7 +111,12 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     self.payload = .route(route)
   }
 
-  /// The reducer event; nil for restore and route records.
+  public init(time: Date, liveStationary: Bool) {
+    self.time = time
+    self.payload = .liveStationary(liveStationary)
+  }
+
+  /// The reducer event; nil for the other records.
   public var event: DetectionEvent? {
     if case let .event(e) = payload { return e }
     return nil
@@ -117,6 +128,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case let .event(e): return e.typeName
     case .restore, .restoreResting: return "restore"
     case .route: return "route"
+    case .liveStationary: return "liveStationary"
     }
   }
 
@@ -126,6 +138,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case restore
     case restoreResting
     case route
+    case liveStationary
   }
 
   private struct RestingRestore: Codable {
@@ -144,6 +157,8 @@ public struct TraceRecord: Equatable, Codable, Sendable {
       payload = .restoreResting(stateName: resting.state, savedAt: resting.savedAt)
     } else if let route = try c.decodeIfPresent(AudioRouteTrace.self, forKey: .route) {
       payload = .route(route)
+    } else if let stationary = try c.decodeIfPresent(Bool.self, forKey: .liveStationary) {
+      payload = .liveStationary(stationary)
     } else {
       throw DecodingError.dataCorruptedError(forKey: .event, in: c, debugDescription: "record has neither event nor restore")
     }
@@ -158,6 +173,7 @@ public struct TraceRecord: Equatable, Codable, Sendable {
     case let .restoreResting(name, savedAt):
       try c.encode(RestingRestore(state: name, savedAt: savedAt), forKey: .restoreResting)
     case let .route(route): try c.encode(route, forKey: .route)
+    case let .liveStationary(stationary): try c.encode(stationary, forKey: .liveStationary)
     }
   }
 }
@@ -366,8 +382,8 @@ public struct TraceReplayer: Sendable {
       case .maybeDriving, .driving, .maybeParked:
         return (.idle, [])
       }
-    case .route:
-      // Analysis only: the level reached the reducer as a recorded `carLink` event.
+    case .route, .liveStationary:
+      // Analysis only: the car link level reached the reducer as a recorded `carLink` event.
       return (state, [])
     }
   }

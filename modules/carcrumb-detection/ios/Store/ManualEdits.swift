@@ -51,9 +51,10 @@ public struct ManualEditResult: Equatable, Sendable {
   public var currentParkingChanged: Bool
   public var geofenceParking: StoredParking?
   public var geofenceParkingChanged: Bool
-  /// `deleteTrip` only: when the deleted trip ended, so "Kurtarma" does not bring it back
-  /// (`MissedTripMark.afterDeletingTrip`).
-  public var deletedTripEndedAt: Date?
+  /// `deleteTrip` only: when the deleted trip was, so "Kurtarma" does not bring it back
+  /// (`MissedTripLedger.deleted`), and whether it was the newest in list order.
+  public var deletedTrip: TripInterval?
+  public var deletedNewestTrip = false
 
   public init(
     tripID: Int64?, currentParking: StoredParking?, currentParkingChanged: Bool,

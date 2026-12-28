@@ -23,6 +23,8 @@ public enum GeofenceClearResult: String, Equatable, Sendable {
 ///   a park was written), a condition still registered with CLMonitor is inert: Core Location
 ///   delivers no events and no relaunch for it. It is removed at the next deletion or
 ///   replaced at the next park once permission is back.
+/// In both cases `LocationSensor.clearPending` stays set, and the next time the monitor opens the
+/// old conditions are removed before anything else happens.
 /// Only a monitor that is open and still lists `lastPark` or `rest` after the removal is a failure:
 /// then a coordinate-bearing condition provably survived the deletion.
 public enum GeofenceClearPolicy {

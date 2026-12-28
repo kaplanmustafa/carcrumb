@@ -283,4 +283,15 @@ final class StateRestorePolicyTests: XCTestCase {
     let future = PersistedDetectionState(state: .idle, savedAt: t0, version: 99)
     XCTAssertEqual(StateRestorePolicy.restore(future, now: t0).0, .idle)
   }
+
+  /// Analysis only: round-trips and leaves the replayed state alone.
+  func testLiveStationaryRecordRoundTripsAndIsIgnoredByReplay() throws {
+    let record = TraceRecord(time: t0, liveStationary: true)
+    let line = try TraceFormat.encodeLine(record)
+    XCTAssertEqual(try TraceFormat.decodeLines(line), [record])
+    XCTAssertNil(record.event)
+    let (state, effects) = TraceReplayer().step(.maybeDriving(since: t0, carLink: false), record)
+    XCTAssertEqual(state, .maybeDriving(since: t0, carLink: false))
+    XCTAssertEqual(effects, [])
+  }
 }

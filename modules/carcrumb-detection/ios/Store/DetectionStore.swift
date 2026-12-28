@@ -693,7 +693,8 @@ public final class InMemoryDetectionStore: DetectionStore {
   @discardableResult
   public func deleteTrip(tripID: Int64) throws -> ManualEditResult {
     let i = try closedTripIndex(tripID)
-    let endedAt = tripRows[i].endedAt
+    let trip = tripRows[i]
+    let wasNewest = tripsNewestFirst().first?.id == tripID
     let before = try parks()
     removeParking(ofTrip: tripID)
     routeRows[tripID] = nil
@@ -702,7 +703,8 @@ public final class InMemoryDetectionStore: DetectionStore {
     tripDevices[tripID] = nil
     tripRows.remove(at: i)
     var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
-    result.deletedTripEndedAt = endedAt
+    result.deletedTrip = trip.endedAt.map { TripInterval(start: trip.startedAt, end: $0) }
+    result.deletedNewestTrip = wasNewest
     return result
   }
 

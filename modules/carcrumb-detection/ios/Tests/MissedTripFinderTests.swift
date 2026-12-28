@@ -72,8 +72,37 @@ final class MissedTripFinderTests: XCTestCase {
     let result = scan([
       entry(10, .automotive), entry(20, .stationary), entry(21, .automotive), entry(500, .stationary),
     ])
-    XCTAssertEqual(result.candidates, [trip(10, 20)])
+    XCTAssertEqual(result.candidates, [], "the 10 min before it belong to the same doubtful drive")
     XCTAssertEqual(scan([entry(10, .automotive), entry(500, .stationary)]).candidates, [])
+  }
+
+  func testPiecesNextToAnUnbelievableEntryAreNotTwoShortTrips() {
+    // 100-170 is one 70 min entry; 10 min drives on both sides, 2 and 5 min away.
+    XCTAssertEqual(scan([
+      entry(88, .automotive), entry(98, .stationary), entry(100, .automotive), entry(170, .stationary),
+      entry(175, .automotive), entry(185, .walking),
+    ]).candidates, [])
+  }
+
+  func testPieceFartherFromAnUnbelievableEntryIsStillFound() {
+    XCTAssertEqual(scan([
+      entry(80, .automotive), entry(90, .stationary), entry(100, .automotive), entry(170, .stationary),
+      entry(176, .automotive), entry(186, .walking),
+    ]).candidates, [trip(80, 90), trip(176, 186)])
+  }
+
+  func testEntryOfExactlyOneHourIsBelieved() {
+    XCTAssertEqual(scan([entry(100, .automotive), entry(160, .walking)]).candidates, [trip(100, 160)])
+    XCTAssertEqual(scan([entry(100, .automotive), entry(160 + 1.0 / 60, .walking)]).candidates, [], "one second more")
+  }
+
+  /// The rest of a trip that detection caught only partly is not recovered (docs/DECISIONS.md).
+  func testRestOfAPartlyRecordedTripIsDropped() {
+    let found = scan([
+      entry(20, .automotive), entry(55, .stationary), entry(57, .automotive), entry(90, .walking),
+    ]).candidates
+    XCTAssertEqual(found, [trip(20, 90)])
+    XCTAssertEqual(MissedTripFinder.excluding(found, known: [trip(20, 40)]), [])
   }
 
   func testLastEntryIsNotCountedUntilTheEndOfTheQuery() {
@@ -141,29 +170,35 @@ final class MissedTripFinderTests: XCTestCase {
     XCTAssertEqual(MissedTripFinder.excluding([candidate], known: []), [candidate])
   }
 
-  // MARK: Mark
+  // MARK: Ledger
 
-  func testFirstRunReadsNothing() {
-    XCTAssertEqual(MissedTripMark.plan(mark: nil, now: t0), .reset)
+  func testScanStartsAtTheMarkAtMostSevenDaysBack() {
+    XCTAssertEqual(MissedTripLedger(mark: at(-60)).scanStart(now: t0), at(-60))
+    XCTAssertEqual(MissedTripLedger(mark: t0).scanStart(now: t0), t0)
+    XCTAssertEqual(MissedTripLedger(mark: at(-30 * 24 * 60)).scanStart(now: t0), at(-7 * 24 * 60))
   }
 
-  func testPlanScansFromTheMarkAtMostSevenDays() {
-    XCTAssertEqual(MissedTripMark.plan(mark: at(-60), now: t0), .scan(from: at(-60)))
-    XCTAssertEqual(MissedTripMark.plan(mark: at(-30 * 24 * 60), now: t0), .scan(from: at(-7 * 24 * 60)))
+  func testClockSetBackAsksForAReset() {
+    XCTAssertNil(MissedTripLedger(mark: at(1)).scanStart(now: t0))
   }
 
-  func testClockSetBackResetsInsteadOfLocking() {
-    XCTAssertEqual(MissedTripMark.plan(mark: at(24 * 60), now: t0), .reset)
-    XCTAssertEqual(MissedTripMark.plan(mark: at(10), now: t0), .wait, "just moved ahead by a deletion")
-    XCTAssertEqual(MissedTripMark.plan(mark: t0, now: t0), .wait)
+  func testDeletedTripStaysDeletedWithoutSkippingUnscannedDays() {
+    let history = [entry(10, .automotive), entry(30, .walking), entry(200, .automotive), entry(220, .walking)]
+    var ledger = MissedTripLedger(mark: at(0))
+    ledger.addDeleted(trip(200, 218), now: at(600))
+    XCTAssertEqual(ledger.scanStart(now: at(600)), at(0), "a deletion does not move the mark")
+    let found = scan(history).candidates
+    XCTAssertEqual(found, [trip(10, 30), trip(200, 220)])
+    XCTAssertEqual(MissedTripFinder.excluding(found, known: ledger.deleted), [trip(10, 30)])
   }
 
-  func testDeletedTripStaysDeleted() {
-    XCTAssertEqual(MissedTripMark.afterDeletingTrip(mark: at(0), endedAt: at(100), now: at(600)), at(110))
-    XCTAssertEqual(MissedTripMark.afterDeletingTrip(mark: at(500), endedAt: at(100), now: at(600)), at(500), "never back")
-    XCTAssertEqual(MissedTripMark.afterDeletingTrip(mark: at(0), endedAt: at(599), now: at(600)), at(609))
-    XCTAssertEqual(MissedTripMark.afterDeletingTrip(mark: at(0), endedAt: at(9000), now: at(600)), at(610), "future end")
-    XCTAssertEqual(MissedTripMark.afterDeletingTrip(mark: nil, endedAt: at(100), now: at(600)), at(600))
+  func testDeletedTripsAreForgottenAfterSevenDays() {
+    let week = 7.0 * 24 * 60
+    var ledger = MissedTripLedger(mark: at(0), deleted: [trip(0, 20)])
+    ledger.addDeleted(trip(week, week + 10), now: at(week + 29))
+    XCTAssertEqual(ledger.deleted, [trip(0, 20), trip(week, week + 10)], "kept while the margin reaches the scan window")
+    ledger.prune(now: at(week + 31))
+    XCTAssertEqual(ledger.deleted, [trip(week, week + 10)])
   }
 
   func testScanInterval() {
@@ -171,15 +206,5 @@ final class MissedTripFinderTests: XCTestCase {
     XCTAssertFalse(MissedTripFinder.isScanDue(lastRun: at(-9.9), now: t0))
     XCTAssertTrue(MissedTripFinder.isScanDue(lastRun: at(-10), now: t0))
     XCTAssertTrue(MissedTripFinder.isScanDue(lastRun: at(60), now: t0), "clock set back")
-  }
-
-  func testSettingsRoundTrip() throws {
-    let suite = "carcrumb-tests-\(UUID().uuidString)"
-    let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-    defer { defaults.removePersistentDomain(forName: suite) }
-    let settings = MissedTripSettings(defaults: defaults)
-    XCTAssertNil(settings.mark)
-    settings.mark = t0
-    XCTAssertEqual(MissedTripSettings(defaults: defaults).mark, t0)
   }
 }

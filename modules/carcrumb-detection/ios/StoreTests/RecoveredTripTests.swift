@@ -81,8 +81,10 @@ enum RecoveredTripScenarios {
     XCTAssertEqual(try row(store, ids[1]).status, .uncertain, file: file, line: line)
 
     let deleted = try store.deleteTrip(tripID: ids[0])
-    XCTAssertEqual(deleted.deletedTripEndedAt, StoreFixtures.date(6000), "moves the recovery mark", file: file, line: line)
+    XCTAssertEqual(deleted.deletedTrip, interval(5000, 6000), "remembered by the recovery ledger", file: file, line: line)
+    XCTAssertFalse(deleted.deletedNewestTrip, file: file, line: line)
     XCTAssertEqual(try store.trips(limit: 10).map(\.id), [ids[1]], file: file, line: line)
+    XCTAssertTrue(try store.deleteTrip(tripID: ids[1]).deletedNewestTrip, file: file, line: line)
   }
 
   static func splitRefusedMergeKeepsRecovered(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
@@ -133,6 +135,28 @@ enum RecoveredTripScenarios {
 }
 
 final class InMemoryRecoveredTripTests: XCTestCase {
+  /// Scan, write, delete, scan again: nothing comes back although the mark did not move.
+  func testDeletedRecoveredTripIsNotFoundByTheNextScan() throws {
+    let store = InMemoryDetectionStore()
+    let now = StoreFixtures.date(20_000)
+    let history = [
+      MotionHistoryEntry(start: StoreFixtures.date(5000), activity: .automotive, lowConfidence: false),
+      MotionHistoryEntry(start: StoreFixtures.date(6000), activity: .walking, lowConfidence: false),
+    ]
+    var ledger = MissedTripLedger(mark: StoreFixtures.date(0))
+    func scanAndSave() throws -> [Int64] {
+      let from = try XCTUnwrap(ledger.scanStart(now: now))
+      let found = MissedTripFinder.scan(history: history, from: from, now: now).candidates
+      return try store.saveRecoveredTrips(MissedTripFinder.excluding(found, known: ledger.deleted), now: now)
+    }
+    let ids = try scanAndSave()
+    XCTAssertEqual(ids.count, 1)
+    let deleted = try store.deleteTrip(tripID: try XCTUnwrap(ids.first))
+    ledger.addDeleted(try XCTUnwrap(deleted.deletedTrip), now: now)
+    XCTAssertEqual(try scanAndSave(), [])
+    XCTAssertEqual(try store.trips(limit: 10), [])
+  }
+
   func testSameRulesAsSQLiteStore() throws {
     try RecoveredTripScenarios.runAll { InMemoryDetectionStore() }
   }
