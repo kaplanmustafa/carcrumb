@@ -12,7 +12,7 @@ import { Settings } from 'react-native';
 import type { Diagnostics, LocationAuthorization, ParkingRecord, TripRecord } from '../../../modules/carcrumb-detection';
 import { InfoRow, PrimaryButton, Screen, SecondaryButton, Section, StatusLabel, Txt } from '../../design/components';
 import { statePresentation } from '../detection/presentation';
-import { HomeScreen } from '../home/HomeScreen';
+import { HomeScreen, PARK_MAP } from '../home/HomeScreen';
 import type { HomeData } from '../home/useHomeData';
 import { OnboardingScreen } from '../permissions/OnboardingScreen';
 import { SETTINGS } from '../settings/SettingsPage';
@@ -221,6 +221,7 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
           destinations: null,
           historyValue: HISTORY,
           settingsValue: SETTINGS,
+          parkMapValue: PARK_MAP,
           fixParkValue: FIX_PARK,
           addTripValue: ADD_TRIP,
           recentTrips: screen === 'home-off' ? [] : previewTrips,

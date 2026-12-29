@@ -125,7 +125,7 @@ export const ar: Dictionary = {
   'trips.empty.title': 'لا توجد رحلات بعد',
   'trips.empty.description': 'عندما تقود، تظهر رحلاتك هنا تلقائيًا.',
   'trips.footer': 'سُجّلت الرحلات غير المؤكدة دون اتصال بالسيارة؛ ويُحفظ ركنها باسم «ركن محتمل».',
-  'trips.totalsNote': 'لا يشمل مجموع اليوم سوى الرحلات المؤكد أنها كانت بسيارتك.',
+  'trips.totalsNote': 'لا يشمل المجموع اليومي سوى الرحلات المؤكد أنها كانت بسيارتك.',
   'trip.status.confirmed': 'مؤكدة',
   'trip.status.uncertain': 'غير مؤكدة',
   'trip.status.uncertainNote':

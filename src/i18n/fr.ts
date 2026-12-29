@@ -120,7 +120,7 @@ export const fr: Dictionary = {
   'trips.empty.title': 'Aucun trajet',
   'trips.empty.description': 'Quand vous conduisez, vos trajets s’affichent ici automatiquement.',
   'trips.footer': 'Les trajets incertains ont été enregistrés sans connexion au véhicule ; leur stationnement est noté « Stationnement possible ».',
-  'trips.totalsNote': 'Le total du jour ne compte que les trajets confirmés comme effectués avec votre voiture.',
+  'trips.totalsNote': 'Le total quotidien ne compte que les trajets confirmés comme effectués avec votre voiture.',
   'trip.status.confirmed': 'Confirmé',
   'trip.status.uncertain': 'Incertain',
   'trip.status.uncertainNote': 'Enregistré sans connexion au véhicule (bus, taxi ou autre véhicule possible).',

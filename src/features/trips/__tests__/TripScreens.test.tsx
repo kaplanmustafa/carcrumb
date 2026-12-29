@@ -75,7 +75,7 @@ describe('HistoryPage', () => {
     const els = flatten(HistoryPage({ trips, loaded: true }));
     const sections = all(els, 'Section');
     expect(sections.map((s) => s.props.title)).toEqual([formatDay(t0), formatDay(t0 - day)]);
-    expect(sections.map((s) => s.props.titleDetail)).toEqual(['24,8 km · 53 dk', undefined]);
+    expect(sections.map((s) => s.props.titleDetail)).toEqual(['53 dk · 24,8 km', undefined]);
     expect(sections.map((s) => s.props.footer !== undefined)).toEqual([false, true]);
     expect(all(els, 'DetailRow')[0].props.title).toBe(`${at(t0)} → ${at(t0 + 23 * 60_000)}`);
   });

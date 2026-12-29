@@ -36,11 +36,16 @@ describe('groupByDay', () => {
       trip(at(29, 10), { status: 'open', endedAt: null }),
     ];
     expect(groupByDay(others)[0].total).toBeUndefined();
-    expect(groupByDay([...others, trip(at(29, 9)), trip(at(29, 8))])[0].total).toBe('20,0 km · 40 dk');
+    expect(groupByDay([...others, trip(at(29, 9)), trip(at(29, 8))])[0].total).toBe('40 dk · 20,0 km');
   });
 
   it('total: no distance when one trip has none (the sum would be too low)', () => {
     expect(groupByDay([trip(at(29, 9)), trip(at(29, 8), { distanceMeters: null, source: 'manual' })])[0].total).toBe('40 dk');
+  });
+
+  it('total: a trip that ends before it starts (clock set back) takes nothing away', () => {
+    const odd = trip(at(29, 9), { endedAt: at(29, 8, 50) });
+    expect(groupByDay([odd, trip(at(29, 8))])[0].total).toBe('20 dk · 20,0 km');
   });
 
   it('a full list: the oldest day may be cut off, so it has no total', () => {
@@ -58,6 +63,12 @@ describe('formatDay', () => {
     [at(26, 12), '26 Aralık'],
     [at(26, 12, 0, 2025), '26 Aralık 2025'],
   ])('%d → %s', (ms, text) => expect(formatDay(ms, now)).toBe(text));
+});
+
+it('formatDay over New Year', () => {
+  const newYear = new Date(2027, 0, 1, 0, 30).getTime();
+  expect(formatDay(at(31, 23), newYear)).toBe('Dün');
+  expect(formatDay(at(30, 12), newYear)).toBe('30 Aralık 2026');
 });
 
 describe('formatAgo', () => {

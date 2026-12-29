@@ -181,7 +181,7 @@ function Root() {
       ),
   };
   const location = d?.location.authorization;
-  const showUserLocation = location === 'whenInUse' || location === 'always';
+  const showUserLocation = d?.location.servicesEnabled === true && (location === 'whenInUse' || location === 'always');
   if (history.loaded && knownPath.length !== path.length) setPath(knownPath);
 
   return (

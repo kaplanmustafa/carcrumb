@@ -23,11 +23,12 @@ export function groupByDay(trips: readonly TripRecord[]): TripDay[] {
   return days.map((d, i) => ({ ...d, total: cutOff && i === days.length - 1 ? undefined : dayTotal(d.trips) }));
 }
 
-/** "48,3 km · 1 sa 5 dk"; no distance if one of the trips has none (the sum would be too low). */
+/** "1 sa 5 dk · 48,3 km", in the order of the rows below it; no distance if one of the trips has none (the sum would be too low). */
 function dayTotal(trips: readonly TripRecord[]): string | undefined {
   const counted = trips.filter(countsInTotal);
   if (counted.length === 0) return undefined;
-  const duration = formatDuration(counted.reduce((sum, trip) => sum + ((trip.endedAt ?? trip.startedAt) - trip.startedAt), 0));
+  // An end before the start (the clock was set back during the trip) must not shorten the day.
+  const duration = formatDuration(counted.reduce((sum, trip) => sum + Math.max(0, (trip.endedAt ?? 0) - trip.startedAt), 0));
   if (counted.some((trip) => trip.distanceMeters === null)) return duration;
-  return `${formatDistance(counted.reduce((sum, trip) => sum + (trip.distanceMeters ?? 0), 0))} · ${duration}`;
+  return `${duration} · ${formatDistance(counted.reduce((sum, trip) => sum + (trip.distanceMeters ?? 0), 0))}`;
 }

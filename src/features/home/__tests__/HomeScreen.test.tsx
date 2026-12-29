@@ -372,6 +372,13 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(rowsOf(data, 'Yolculuklar')).toEqual(['Tüm yolculuklar']);
   });
 
+  it('location off with a park: the correction row shows once, in "Elle kaydet"', () => {
+    const data = base({ diagnostics: diag('denied'), parking: park(1, 'high') });
+    const els = flatten(HomeScreen({ data, actions: makeActions(), navigation: { ...navigation, parkMapValue: PARK_MAP } }));
+    expect(els.filter((e) => nameOf(e) === 'NavRow' && e.props.value === 'fixpark')).toHaveLength(1);
+    expect(rowsOf(data, 'Elle kaydet')).toContain('Park yerini düzelt');
+  });
+
   it('the three latest trips link to their pages, before "Tüm yolculuklar"', () => {
     const recentTrips = [9, 8, 7, 6].map((id) => ({ ...confirmedTrip, id }));
     const els = flatten(HomeScreen({ data: base(), actions: makeActions(), navigation: { ...navigation, recentTrips } }));

@@ -301,12 +301,13 @@ describe('fix park page', () => {
   });
 
   it.each([
-    ['whenInUse', true],
-    ['always', true],
-    ['denied', false],
-  ])('location %s → user dot %s', (authorization, shown) => {
+    ['whenInUse', true, true],
+    ['always', true, true],
+    ['always', false, false],
+    ['denied', true, false],
+  ])('location %s, services %s → user dot %s', (authorization, servicesEnabled, shown) => {
     mockHome.data.diagnostics = {
-      location: { authorization, servicesEnabled: true },
+      location: { authorization, servicesEnabled },
       motion: { authorization: 'authorized', available: true },
     };
     const { nav } = root(['fixpark']);
