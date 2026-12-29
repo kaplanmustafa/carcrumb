@@ -106,6 +106,18 @@ export const ar: Dictionary = {
 
   'date.today': 'اليوم {time}',
   'date.yesterday': 'أمس {time}',
+  'day.today': 'اليوم',
+  'day.yesterday': 'أمس',
+  'ago.now': 'الآن',
+  'ago.minutes': 'قبل {minutes} د',
+  'ago.hours': {
+    zero: 'قبل {count} ساعة',
+    one: 'قبل ساعة',
+    two: 'قبل ساعتين',
+    few: 'قبل {count} ساعات',
+    many: 'قبل {count} ساعة',
+    other: 'قبل {count} ساعة',
+  },
   'trips.all': 'كل الرحلات',
   'trip.question': 'هل كانت هذه سيارتك؟',
   'trips.title': 'الرحلات',
@@ -113,6 +125,7 @@ export const ar: Dictionary = {
   'trips.empty.title': 'لا توجد رحلات بعد',
   'trips.empty.description': 'عندما تقود، تظهر رحلاتك هنا تلقائيًا.',
   'trips.footer': 'سُجّلت الرحلات غير المؤكدة دون اتصال بالسيارة؛ ويُحفظ ركنها باسم «ركن محتمل».',
+  'trips.totalsNote': 'لا يشمل مجموع اليوم سوى الرحلات المؤكد أنها كانت بسيارتك.',
   'trip.status.confirmed': 'مؤكدة',
   'trip.status.uncertain': 'غير مؤكدة',
   'trip.status.uncertainNote':
@@ -126,10 +139,10 @@ export const ar: Dictionary = {
   'trip.routeError': 'تعذّرت قراءة المسار حاليًا.',
   'trip.noRouteManual': 'الرحلات المضافة يدويًا ليس لها مسار.',
   'trip.noRoute': 'لا يوجد مسار مسجّل لهذه الرحلة.',
+  // Right to left, whatever the clock format: the arrow must point from start to end.
+  'trip.range': '\u200F{start} ← {end}',
   'trip.start': 'البداية',
   'trip.end': 'النهاية',
-  'trip.duration': 'المدة',
-  'trip.distance': 'المسافة',
 
   'edit.title': 'تعديل',
   'edit.confirmMine': 'كانت سيارتي',

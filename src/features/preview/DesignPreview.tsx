@@ -192,6 +192,7 @@ function HistoryPreview({ withTrip, store = false }: { withTrip: boolean; store?
               <TripPage
                 trip={store ? { ...previewTrips[0], distanceMeters: 3_100 } : previewTrips[0]}
                 route={{ status: 'ready', points: store ? storeRoute : previewRoute }}
+                onOpenMap={noop}
               />
             ) : null}
           </>

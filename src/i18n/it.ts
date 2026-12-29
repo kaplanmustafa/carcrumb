@@ -103,6 +103,15 @@ export const it: Dictionary = {
 
   'date.today': 'Oggi {time}',
   'date.yesterday': 'Ieri {time}',
+  'day.today': 'Oggi',
+  'day.yesterday': 'Ieri',
+  'ago.now': 'Proprio ora',
+  'ago.minutes': '{minutes} min fa',
+  'ago.hours': {
+    one: '{count} ora fa',
+    many: '{count} ore fa',
+    other: '{count} ore fa',
+  },
   'trips.all': 'Tutti i viaggi',
   'trip.question': 'Era la tua auto?',
   'trips.title': 'Viaggi',
@@ -110,6 +119,7 @@ export const it: Dictionary = {
   'trips.empty.title': 'Ancora nessun viaggio',
   'trips.empty.description': 'Quando guidi, i tuoi viaggi compaiono qui automaticamente.',
   'trips.footer': 'I viaggi incerti sono stati registrati senza collegamento all’auto; il loro parcheggio viene salvato come «Possibile parcheggio».',
+  'trips.totalsNote': 'Il totale del giorno include solo i viaggi confermati come fatti con la tua auto.',
   'trip.status.confirmed': 'Confermato',
   'trip.status.uncertain': 'Incerto',
   'trip.status.uncertainNote':
@@ -123,10 +133,9 @@ export const it: Dictionary = {
   'trip.routeError': 'Impossibile leggere il percorso al momento.',
   'trip.noRouteManual': 'I viaggi aggiunti a mano non hanno percorso.',
   'trip.noRoute': 'Nessun percorso registrato per questo viaggio.',
+  'trip.range': '{start} → {end}',
   'trip.start': 'Partenza',
   'trip.end': 'Fine',
-  'trip.duration': 'Durata',
-  'trip.distance': 'Distanza',
 
   'edit.title': 'Modifica',
   'edit.confirmMine': 'Era la mia auto',

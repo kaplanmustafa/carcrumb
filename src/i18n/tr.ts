@@ -117,6 +117,14 @@ export const tr = {
   // Trips
   'date.today': 'Bugün {time}',
   'date.yesterday': 'Dün {time}',
+  'day.today': 'Bugün',
+  'day.yesterday': 'Dün',
+  'ago.now': 'Az önce',
+  'ago.minutes': '{minutes} dk önce',
+  'ago.hours': {
+    one: '{count} saat önce',
+    other: '{count} saat önce',
+  },
   'trips.all': 'Tüm yolculuklar',
   'trip.question': 'Bu senin aracın mıydı?',
   'trips.title': 'Yolculuklar',
@@ -124,6 +132,7 @@ export const tr = {
   'trips.empty.title': 'Henüz yolculuk yok',
   'trips.empty.description': 'Araç kullandığında yolculukların burada kendiliğinden listelenir.',
   'trips.footer': 'Belirsiz yolculuklar araç bağlantısı olmadan kaydedildi; parkları “Olası park” olarak yazılır.',
+  'trips.totalsNote': 'Günlük toplama yalnızca senin aracınla yapıldığı onaylanan yolculuklar girer.',
   'trip.status.confirmed': 'Onaylı',
   'trip.status.uncertain': 'Belirsiz',
   'trip.status.uncertainNote':
@@ -137,10 +146,9 @@ export const tr = {
   'trip.routeError': 'Rota şu an okunamadı.',
   'trip.noRouteManual': 'Elle eklenen yolculukların rotası olmaz.',
   'trip.noRoute': 'Bu yolculuk için rota kaydı yok.',
+  'trip.range': '{start} → {end}',
   'trip.start': 'Başlangıç',
   'trip.end': 'Bitiş',
-  'trip.duration': 'Süre',
-  'trip.distance': 'Mesafe',
 
   // Manual corrections
   'edit.title': 'Düzenle',

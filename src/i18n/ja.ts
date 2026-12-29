@@ -101,6 +101,13 @@ export const ja: Dictionary = {
 
   'date.today': '今日 {time}',
   'date.yesterday': '昨日 {time}',
+  'day.today': '今日',
+  'day.yesterday': '昨日',
+  'ago.now': 'たった今',
+  'ago.minutes': '{minutes}分前',
+  'ago.hours': {
+    other: '{count}時間前',
+  },
   'trips.all': 'すべての移動',
   'trip.question': '自分の車でしたか？',
   'trips.title': '移動',
@@ -108,6 +115,7 @@ export const ja: Dictionary = {
   'trips.empty.title': 'まだ移動はありません',
   'trips.empty.description': '車を運転すると、移動がここに自動で表示されます。',
   'trips.footer': '「不確か」の移動は車との接続なしで記録されたものです。その駐車は「駐車の可能性」として保存されます。',
+  'trips.totalsNote': '1日の合計には、あなたの車での移動と確認されたものだけが含まれます。',
   'trip.status.confirmed': '確定',
   'trip.status.uncertain': '不確か',
   'trip.status.uncertainNote':
@@ -121,10 +129,9 @@ export const ja: Dictionary = {
   'trip.routeError': '経路を今は読み込めませんでした。',
   'trip.noRouteManual': '手動で追加した移動には経路がありません。',
   'trip.noRoute': 'この移動の経路は記録されていません。',
+  'trip.range': '{start} → {end}',
   'trip.start': '出発',
   'trip.end': '終了',
-  'trip.duration': '所要時間',
-  'trip.distance': '距離',
 
   'edit.title': '編集',
   'edit.confirmMine': '自分の車だった',

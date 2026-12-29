@@ -62,7 +62,8 @@ export function formatTime(ms: number): string {
   return cached('time', (l) => new Intl.DateTimeFormat(l, { hour: '2-digit', minute: '2-digit', ...hourOption() })).format(new Date(ms));
 }
 
-const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+/** Local midnight of the day `d` falls on. */
+export const dayOf = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
 
 /** "Bugün 14:32", "Dün 18:10", otherwise "26 Kas 14:32". */
 export function formatWhen(ms: number, now: number = Date.now()): string {
@@ -73,6 +74,40 @@ export function formatWhen(ms: number, now: number = Date.now()): string {
     return t('date.yesterday', { time: formatTime(ms) });
   }
   return formatDateTime(ms);
+}
+
+/** Older than this, "x saat önce" says less than the day does. */
+const AGO_LIMIT_MS = 12 * 3_600_000;
+
+/** "Az önce", "12 dk önce", "2 saat önce · 14:32"; after 12 hours "Dün 18:10" (see formatWhen). */
+export function formatAgo(ms: number, now: number = Date.now()): string {
+  // `now` ticks (useNow): a park saved since the last tick is a moment "ahead" of it.
+  const age = now - ms < 0 && now - ms > -60_000 ? 0 : now - ms;
+  if (age < 0 || age >= AGO_LIMIT_MS) return formatWhen(ms, now);
+  const minutes = Math.floor(age / 60_000);
+  const hours = Math.floor(minutes / 60);
+  const ago =
+    minutes === 0
+      ? t('ago.now')
+      : hours === 0
+        ? t('ago.minutes', { minutes: formatNumber(minutes) })
+        : t('ago.hours', { count: hours });
+  return `${ago} · ${formatTime(ms)}`;
+}
+
+/** "14:10 → 14:32". */
+export function formatTimeRange(start: number, end: number): string {
+  return t('trip.range', { start: formatTime(start), end: formatTime(end) });
+}
+
+/** "Bugün", "Dün", "26 Aralık"; with the year when it is not this one. */
+export function formatDay(ms: number, now: number = Date.now()): string {
+  const date = new Date(ms);
+  const today = new Date(now);
+  if (dayOf(date) === dayOf(today)) return t('day.today');
+  if (dayOf(date) === new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1).getTime()) return t('day.yesterday');
+  if (date.getFullYear() === today.getFullYear()) return formatDayMonth(date);
+  return cached('dayMonthYear', (l) => new Intl.DateTimeFormat(l, { day: 'numeric', month: 'long', year: 'numeric' })).format(date);
 }
 
 /** "28 Aralık" (day and full month name). */

@@ -28,18 +28,26 @@ import {
   Toggle,
   Toolbar,
   VStack,
+  HStack,
+  Spacer,
+  ZStack,
 } from '@expo/ui/swift-ui';
 import {
+  background,
+  buttonBorderShape,
   buttonStyle,
   controlSize,
   font,
   foregroundStyle,
   ignoreSafeArea,
   keyboardType,
+  labelStyle,
   monospacedDigit,
   navigationBarTitleDisplayMode,
   navigationTitle,
+  padding,
   pickerStyle,
+  shapes,
   tag,
   tint,
   type ViewModifier,
@@ -53,7 +61,7 @@ import { color, icon, radius, size, space, typography, type IconName, type Statu
 
 type TextTone = keyof typeof color.text;
 
-/** One icon button at the trailing end of the navigation bar (e.g. Settings on the home screen). */
+/** A button with an icon: in the navigation bar, in a map's corner or under a full-screen view. */
 export type BarAction = { label: string; iconName: IconName; onPress: () => void };
 
 /** A grouped form with a large navigation title: the body of a screen or a pushed page. */
@@ -141,14 +149,25 @@ export function Destination({
 
 /**
  * A pushed page that is one React Native view (e.g. a map) filling the screen below the navigation
- * bar. Small title, so the content gets the room; Back closes it.
+ * bar. Small title, so the content gets the room; Back closes it. `action`: a button below the view.
  */
-export function FullScreenDestination({ value, title, children }: { value: string; title: string; children: ReactElement | null }) {
+export function FullScreenDestination({
+  value,
+  title,
+  action,
+  children,
+}: {
+  value: string;
+  title: string;
+  action?: BarAction;
+  children: ReactElement | null;
+}) {
   return (
     <NavigationDestination value={value}>
       <VStack
         modifiers={[
-          ignoreSafeArea({ edges: 'bottom' }),
+          // The button must stay above the home indicator; a view alone may run under it.
+          ...(action ? [] : [ignoreSafeArea({ edges: 'bottom' })]),
           navigationTitle(title),
           navigationBarTitleDisplayMode('inline'),
           tint(color.accent),
@@ -156,6 +175,11 @@ export function FullScreenDestination({ value, title, children }: { value: strin
         <RNHostView>
           <View style={styles.fill}>{children}</View>
         </RNHostView>
+        {action ? (
+          <VStack modifiers={[padding({ vertical: space.s })]}>
+            <SecondaryButton {...action} />
+          </VStack>
+        ) : null}
       </VStack>
     </NavigationDestination>
   );
@@ -207,22 +231,34 @@ export function DetailRow({ title, detail, note }: { title: string; detail: stri
  * `interactive={false}`: a picture. Touches fall through to the form, so swiping over it scrolls,
  * and VoiceOver skips it (say the same in a row next to it).
  * `onPress`: a picture that opens something when tapped; also hidden from VoiceOver, so offer the
- * same in a row next to it.
+ * same as `corner`.
+ * `corner`: a round icon button in the top trailing corner, on top of the view.
  */
 export function EmbeddedView({
   height,
   interactive = true,
   onPress,
+  corner,
   children,
 }: {
   height: keyof typeof size;
   interactive?: boolean;
   onPress?: () => void;
+  corner?: BarAction;
   children: ReactElement | null;
 }) {
   const pressedAt = useRef<TouchPoint | null>(null);
+  const withCorner = (view: ReactElement) =>
+    corner ? (
+      <ZStack alignment="topTrailing">
+        {view}
+        <CornerButton {...corner} />
+      </ZStack>
+    ) : (
+      view
+    );
   if (onPress) {
-    return (
+    return withCorner(
       <RNHostView matchContents={{ vertical: true }}>
         {/* Scrolling the SwiftUI form does not cancel a React Native press: a moved finger is no tap. */}
         <Pressable
@@ -238,10 +274,10 @@ export function EmbeddedView({
             {children}
           </View>
         </Pressable>
-      </RNHostView>
+      </RNHostView>,
     );
   }
-  return (
+  return withCorner(
     <RNHostView matchContents={{ vertical: true }}>
       <View
         pointerEvents={interactive ? 'auto' : 'none'}
@@ -249,7 +285,27 @@ export function EmbeddedView({
         style={[styles.embedded, { height: size[height] }]}>
         {children}
       </View>
-    </RNHostView>
+    </RNHostView>,
+  );
+}
+
+/** Icon-only button on a picture; the material behind it keeps the icon readable on any map. */
+function CornerButton({ label, iconName, onPress }: BarAction) {
+  return (
+    <Button
+      label={label}
+      systemImage={icon[iconName]}
+      onPress={onPress}
+      modifiers={[
+        labelStyle('iconOnly'),
+        buttonStyle('bordered'),
+        buttonBorderShape('circle'),
+        controlSize('large'),
+        tint(color.accent),
+        background({ type: 'material', material: 'regular' }, shapes.circle()),
+        padding({ all: space.s }),
+      ]}
+    />
   );
 }
 
@@ -281,11 +337,34 @@ export function PermissionScreen({
   );
 }
 
-/** A titled group of rows (inset grouped list section). */
-export function Section({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {
+/**
+ * A titled group of rows (inset grouped list section). `titleDetail`: a short value at the other
+ * end of the title line (e.g. a day's total).
+ */
+export function Section({
+  title,
+  titleDetail,
+  footer,
+  children,
+}: {
+  title?: string;
+  titleDetail?: string;
+  footer?: string;
+  children: ReactNode;
+}) {
   return (
     <SwiftSection
-      title={title}
+      // SwiftUI's own title wins over a custom header, so only one of them is given.
+      title={titleDetail ? undefined : title}
+      header={
+        title && titleDetail ? (
+          <HStack>
+            <Text>{title}</Text>
+            <Spacer />
+            <Text>{titleDetail}</Text>
+          </HStack>
+        ) : undefined
+      }
       footer={
         footer ? (
           <Txt role="caption" tone="secondary">

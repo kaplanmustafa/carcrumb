@@ -26,7 +26,7 @@ jest.mock('expo-maps', () => ({ AppleMaps: require('../../__testutils__/elementT
 jest.mock('../components', () => require('../../__testutils__/elementTree').stubComponents(['EmbeddedView', 'FullScreenDestination']));
 jest.mock('../tokens', () => ({ color: { status: {} }, icon: {}, size: {} }));
 
-import { ParkMap, ParkMapPage, PickPointMap, RouteMapPage } from '../RouteMap';
+import { ParkMap, ParkMapPage, PickPointMap, RouteMap, RouteMapPage } from '../RouteMap';
 
 const cam = (latitude: number) => ({ coordinates: { latitude, longitude: -40.0 }, zoom: 16 });
 /** Renders until effects have settled. */
@@ -80,6 +80,25 @@ it('small park map: hands the tap on and never shows the user dot', () => {
   const els = settle(() => ParkMap({ camera, onPress }));
   expect(all(els, 'EmbeddedView')[0].props).toMatchObject({ onPress, interactive: false });
   expect(map(els)).toMatchObject({ properties: { isMyLocationEnabled: false } });
+});
+
+it('small maps: a labelled corner button opens the full-screen map; none without an action', () => {
+  const open = jest.fn();
+  const camera = cam(41.0);
+  const points = [camera.coordinates];
+  const corner = (page: () => ReactNode) => all(settle(page), 'EmbeddedView')[0].props.corner;
+  const button = { label: 'Tam ekran harita', iconName: 'fullScreen', onPress: open };
+  expect(corner(() => ParkMap({ camera, onPress: open }))).toEqual(button);
+  expect(corner(() => RouteMap({ points, camera, onOpen: open }))).toEqual(button);
+  expect(corner(() => ParkMap({ camera }))).toBeUndefined();
+  expect(corner(() => RouteMap({ points, camera }))).toBeUndefined();
+});
+
+it('park map page: "Park yerini düzelt" below the map', () => {
+  const onFixPark = jest.fn();
+  const camera = cam(41.0);
+  const els = settle(() => ParkMapPage({ value: 'park-map', camera, showUserLocation: false, onFixPark }));
+  expect(all(els, 'FullScreenDestination')[0].props.action).toEqual({ label: 'Park yerini düzelt', iconName: 'edit', onPress: onFixPark });
 });
 
 it('point-picking map: no map in the background, the picked point is back afterwards', () => {

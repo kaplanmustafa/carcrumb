@@ -101,6 +101,13 @@ export const zhHans: Dictionary = {
 
   'date.today': '今天 {time}',
   'date.yesterday': '昨天 {time}',
+  'day.today': '今天',
+  'day.yesterday': '昨天',
+  'ago.now': '刚刚',
+  'ago.minutes': '{minutes} 分钟前',
+  'ago.hours': {
+    other: '{count} 小时前',
+  },
   'trips.all': '所有行程',
   'trip.question': '这是你的车吗？',
   'trips.title': '行程',
@@ -108,6 +115,7 @@ export const zhHans: Dictionary = {
   'trips.empty.title': '尚无行程',
   'trips.empty.description': '你开车时，行程会自动显示在这里。',
   'trips.footer': '不确定的行程是在未连接车辆时记录的；其停车位置保存为“可能的停车位置”。',
+  'trips.totalsNote': '每日合计仅包含已确认为驾驶你的车的行程。',
   'trip.status.confirmed': '已确认',
   'trip.status.uncertain': '不确定',
   'trip.status.uncertainNote':
@@ -121,10 +129,9 @@ export const zhHans: Dictionary = {
   'trip.routeError': '暂时无法读取路线。',
   'trip.noRouteManual': '手动添加的行程没有路线。',
   'trip.noRoute': '此行程没有路线记录。',
+  'trip.range': '{start} → {end}',
   'trip.start': '开始',
   'trip.end': '结束',
-  'trip.duration': '时长',
-  'trip.distance': '距离',
 
   'edit.title': '编辑',
   'edit.confirmMine': '这是我的车',

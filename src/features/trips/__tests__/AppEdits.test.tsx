@@ -71,6 +71,7 @@ const mockHome = {
   },
   refresh: jest.fn(),
 };
+jest.mock('../../home/useNow', () => ({ useNow: () => 0 }));
 jest.mock('../../home/useHomeData', () => ({ useHomeData: () => mockHome }));
 
 const mockHistory = { trips: [] as TripRecord[], listed: [] as TripRecord[], loaded: true, refresh: jest.fn() };
@@ -135,6 +136,24 @@ describe('navigation path', () => {
       showUserLocation: false,
     });
     mockHome.data.parking = null;
+  });
+
+  it('the park map leads to the correction page, the trip page to its map, each once', () => {
+    mockHome.data.parking = { id: 1, latitude: 41.0, longitude: -40.0 } as never;
+    try {
+      const { nav } = root(['park-map']);
+      const fix = destination(nav(), (p) => p.value === 'park-map')!.props.onFixPark as () => void;
+      fix();
+      fix();
+      expect(nav().path).toEqual(['park-map', 'fixpark']);
+      nav().onPathChange(['history', 'trip:5']);
+      const open = destination(nav(), (p) => 'onOpenMap' in p)!.props.onOpenMap as () => void;
+      open();
+      open();
+      expect(nav().path).toEqual(['history', 'trip:5', 'trip-map:5']);
+    } finally {
+      mockHome.data.parking = null;
+    }
   });
 
   it('open full-screen maps: a new park moves the map, a removed park or trip closes only its map', () => {

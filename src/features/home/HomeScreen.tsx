@@ -24,7 +24,7 @@ import { statePresentation } from '../detection/presentation';
 import { confidenceHint, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import { cameraForRoute } from '../trips/camera';
-import { formatWhen } from '../trips/format';
+import { formatAgo } from '../trips/format';
 import { TripRow } from '../trips/TripRow';
 import type { HomeData } from './useHomeData';
 
@@ -62,10 +62,13 @@ export function HomeScreen({
   data,
   actions,
   navigation,
+  now = Date.now(),
 }: {
   data: HomeData;
   actions: HomeActions;
   navigation?: HomeNavigation;
+  /** For "2 saat önce"; ticks while the app is open (useNow). */
+  now?: number;
 }) {
   const location = data.diagnostics?.location;
   const locationOff = location ? isLocationOff(location.authorization, location.servicesEnabled) : false;
@@ -159,17 +162,13 @@ export function HomeScreen({
               />
             ) : null}
             <StatusLabel
-              title={`${parkTitle} · ${formatWhen(park.parkedAt)}`}
+              title={`${parkTitle} · ${formatAgo(park.parkedAt, now)}`}
               iconName="parked"
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
-            {parkCamera && navigation?.parkMapValue ? (
-              <NavRow value={navigation.parkMapValue}>
-                <NavLabel title={t('map.fullScreen')} iconName="fullScreen" />
-              </NavRow>
-            ) : null}
             <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
-            {locationOff ? null : parkRow}
+            {/* "Park yerini düzelt" is on the full-screen map; here only if that cannot open. */}
+            {locationOff || (parkCamera && navigation?.parkMapValue) ? null : parkRow}
           </>
         ) : (
           <>

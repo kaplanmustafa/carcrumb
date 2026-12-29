@@ -2,9 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 
 import CarCrumbDetection, { type RoutePoint, type TripRecord } from '../../../modules/carcrumb-detection';
+import { HISTORY_LIMIT } from './days';
 import { sortTripsForHistory } from './format';
-
-const HISTORY_LIMIT = 200;
 
 type TripsState = {
   /** Newest start first (for display). */
