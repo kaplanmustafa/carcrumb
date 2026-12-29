@@ -103,6 +103,15 @@ export const ptBR: Dictionary = {
 
   'date.today': 'Hoje {time}',
   'date.yesterday': 'Ontem {time}',
+  'day.today': 'Hoje',
+  'day.yesterday': 'Ontem',
+  'ago.now': 'Agora mesmo',
+  'ago.minutes': 'há {minutes} min',
+  'ago.hours': {
+    one: 'há {count} hora',
+    many: 'há {count} horas',
+    other: 'há {count} horas',
+  },
   'trips.all': 'Todas as viagens',
   'trip.question': 'Era o seu carro?',
   'trips.title': 'Viagens',
@@ -110,6 +119,7 @@ export const ptBR: Dictionary = {
   'trips.empty.title': 'Nenhuma viagem ainda',
   'trips.empty.description': 'Quando você dirigir, suas viagens aparecerão aqui automaticamente.',
   'trips.footer': 'Viagens incertas foram gravadas sem conexão com o carro; a vaga delas é salva como “Possível estacionamento”.',
+  'trips.totalsNote': 'O total do dia inclui apenas as viagens confirmadas como feitas no seu carro.',
   'trip.status.confirmed': 'Confirmada',
   'trip.status.uncertain': 'Incerta',
   'trip.status.uncertainNote':
@@ -123,10 +133,9 @@ export const ptBR: Dictionary = {
   'trip.routeError': 'Não foi possível ler a rota agora.',
   'trip.noRouteManual': 'Viagens adicionadas manualmente não têm rota.',
   'trip.noRoute': 'Não há rota gravada para esta viagem.',
+  'trip.range': '{start} → {end}',
   'trip.start': 'Início',
   'trip.end': 'Fim',
-  'trip.duration': 'Duração',
-  'trip.distance': 'Distância',
 
   'edit.title': 'Editar',
   'edit.confirmMine': 'Era o meu carro',

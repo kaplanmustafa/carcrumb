@@ -70,6 +70,7 @@ const mockHome = {
   },
   refresh: jest.fn(),
 };
+jest.mock('../../home/useNow', () => ({ useNow: () => 0 }));
 jest.mock('../../home/useHomeData', () => ({ useHomeData: () => mockHome }));
 jest.mock('../../trips/useTrips', () => ({
   useTrips: () => ({ trips: [], listed: [], loaded: true, refresh: jest.fn() }),

@@ -102,6 +102,14 @@ export const de: Dictionary = {
 
   'date.today': 'Heute {time}',
   'date.yesterday': 'Gestern {time}',
+  'day.today': 'Heute',
+  'day.yesterday': 'Gestern',
+  'ago.now': 'Gerade eben',
+  'ago.minutes': 'vor {minutes} Min.',
+  'ago.hours': {
+    one: 'vor {count} Stunde',
+    other: 'vor {count} Stunden',
+  },
   'trips.all': 'Alle Fahrten',
   'trip.question': 'War das dein Auto?',
   'trips.title': 'Fahrten',
@@ -109,6 +117,7 @@ export const de: Dictionary = {
   'trips.empty.title': 'Noch keine Fahrten',
   'trips.empty.description': 'Wenn du Auto fährst, erscheinen deine Fahrten hier automatisch.',
   'trips.footer': 'Unklare Fahrten wurden ohne Fahrzeugverbindung aufgezeichnet; ihr Parkplatz wird als „Möglicher Parkplatz“ gespeichert.',
+  'trips.totalsNote': 'In die Tagessumme zählen nur Fahrten, die als Fahrten mit deinem Auto bestätigt sind.',
   'trip.status.confirmed': 'Bestätigt',
   'trip.status.uncertain': 'Unklar',
   'trip.status.uncertainNote':
@@ -122,10 +131,9 @@ export const de: Dictionary = {
   'trip.routeError': 'Die Route konnte gerade nicht gelesen werden.',
   'trip.noRouteManual': 'Manuell hinzugefügte Fahrten haben keine Route.',
   'trip.noRoute': 'Für diese Fahrt wurde keine Route aufgezeichnet.',
+  'trip.range': '{start} → {end}',
   'trip.start': 'Start',
   'trip.end': 'Ende',
-  'trip.duration': 'Dauer',
-  'trip.distance': 'Strecke',
 
   'edit.title': 'Bearbeiten',
   'edit.confirmMine': 'Das war mein Auto',

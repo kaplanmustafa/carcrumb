@@ -102,6 +102,14 @@ export const en: Dictionary = {
 
   'date.today': 'Today {time}',
   'date.yesterday': 'Yesterday {time}',
+  'day.today': 'Today',
+  'day.yesterday': 'Yesterday',
+  'ago.now': 'Just now',
+  'ago.minutes': '{minutes} min ago',
+  'ago.hours': {
+    one: '{count} hour ago',
+    other: '{count} hours ago',
+  },
   'trips.all': 'All Trips',
   'trip.question': 'Was This Your Car?',
   'trips.title': 'Trips',
@@ -109,6 +117,7 @@ export const en: Dictionary = {
   'trips.empty.title': 'No Trips Yet',
   'trips.empty.description': 'When you drive, your trips are listed here automatically.',
   'trips.footer': 'Uncertain trips were recorded without a car connection; their parking is saved as “Possible parking spot”.',
+  'trips.totalsNote': 'Daily totals include only trips confirmed as made in your car.',
   'trip.status.confirmed': 'Confirmed',
   'trip.status.uncertain': 'Uncertain',
   'trip.status.uncertainNote':
@@ -122,10 +131,9 @@ export const en: Dictionary = {
   'trip.routeError': 'The route couldn’t be read right now.',
   'trip.noRouteManual': 'Manually added trips have no route.',
   'trip.noRoute': 'No route was recorded for this trip.',
+  'trip.range': '{start} → {end}',
   'trip.start': 'Start',
   'trip.end': 'End',
-  'trip.duration': 'Duration',
-  'trip.distance': 'Distance',
 
   'edit.title': 'Edit',
   'edit.confirmMine': 'This Was My Car',

@@ -45,8 +45,8 @@ function flatten(node: ReactNode): El[] {
 
 const nameOf = (el: El) => (el.type as Comp).displayName;
 
-function render(data: HomeData, actions: HomeActions = makeActions()) {
-  const all = flatten(HomeScreen({ data, actions }));
+function render(data: HomeData, actions: HomeActions = makeActions(), now?: number) {
+  const all = flatten(HomeScreen({ data, actions, now }));
   const sections = all.filter((e) => nameOf(e) === 'Section');
   const section = (title: string) => sections.find((s) => s.props.title === title);
   const inside = (title: string) => {
@@ -196,21 +196,21 @@ describe('HomeScreen sections', () => {
       expect(map(base())).toBeUndefined();
     });
 
-    it('the full-screen map opens from the map and from the row below it, once', () => {
+    it('the full-screen map opens from the map, once; correcting the park moves there', () => {
       const open = (path: string[]) => {
         const onPathChange = jest.fn();
         const els = flatten(
           HomeScreen({
             data: base({ parking: park(1, 'high') }),
             actions: makeActions(),
-            navigation: { path, onPathChange, historyValue: 'history', destinations: null, parkMapValue: PARK_MAP },
+            navigation: { path, onPathChange, historyValue: 'history', destinations: null, parkMapValue: PARK_MAP, fixParkValue: 'fixpark' },
           }),
         );
         (els.find((e) => nameOf(e) === 'ParkMap')!.props.onPress as () => void)();
         return { onPathChange, rows: els.filter((e) => nameOf(e) === 'NavRow').map((e) => e.props.value) };
       };
       expect(open([]).onPathChange).toHaveBeenCalledWith([PARK_MAP]);
-      expect(open([]).rows).toContain(PARK_MAP);
+      expect(open([]).rows).toEqual(['history']);
       expect(open([PARK_MAP]).onPathChange).not.toHaveBeenCalled();
     });
 
@@ -316,6 +316,12 @@ describe('unlinked park (DECISIONS "Bağlantısız park")', () => {
     expect(labels).toEqual(['Olası park', 'Yüksek güven', 'Düşük güven']);
   });
 
+  it('says how long ago the car was parked', () => {
+    const parkedAt = new Date(2026, 11, 29, 14, 32).getTime();
+    const r = render(base({ parking: park(1, 'high', parkedAt) }), makeActions(), parkedAt + 2.5 * 3_600_000);
+    expect(statusTitle(r)).toBe('Park edildi · 2 saat önce · 14:32');
+  });
+
   it('normal parks: "Park edildi", an estimate says so', () => {
     const high = render(base({ parking: park(1, 'high') }));
     expect(statusTitle(high)).toMatch(/^Park edildi · /);
@@ -353,7 +359,7 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(navRows(base()).map((x) => x.title)).not.toContain('Elle kaydet');
   });
 
-  it('with a park the row corrects it', () => {
+  it('with a park that has no full-screen map the row corrects it', () => {
     expect(rowsOf(base({ parking: park(1, 'high') }), 'Aracın')).toEqual(['Park yerini düzelt']);
   });
 
@@ -364,6 +370,13 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(rowsOf(data, 'Elle kaydet')).toEqual(['Park yerini işaretle', 'Yolculuk ekle']);
     expect(rowsOf(data, 'Aracın')).toEqual([]);
     expect(rowsOf(data, 'Yolculuklar')).toEqual(['Tüm yolculuklar']);
+  });
+
+  it('location off with a park: the correction row shows once, in "Elle kaydet"', () => {
+    const data = base({ diagnostics: diag('denied'), parking: park(1, 'high') });
+    const els = flatten(HomeScreen({ data, actions: makeActions(), navigation: { ...navigation, parkMapValue: PARK_MAP } }));
+    expect(els.filter((e) => nameOf(e) === 'NavRow' && e.props.value === 'fixpark')).toHaveLength(1);
+    expect(rowsOf(data, 'Elle kaydet')).toContain('Park yerini düzelt');
   });
 
   it('the three latest trips link to their pages, before "Tüm yolculuklar"', () => {

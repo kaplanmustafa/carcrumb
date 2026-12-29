@@ -21,8 +21,10 @@ Karar: `@expo/ui` (gerçek SwiftUI bileşenleri) + kendi token'larımız (DECISI
 |---|---|---|
 | `Screen` | Host + NavigationStack + Form | Her ekranın kökü, büyük başlık; `action` ile sağ üstte tek simge düğmesi (ör. Ayarlar) |
 | `Disclosure` | DisclosureGroup | Seyrek kullanılan satırları tek satır altında toplar ("Düzenle") |
-| `ParkMap` (`RouteMap.tsx`) | AppleMaps.View | Ana ekranda park yeri; dokunulmaz, kaydırma sayfaya geçer |
-| `Section` | Section | Başlıklı satır grubu, isteğe bağlı açıklama |
+| `ParkMap` / `RouteMap` (`RouteMap.tsx`) | AppleMaps.View | Ana ekranda park yeri (sabit; kaydırma sayfaya geçer, dokununca tam ekran) / yolculuk rotası; köşede tam ekran düğmesi |
+| `ParkMapPage` / `RouteMapPage` | AppleMaps.View | Gezilebilen tam ekran harita; park haritasının altında "Park yerini düzelt" |
+| `FullScreenDestination` | NavigationDestination + RNHostView | Tek görünümlü tam ekran sayfa; isteğe bağlı altta tek düğme (`action`) |
+| `Section` | Section | Başlıklı satır grubu, isteğe bağlı açıklama; `titleDetail` başlığın karşısında kısa değer (günün toplamı) |
 | `PermissionScreen` | Host + ContentUnavailableView | İzin açıklaması; sabit tek "Devam" butonu |
 | `Txt` | Text + font + foregroundStyle | `role`: display, title, heading, body, secondary, caption, metric |
 | `StatusLabel` | Label + Image | İkon durum renginde, başlık metin renginde |

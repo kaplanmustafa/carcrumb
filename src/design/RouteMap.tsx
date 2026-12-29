@@ -3,7 +3,7 @@
  * device; CarCrumb sends no coordinates anywhere (map tiles come from Apple).
  * - RouteMap: a trip's route, read-only, optional highlighted point (split preview).
  * - ParkMap: the car's place on the home screen; a still picture (scrolling passes through),
- *   a tap opens the full-screen map.
+ *   a tap or the corner button opens the full-screen map.
  * - RouteMapPage / ParkMapPage: the same as a full-screen page that can be moved and zoomed.
  * - PickPointMap: tap to choose a point (manual park correction); may show the user's own
  *   location dot so they can tap where they stand.
@@ -14,7 +14,7 @@ import { processColor, StyleSheet } from 'react-native';
 
 import type { MapCamera, RouteCoordinate } from '../features/trips/camera';
 import { t } from '../i18n';
-import { EmbeddedView, FullScreenDestination } from './components';
+import { EmbeddedView, FullScreenDestination, type BarAction } from './components';
 import { color, icon, size } from './tokens';
 import { useForegroundValue, useIsForeground } from './useForegroundValue';
 
@@ -27,9 +27,17 @@ type RouteProps = {
   highlight?: RouteCoordinate;
 };
 
-export function RouteMap({ height = 'map', ...route }: RouteProps & { height?: keyof typeof size }) {
+/** Corner button that opens the full-screen map (also the way in for VoiceOver). */
+const fullScreen = (onPress: (() => void) | undefined): BarAction | undefined =>
+  onPress ? { label: t('map.fullScreen'), iconName: 'fullScreen', onPress } : undefined;
+
+export function RouteMap({
+  height = 'map',
+  onOpen,
+  ...route
+}: RouteProps & { height?: keyof typeof size; /** Opens the full-screen map. */ onOpen?: () => void }) {
   return (
-    <EmbeddedView height={height}>
+    <EmbeddedView height={height} corner={fullScreen(onOpen)}>
       <RouteView {...route} />
     </EmbeddedView>
   );
@@ -70,7 +78,7 @@ export function ParkMap({ camera, onPress }: { camera: MapCamera; onPress?: () =
   const shown = useForegroundValue(camera);
   if (!shown) return null;
   return (
-    <EmbeddedView height="mapCompact" interactive={false} onPress={onPress}>
+    <EmbeddedView height="mapCompact" interactive={false} onPress={onPress} corner={fullScreen(onPress)}>
       <AppleMaps.View
         style={styles.fill}
         cameraPosition={shown}
@@ -85,10 +93,12 @@ export function ParkMap({ camera, onPress }: { camera: MapCamera; onPress?: () =
 export function ParkMapPage({
   value,
   camera,
+  onFixPark,
   showUserLocation,
 }: {
   value: string;
   camera: MapCamera;
+  onFixPark?: () => void;
   /** Only with location permission; the dot is drawn by MapKit on the device. */
   showUserLocation: boolean;
 }) {
@@ -97,7 +107,10 @@ export function ParkMapPage({
   // does not undo the user's panning.
   const foreground = useIsForeground();
   return (
-    <FullScreenDestination value={value} title={t('map.park')}>
+    <FullScreenDestination
+      value={value}
+      title={t('map.park')}
+      action={onFixPark ? { label: t('park.fix'), iconName: 'edit', onPress: onFixPark } : undefined}>
       {foreground ? (
         <AppleMaps.View
           style={styles.fill}

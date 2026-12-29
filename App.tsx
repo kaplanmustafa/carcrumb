@@ -11,6 +11,7 @@ import { DIAGNOSTICS, DiagnosticsPage } from './src/features/diagnostics/Diagnos
 import { useDecisionLog } from './src/features/diagnostics/useDecisionLog';
 import { shareTrace, useDiagnostics, useDiagnosticsTools } from './src/features/diagnostics/useDiagnostics';
 import { useHomeData } from './src/features/home/useHomeData';
+import { useNow } from './src/features/home/useNow';
 import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
 import { SETTINGS, SettingsPage, type DeleteStatus, type RouteRetention } from './src/features/settings/SettingsPage';
 import { getDirectionsApp, setDirectionsApp, walkingDirectionsUrl } from './src/features/parking/directions';
@@ -35,7 +36,7 @@ import { defaultManualTrip, manualTripProblem, parseKm, willBeNewest } from './s
 import { nextTrip } from './src/features/trips/edit';
 import { editErrorMessage, errorCodeOf } from './src/features/trips/editErrors';
 import { cameraForRoute, type RouteCoordinate } from './src/features/trips/camera';
-import { HISTORY, HistoryPage, TripMapPage, TripPage, tripIdFromValue, tripMapIdFromValue, tripValue } from './src/features/trips/TripScreens';
+import { HISTORY, HistoryPage, TripMapPage, TripPage, tripIdFromValue, tripMapIdFromValue, tripMapValue, tripValue } from './src/features/trips/TripScreens';
 import { useTripRoute, useTrips } from './src/features/trips/useTrips';
 
 export default function App() {
@@ -55,7 +56,11 @@ function Root() {
   // contradicting answer.
   const answeringCar = useRef(false);
   const history = useTrips();
+  const now = useNow();
   const [path, setPath] = useState<string[]>([]);
+
+  /** A quick second tap must not push the page twice. */
+  const push = (value: string) => setPath((p) => (p.includes(value) ? p : [...p, value]));
 
   const request = useCallback(
     (fn: () => Promise<unknown>, after?: () => void) => () => {
@@ -176,12 +181,13 @@ function Root() {
       ),
   };
   const location = d?.location.authorization;
-  const showUserLocation = location === 'whenInUse' || location === 'always';
+  const showUserLocation = d?.location.servicesEnabled === true && (location === 'whenInUse' || location === 'always');
   if (history.loaded && knownPath.length !== path.length) setPath(knownPath);
 
   return (
     <HomeScreen
       data={data}
+      now={now}
       actions={{
         onDirections,
         onOpenSettings: () => void Linking.openSettings().catch(() => undefined),
@@ -271,6 +277,7 @@ function Root() {
                 trip={trip}
                 next={nextTrip(history.listed, trip)}
                 actions={tripActions}
+                onOpenMap={() => push(tripMapValue(trip.id))}
                 hasUnlinkedPark={data.recentParkings.some((p) => p.tripId === trip.id && p.unlinked)}
               />
             ))}
@@ -278,7 +285,7 @@ function Root() {
               <PushedTripMap key={trip.id} trip={trip} />
             ))}
             {path.includes(PARK_MAP) && parkCamera ? (
-              <ParkMapPage value={PARK_MAP} camera={parkCamera} showUserLocation={showUserLocation} />
+              <ParkMapPage value={PARK_MAP} camera={parkCamera} showUserLocation={showUserLocation} onFixPark={() => push(FIX_PARK)} />
             ) : null}
             {pushedSplits.map((trip) => (
               <PushedSplit
@@ -304,14 +311,16 @@ function PushedTrip({
   next,
   actions,
   hasUnlinkedPark,
+  onOpenMap,
 }: {
   trip: TripRecord;
   next: TripRecord | null;
   actions: TripEditActions;
   hasUnlinkedPark: boolean;
+  onOpenMap: () => void;
 }) {
   const route = useTripRoute(trip.id, loadRoute);
-  return <TripPage trip={trip} route={route} edit={{ next, actions, hasUnlinkedPark }} />;
+  return <TripPage trip={trip} route={route} onOpenMap={onOpenMap} edit={{ next, actions, hasUnlinkedPark }} />;
 }
 
 function PushedTripMap({ trip }: { trip: TripRecord }) {
