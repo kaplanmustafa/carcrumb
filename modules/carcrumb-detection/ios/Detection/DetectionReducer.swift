@@ -41,8 +41,8 @@ import Foundation
 ///   (`candidateExcludedSince`).
 /// - Movement evidence is a GPS fix at vehicle speed (> `maxWalkingSpeed`, slow traffic included); driving confirmation separately needs `drivingSpeed`. Walking speed and a bare Core Motion
 ///   `automotive` (idling engine vibration) do not reset the stationary clock.
-/// - Park point = last good-accuracy fix at or before the walking start reported by Core Motion,
-///   taken from the ring buffer, the stop point (`lastStopFix`) and the moving-only anchor.
+/// - Park point = last good standstill fix (else the last good-accuracy fix) at or before the
+///   walking start reported by Core Motion, taken from the ring buffer, the stop point (`lastStopFix`) and the moving-only anchor.
 ///   A walking fix is never a candidate.
 /// - Park confidence is decided by the order of events, not by age: a good fix taken with the
 ///   car standing still is high even if GPS went silent afterwards (user sat in the car); a
@@ -73,7 +73,8 @@ import Foundation
 ///   MAYBE_PARKED do not decide; the fix that splits a trip at a short stop belongs to the new
 ///   trip and decides nothing; a route-point fix after the window drops it. Unconfirmed
 ///   MAYBE_DRIVING returns to PARKED with it (IDLE without), so a wake that was not a drive does
-///   not forget where the car is. Short-stop splits never carry a start point.
+///   not forget where the car is. The new piece of a short-stop split starts at the stop's park
+///   point (29 Dec 2026), with the same distance limits, if that point is itself accurate enough.
 /// - "Çok kısa yolculuk" (28 Dec 2026): `.shortTrip` in the MAYBE_DRIVING it was collected for,
 ///   car link not connected → the whole trip and a LOW park in one list (`stopGPS, beginTrip,
 ///   endTrip, saveParking, setGeofence`), confirmed with car link, else uncertain. The evidence
@@ -111,8 +112,8 @@ public struct DetectionReducer: Sendable {
       var resolved = trip
       let start = resolvePendingDeparture(&resolved, fix: sample, now: now)
       let (next, effects) = reduceDriving(resolved, event, now: now)
-      // A short-stop split: the fix belongs to the new trip (which never has a start point),
-      // so it does not decide the old trip's start either.
+      // A short-stop split: the fix belongs to the new trip (which starts at that
+      // stop), so it does not decide the old trip's start either.
       if effects.contains(where: \.isBeginTrip) { return (next, effects) }
       // First: the start point is the route's first point, before this fix and before any
       // endTrip in the same list flushes the route.
@@ -634,13 +635,16 @@ public struct DetectionReducer: Sendable {
   private func splitAtShortStop(
     _ trip: Trip, candidate: LocationSample, walkingSince: Date, resumedAt: Date, sample: LocationSample, now: Date
   ) -> (DetectionState, [Effect]) {
-    let (_, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: false)
+    let (stop, closing) = closeWithPark(trip, candidate: candidate, endedAt: walkingSince, forceLow: false)
     let link = trip.carLinkConnected
     var next = Trip(startedAt: resumedAt, hadCarLink: link, carLinkConnected: link, lastMovingAt: now,
                     lastActivity: trip.lastActivity, gpsDegraded: trip.gpsDegraded,
                     pedometerAvailable: trip.pedometerAvailable)
     ingest(sample, into: &next, now: now)
-    return (.driving(next), closing + [.beginTrip(startedAt: resumedAt)])
+    // "Başlangıç noktası": the car leaves from the stop. A poor point would only move the start.
+    let start = canJudgeStartDistance(candidate)
+      ? startPoint(departure: stop, confirmingFix: sample, tripStart: resumedAt) : nil
+    return (.driving(next), closing + [.beginTrip(startedAt: resumedAt, startPoint: start)])
   }
 
   // MARK: Stop evidence
@@ -815,7 +819,8 @@ public struct DetectionReducer: Sendable {
 
   /// Park candidate for an automotive → walking transition at `transitionAt`, from the buffer,
   /// the stop fix and the moving-only anchor:
-  /// 1. the last good-accuracy fix at or before the transition,
+  /// 1. the last good-accuracy fix at or before the transition; if the car already stood still
+  ///    by then, the last good standstill fix instead (`standstillFix(in:near:)`, 29 Dec 2026),
   /// 2. else the most accurate fix before it (confidence will be low),
   /// 3. else the stop fix, else the anchor (both vehicle fixes, even if after the transition).
   /// Fixes after the transition are never picked from the buffer: they are walking fixes.
@@ -831,12 +836,25 @@ public struct DetectionReducer: Sendable {
     }
     pool.sort { $0.timestamp < $1.timestamp }
     let before = pool.filter { $0.timestamp <= transitionAt }
-    if let good = before.last(where: isGoodFix) { return good }
+    if let good = before.last(where: isGoodFix) { return standstillFix(in: before, near: good) ?? good }
     let valid = before.filter { $0.accuracy >= 0 }
     // Latest among equally accurate fixes.
     if let best = valid.reversed().min(by: { $0.accuracy < $1.accuracy }) { return best }
     if let any = before.last { return any }
     return trip.lastStopFix ?? trip.anchor
+  }
+
+  /// The newest good standstill fix of the stop that `last` (the newest good fix) belongs to.
+  /// Core Motion may date the walking start a few steps late, so `last` can already be a
+  /// pedestrian's fix. nil when the vehicle moved after the standstill (any accuracy), or when it
+  /// is `parkConfirmDistance` or more from `last`: then it may be an earlier stop (red light
+  /// before a slow car park ramp).
+  private func standstillFix(in fixes: [LocationSample], near last: LocationSample) -> LocationSample? {
+    for fix in fixes.reversed() {
+      if isVehicleSpeed(fix) { return nil }
+      if isStandstillFix(fix) { return fix.distance(to: last) < config.parkConfirmDistance ? fix : nil }
+    }
+    return nil
   }
 
   /// Ring buffer of `bufferWindow` seconds. The newest evicted good fix taken at vehicle speed

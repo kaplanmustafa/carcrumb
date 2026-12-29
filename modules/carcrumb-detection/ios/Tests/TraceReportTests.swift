@@ -78,7 +78,7 @@ final class TraceReportTests: XCTestCase {
   }
 
   /// Fuel stop with car link: the trip splits at the walking start (05:10) with a high park at
-  /// the pump; the second piece begins at 09:05 without a start point.
+  /// the pump; the second piece begins at 09:05, its route at the pump.
   func testFuelStopSplit() throws {
     let r = try report("synthetic_fuel_stop_4min_split.jsonl")
     XCTAssertEqual(r.trips.count, 2)
@@ -89,7 +89,8 @@ final class TraceReportTests: XCTestCase {
     XCTAssertEqual(r.trips[1].origin, "shortStopSplit")
     XCTAssertEqual(r.trips[1].startAt, 545)
     XCTAssertEqual(r.trips[1].drivingAt, 560)
-    XCTAssertEqual(r.trips[1].startPoint, .shortStopSplit)
+    XCTAssertEqual(r.trips[1].startPoint, .seeded)
+    XCTAssertEqual(r.trips[1].startPointDistanceMeters, 28)
     XCTAssertEqual(r.trips[1].park?.confidence, "high")
     XCTAssertEqual(r.trips[1].status, "confirmed")
     XCTAssertTrue(r.text().contains("Kısa durak: yolculuk bölündü, #2 başladı (başlangıcı 09:05)"), r.text())

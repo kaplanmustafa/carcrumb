@@ -585,7 +585,8 @@ public enum Effect: Equatable, Codable, Sendable {
   /// `startPoint`: the departure park, to be stored as the trip's first route point (timestamp
   /// = the reducer's trip start, before the confirming fix), so the start pin, the route line
   /// and the distance include the leg the late wake missed ("Başlangıç noktası", 22 Dec 2026).
-  /// nil: the route starts at the first recorded fix as before (always for a short-stop split).
+  /// nil: the route starts at the first recorded fix as before. For a short-stop split: the park
+  /// point of that stop (29 Dec 2026).
   case beginTrip(startedAt: Date, startPoint: LocationSample? = nil)
   /// "Başlangıç noktası", deferred: the confirming fix could not judge the distance to the
   /// departure park and a later usable fix of the same trip did. Stored as the route's first

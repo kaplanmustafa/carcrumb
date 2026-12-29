@@ -148,13 +148,15 @@ public struct RouteSampler: Equatable, Sendable {
   /// first point of a begun trip (nothing pending or kept yet) and with valid coordinates.
   /// Returns true if it was taken.
   @discardableResult
-  public mutating func seedStart(_ sample: LocationSample) -> Bool {
+  /// - Parameter firstFix: time of the oldest fix offered next, when it is known. The start is
+  ///   kept before it: a short stop may hold fixes older than the new trip's start.
+  public mutating func seedStart(_ sample: LocationSample, before firstFix: Date? = nil) -> Bool {
     guard tripID != nil, lastKept == nil, pending.isEmpty else { return false }
     guard sample.latitude.isFinite, sample.longitude.isFinite,
           abs(sample.latitude) <= 90, abs(sample.longitude) <= 180 else { return false }
     let point = RoutePoint(latitude: sample.latitude, longitude: sample.longitude,
                            accuracy: sample.accuracy.isFinite ? max(0, sample.accuracy) : 0,
-                           timestamp: sample.timestamp)
+                           timestamp: firstFix.map { min(sample.timestamp, $0.addingTimeInterval(-1)) } ?? sample.timestamp)
     pending.append(point)
     lastKept = point
     return true
