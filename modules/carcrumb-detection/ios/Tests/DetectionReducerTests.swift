@@ -185,6 +185,43 @@ final class DetectionReducerTests: XCTestCase {
     XCTAssertEqual(walkingSince, at(604))
   }
 
+  /// Core Motion dates the walking start a few steps late: the fix before it is already a
+  /// pedestrian's. The park stays where the car stood, with high confidence.
+  func testWalkingStartDatedLateKeepsTheStandstillPoint() {
+    let (state, _) = run(driveToStop() + [
+      (606, .location(sample(41.00004, 29.0, speed: 1.2, at: 606))),
+      (614, .location(sample(41.00014, 29.0, speed: 1.3, at: 614))), // ~16 m
+      (615, .motion(.walking, startedAt: at(614))),
+      (660, .location(sample(41.0005, 29.0, speed: 1.2, at: 660))),
+    ])
+    XCTAssertEqual(state, .parked(ParkPoint(location: sample(41.0, 29.0, speed: 0, at: 600), confidence: .high, parkedAt: at(600))))
+  }
+
+  /// Stopped, then moved the car a little (slow manoeuvre) and stood still again: the last standstill.
+  func testManoeuvreAfterTheFirstStandstillUsesTheLastOne() {
+    let (state, _) = run(driveToStop() + [
+      (604, .location(sample(41.00005, 29.0, speed: 1.5, at: 604))),
+      (608, .location(sample(41.0001, 29.0, speed: 0, at: 608))), // ~11 m
+      (610, .motion(.walking)),
+    ])
+    guard case let .maybeParked(_, candidate, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(candidate, sample(41.0001, 29.0, speed: 0, at: 608))
+  }
+
+  /// The car rolled on after the standstill (red light), or crept 40 m or more from it: that
+  /// standstill is not the park, the last good fix is used as before.
+  func testEarlierStandstillIsNotTheParkPoint() {
+    let rolled = sample(41.0001, 29.0, speed: 3, at: 610)
+    let slow = sample(41.0002, 29.0, speed: 1, at: 620)
+    let crept = sample(41.0004, 29.0, speed: 1, at: 640) // ~44 m
+    for (fixes, expected) in [([rolled, slow], slow), ([slow, crept], crept)] {
+      let moves: [(TimeInterval, DetectionEvent)] = fixes.map { ($0.timestamp.timeIntervalSince(t0), .location($0)) }
+      let (state, _) = run(driveToStop() + moves + [(645, .motion(.walking))])
+      guard case let .maybeParked(_, candidate, _) = state else { return XCTFail("got \(state.name)") }
+      XCTAssertEqual(candidate, expected)
+    }
+  }
+
   func testLateWalkingReportAlreadyFarAwayConfirmsImmediately() {
     let (state, effects) = run(driveToStop() + [
       (640, .location(sample(41.0005, 29.0, speed: 1.3, at: 640, accuracy: 6))), // ~55 m

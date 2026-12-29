@@ -238,8 +238,8 @@ final class TripStartPointTests: XCTestCase {
     XCTAssertEqual(startPoints(laterFx), [])
   }
 
-  /// A short-stop split never carries a start point: neither the new piece (`beginTrip`
-  /// without one) nor the old trip from the fix that belongs to the new piece, even with the
+  /// The stop point here is a 150 m fix: too inaccurate to start the new piece's route
+  /// (`beginTrip` without one). Nor does the old trip get one from the fix that belongs to the new piece, even with the
   /// window still open (widened here; with the defaults `shortStopMin` 3 min > 2 min window).
   func testShortStopSplitWithPendingDepartureGetsNoStartPoint() {
     var config = DetectionConfig()
@@ -259,7 +259,7 @@ final class TripStartPointTests: XCTestCase {
     let (split, fx) = wide.reduce(state, .location(fix(north: 520, at: 340, accuracy: 10)), now: at(340))
     effects += fx
     XCTAssertTrue(fx.contains(where: \.isEndTrip), "split: \(fx)")
-    XCTAssertTrue(fx.contains(.beginTrip(startedAt: at(340))), "new piece without a start point: \(fx)")
+    XCTAssertTrue(fx.contains(.beginTrip(startedAt: at(340))), "poor stop point: no start point: \(fx)")
     XCTAssertEqual(startPoints(effects), [])
     XCTAssertNil(pendingDeparture(split), "the new piece has nothing pending")
   }

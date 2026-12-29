@@ -614,7 +614,7 @@ final class ShortStopTests: StopRulesTestCase {
       .endTrip(status: .confirmed, endedAt: at(605)),
       .saveParking(point),
       .setGeofence(center: stop, radius: 150),
-      .beginTrip(startedAt: at(845)),
+      .beginTrip(startedAt: at(845), startPoint: startAtStop(at: 845)), // ~1.4 km, high park: <= 3 km
     ], "GPS stays on: no stopGPS / startGPS")
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertEqual(trip.startedAt, at(845))
@@ -637,9 +637,29 @@ final class ShortStopTests: StopRulesTestCase {
       .endTrip(status: .confirmed, endedAt: at(605)),
       .saveParking(ParkPoint(location: stop, confidence: .high, parkedAt: at(600))),
       .setGeofence(center: stop, radius: 150),
-      .beginTrip(startedAt: at(870)),
+      // Kept before the fix that split the trip (route order).
+      .beginTrip(startedAt: at(870), startPoint: startAtStop(at: 869)),
     ])
     XCTAssertEqual(tripStarts(fx), [t0, at(870)])
+  }
+
+  /// The stop as the start point of the next trip.
+  func startAtStop(at s: TimeInterval) -> LocationSample {
+    var point = stop
+    point.timestamp = at(s)
+    return point
+  }
+
+  /// Unlinked short stop ("Olası park", limit 1 km): the drive home starts at the stop.
+  func testUnlinkedShortStopSeedsTheNextStartNearby() {
+    let (_, fx) = run(driveToStop(linked: false) + [
+      (605, .motion(.walking)),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
+      (700, .motion(.stationary)),
+      (850, .motion(.automotive)),
+      (870, .location(sample(41.002, -40.0, speed: 10, at: 870))), // ~220 m
+    ])
+    XCTAssertEqual(fx.last, .beginTrip(startedAt: at(850), startPoint: startAtStop(at: 850)))
   }
 
   /// Finding 1: a single noisy fix at "driving speed" (80 m accuracy indoors) never splits, by
@@ -727,7 +747,7 @@ final class ShortStopTests: StopRulesTestCase {
       .endTrip(status: .uncertain, endedAt: at(605)),
       .saveParking(point),
       .setGeofence(center: stop, radius: 150),
-      .beginTrip(startedAt: at(850)),
+      .beginTrip(startedAt: at(850)), // ~1.4 km from a low park: farther than 1 km, no start point
     ])
     guard case let .driving(trip) = state else { return XCTFail("got \(state.name)") }
     XCTAssertFalse(trip.hadCarLink)
@@ -1222,7 +1242,8 @@ final class StopScenarioTraceTests: XCTestCase {
       .endTrip(status: .confirmed, endedAt: at(310)),
       .saveParking(pump),
       .setGeofence(center: pump.location, radius: 150),
-      .beginTrip(startedAt: at(545)),
+      .beginTrip(startedAt: at(545), startPoint: LocationSample(
+        latitude: 41.005, longitude: -39.995, accuracy: 5, speed: 0, timestamp: at(545))),
       .stopGPS,
       .endTrip(status: .confirmed, endedAt: at(960)),
       .saveParking(home),

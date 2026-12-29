@@ -56,7 +56,8 @@ public struct TraceReport: Equatable, Sendable {
     /// No departure park known in the replay (trip from IDLE; a trace never carries the park
     /// the phone restored at launch).
     case noDeparture
-    /// New piece of a short-stop split: never a start point.
+    /// New piece of a short-stop split without a start point (stop too far or too inaccurate);
+    /// with one it is `seeded`.
     case shortStopSplit
     /// Trip restored from a `restore` record (began before this trace).
     case restored
@@ -320,9 +321,15 @@ private struct Builder {
     var trip = TraceReport.TripSummary(index: index, origin: splitting ? "shortStopSplit" : "wake",
                                 drivingAt: now, startAt: rel(startedAt), startPoint: .noDeparture)
     if splitting {
-      trip.startPoint = .shortStopSplit
+      trip.startPoint = startPoint == nil ? .shortStopSplit : .seeded
       add("trip", "Kısa durak: yolculuk bölündü, #\(index) başladı (başlangıcı \(ReportFormat.clock(trip.startAt)))")
-      add("start", "Başlangıç noktası: yok (kısa durakla bölünen parça)")
+      if let startPoint {
+        let distance = fix.map { ReportFormat.metres(startPoint.distance(to: $0)) }
+        trip.startPointDistanceMeters = distance
+        add("start", "Başlangıç noktası eklendi: durak noktası → ilk hızlı konum \(distance.map { "\($0) m" } ?? "?")")
+      } else {
+        add("start", "Başlangıç noktası yok: durak noktası uzak ya da doğruluğu kötü")
+      }
     } else {
       trip.wakeAt = cycleWake.map { rel($0) }
       trip.firstAutomotiveAt = cycleAutomotive.map { rel($0) }
