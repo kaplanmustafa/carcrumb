@@ -932,7 +932,7 @@ public final class DetectionEngine: @unchecked Sendable {
           route.begin(tripID: id)
           // "Başlangıç noktası": the departure park chosen by the reducer is the first route
           // point (the confirming fix is offered right after `apply`, in `recordRoute`).
-          if let startPoint, route.seedStart(startPoint) { log.info("route starts at the departure park") }
+          if let startPoint, route.seedStart(startPoint, before: heldRouteFixes.first?.timestamp) { log.info("route starts at the departure park") }
           writeTripDevices(sessionDeviceList, tripID: id) // seen since MAYBE_DRIVING
           refineTripStart(tripID: id, reducerStart: startedAt, confirmedAt: now)
         } catch {
