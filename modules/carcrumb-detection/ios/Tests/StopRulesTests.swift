@@ -643,6 +643,31 @@ final class ShortStopTests: StopRulesTestCase {
     XCTAssertEqual(tripStarts(fx), [t0, at(870)])
   }
 
+  /// Two short stops in a row: each new piece starts at its own stop.
+  func testTwoShortStopsInARowEachStartAtTheirOwnStop() {
+    let second = sample(41.02, -39.98, speed: 0, at: 1000)
+    let first: [(TimeInterval, DetectionEvent)] = stopWithWalking() + [
+      (850, .motion(.automotive, startedAt: at(845))),
+      (870, .location(sample(41.01, -39.99, speed: 10, at: 870))),
+    ]
+    let next: [(TimeInterval, DetectionEvent)] = [
+      (998, .location(sample(41.02, -39.9801, speed: 2, at: 998))),
+      (1000, .location(second)),
+      (1002, .carLink(connected: false)),
+      (1005, .motion(.walking)),
+      (1020, .location(sample(41.02005, -39.98, speed: 0.9, at: 1020))),
+      (1100, .motion(.stationary)),
+      (1250, .motion(.automotive)),
+      (1270, .location(sample(41.022, -39.98, speed: 10, at: 1270))), // ~220 m
+    ]
+    let (_, fx) = run(first + next)
+    var secondStart = second
+    secondStart.timestamp = at(1250)
+    XCTAssertEqual(parks(fx).map(\.location), [stop, second])
+    XCTAssertTrue(fx.contains(.beginTrip(startedAt: at(845), startPoint: startAtStop(at: 845))))
+    XCTAssertEqual(fx.last, .beginTrip(startedAt: at(1250), startPoint: secondStart))
+  }
+
   /// The stop as the start point of the next trip.
   func startAtStop(at s: TimeInterval) -> LocationSample {
     var point = stop

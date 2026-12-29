@@ -112,8 +112,8 @@ public struct DetectionReducer: Sendable {
       var resolved = trip
       let start = resolvePendingDeparture(&resolved, fix: sample, now: now)
       let (next, effects) = reduceDriving(resolved, event, now: now)
-      // A short-stop split: the fix belongs to the new trip (which never has a start point),
-      // so it does not decide the old trip's start either.
+      // A short-stop split: the fix belongs to the new trip (which starts at that
+      // stop), so it does not decide the old trip's start either.
       if effects.contains(where: \.isBeginTrip) { return (next, effects) }
       // First: the start point is the route's first point, before this fix and before any
       // endTrip in the same list flushes the route.

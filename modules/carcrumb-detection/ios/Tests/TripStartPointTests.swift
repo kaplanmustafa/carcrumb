@@ -369,7 +369,6 @@ final class TripStartPointTests: XCTestCase {
     XCTAssertEqual(fx, [.startGPS, .stopGPS])
   }
 
-  /// A short-stop split never carries a start point (the new trip begins at the stop itself).
   func testStartPointHelperNeedsADeparture() {
     XCTAssertNil(reducer.startPoint(departure: nil, confirmingFix: fix(north: 10, at: 10), tripStart: t0))
   }

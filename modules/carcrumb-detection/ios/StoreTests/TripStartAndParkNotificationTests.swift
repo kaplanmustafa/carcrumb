@@ -42,6 +42,20 @@ final class RouteStartSeedTests: XCTestCase {
     XCTAssertEqual(s.pending, [RoutePoint(park), RouteFixtures.point(north: 0, at: 0)])
   }
 
+  /// Short stop: fixes held while it was pending can be older than the new trip's start. The
+  /// seed goes before them, so none is dropped as "not newer".
+  func testSeedIsKeptBeforeOlderHeldFixes() {
+    var s = sampler()
+    var stop = park
+    stop.timestamp = StoreFixtures.date(100)
+    XCTAssertTrue(s.seedStart(stop, before: StoreFixtures.date(80)))
+    XCTAssertEqual(s.pending.first?.timestamp, StoreFixtures.date(79))
+    XCTAssertTrue(s.offer(RouteFixtures.sample(north: 0, at: 80), driving: true), "held fix older than the start")
+    var later = sampler()
+    XCTAssertTrue(later.seedStart(stop, before: StoreFixtures.date(130)))
+    XCTAssertEqual(later.pending.first?.timestamp, stop.timestamp, "already before it: unchanged")
+  }
+
   func testSeedOnlyAsFirstPointOfABegunTrip() {
     var none = RouteSampler()
     XCTAssertFalse(none.seedStart(park), "no trip row")
