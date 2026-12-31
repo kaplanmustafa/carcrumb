@@ -73,6 +73,31 @@ final class PendingParkNoteRuleTests: StopRulesTestCase {
     XCTAssertEqual(parked.park?.location, stop)
   }
 
+  /// CarPlay stays connected: the MAYBE_PARKED timeout goes back to DRIVING, the car never moved.
+  func testTimeoutWithLinkConnectedKeepsTheNote() {
+    let linked = run(driveToStop(linkDropsAt: nil) + [(605, .motion(.walking))]).0
+    let back = follow(from: linked, [(1210, .tick)])
+    XCTAssertEqual(back.state.name, "DRIVING")
+    XCTAssertTrue(back.waits)
+  }
+
+  /// Known limit: driving on without any GPS fix looks like a false automotive report. The park
+  /// is written at the old candidate too, so the note stays with it.
+  func testDriveOnWithoutGPSCannotBeToldApart() {
+    let start = run(driveToStop() + [degraded(603), (605, .motion(.walking))]).0
+    let out = follow(from: start, [
+      (620, .motion(.automotive)), (700, .motion(.walking)), (735, .motion(.walking)),
+    ])
+    XCTAssertEqual(out.state.name, "PARKED")
+    XCTAssertEqual(out.park?.location, stop)
+  }
+
+  func testRelaunchAfterFalseAutomotiveDropsTheNote() {
+    let back = follow(from: parking, [(650, .motion(.automotive))])
+    XCTAssertTrue(back.waits)
+    XCTAssertNil(PendingParkNoteRule.place(of: back.state))
+  }
+
   func testAnotherPlaceDoesNotGetTheNote() {
     guard case let .maybeParked(trip, _, since) = parking else { return XCTFail("not MAYBE_PARKED") }
     func keeps(_ latitude: Double, saved: Bool) -> Bool {

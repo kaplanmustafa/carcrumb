@@ -52,7 +52,7 @@ final class GRDBDetectionStoreTests: TemporaryDirectoryTestCase {
       XCTAssertTrue(try db.tableExists("trips"))
       XCTAssertTrue(try db.tableExists("parkings"))
       let tripColumns = Set(try db.columns(in: "trips").map(\.name))
-      XCTAssertEqual(tripColumns, ["id", "startedAt", "detectedAt", "endedAt", "status", "distanceMeters", "listOrder", "source"])
+      XCTAssertEqual(tripColumns, ["id", "startedAt", "detectedAt", "endedAt", "status", "distanceMeters", "listOrder", "source", "pendingParkNote"])
       let parkingColumns = Set(try db.columns(in: "parkings").map(\.name))
       XCTAssertEqual(parkingColumns, ["id", "tripId", "latitude", "longitude", "accuracy", "confidence", "parkedAt", "fixAt", "source", "note"])
       XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices", "v6_parking_note", "v7_pending_park_note"])
