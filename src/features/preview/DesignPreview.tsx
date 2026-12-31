@@ -177,11 +177,11 @@ const storeRoute = storeRouteCorners.flatMap(([lat, lon], i) => {
   return Array.from({ length: 8 }, (_, j) => ({
     latitude: lat + ((nextLat - lat) * j) / 8,
     longitude: lon + ((nextLon - lon) * j) / 8,
-    timestamp: minutesAgo(40 - (28 * (i * 8 + j)) / 40),
+    timestamp: minutesAgo(22 - (10 * (i * 8 + j)) / 40),
   }));
 });
 
-const storeTrips: TripRecord[] = [{ ...previewTrips[0], distanceMeters: 3_100 }, ...previewTrips.slice(1)];
+const storeTrips: TripRecord[] = [{ ...previewTrips[0], startedAt: minutesAgo(22), distanceMeters: 3_100 }, ...previewTrips.slice(1)];
 
 function storeHomeData(): HomeData {
   const data = homeData('home-parked');

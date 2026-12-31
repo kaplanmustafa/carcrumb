@@ -36,6 +36,9 @@ jobs:
       # The app follows the device language; the simulator's own default is English.
       APP_LANG: ${{ inputs.language }}
     steps:
+      - name: Check inputs
+        if: inputs.language == 'all' && !inputs.store
+        run: echo "language=all needs store=true"; exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
