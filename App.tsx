@@ -66,10 +66,14 @@ function Root() {
 
   const request = useCallback(
     (fn: () => Promise<unknown>, after?: () => void) => () => {
-      const timeout = new Promise((resolve) => setTimeout(resolve, DIALOG_TIMEOUT_MS));
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const timeout = new Promise((resolve) => {
+        timer = setTimeout(resolve, DIALOG_TIMEOUT_MS);
+      });
       // Errors only mean the dialog could not be shown; the refresh shows the real status.
       void Promise.race([fn(), timeout])
         .catch(() => undefined)
+        .finally(() => clearTimeout(timer))
         .then(() => after?.())
         .then(refresh);
     },
