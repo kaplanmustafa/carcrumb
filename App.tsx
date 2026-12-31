@@ -14,7 +14,7 @@ import { useHomeData } from './src/features/home/useHomeData';
 import { useNow } from './src/features/home/useNow';
 import { privacyPolicyUrl } from './src/features/settings/privacyPolicy';
 import { SETTINGS, SettingsPage, type DeleteStatus, type RouteRetention } from './src/features/settings/SettingsPage';
-import { noteErrorMessage, noteLocked, normalizeNote, noteProblem, parkNoteIdFromValue, parkNoteValue } from './src/features/parking/note';
+import { isNoteValue, noteErrorMessage, normalizeNote, notePage, noteProblem, parkNoteIdFromValue, tripNoteIdFromValue } from './src/features/parking/note';
 import { ParkNotePage } from './src/features/parking/ParkNotePage';
 import { getDirectionsApp, setDirectionsApp, walkingDirectionsUrl } from './src/features/parking/directions';
 import { markAsked } from './src/features/permissions/asked';
@@ -162,13 +162,11 @@ function Root() {
   const pushedSplits = path.map(splitIdFromValue).flatMap((id) => tripOf(id) ?? []);
   // A trip on the stack that no longer exists (deleted, merged, beyond the list limit) would
   // leave an empty page: drop such values from the path.
-  // The same for the park's map when there is no park any more, and for the note of a park that is
-  // not the current one any more, or is about to be replaced (the text would go to the old park).
+  // The same for the park's map when there is no park any more, and for a note page without its park.
   const parkCamera = data.parking ? cameraForRoute([data.parking]) : null;
   const knownPath = path.filter((v) => {
     if (v === PARK_MAP) return parkCamera !== null;
-    const noteOf = parkNoteIdFromValue(v);
-    if (noteOf !== null) return noteOf === data.parking?.id && !noteLocked(data.state);
+    if (isNoteValue(v)) return notePage(v, data) !== null;
     return idOf(v) === null || tripOf(idOf(v)) !== undefined;
   });
 
@@ -295,24 +293,31 @@ function Root() {
             {path.includes(PARK_MAP) && parkCamera ? (
               <ParkMapPage value={PARK_MAP} camera={parkCamera} showUserLocation={showUserLocation} onFixPark={() => push(FIX_PARK)} />
             ) : null}
-            {data.parking && !noteLocked(data.state) && path.some((v) => parkNoteIdFromValue(v) === data.parking?.id) ? (
-              <PushedParkNote
-                key={data.parking.id}
-                park={data.parking}
-                onSave={(park, note) =>
-                  CarCrumbDetection.setParkingNote(park.id, note).then(
-                    async () => {
-                      await refresh();
-                      setPath((p) => p.filter((v) => parkNoteIdFromValue(v) !== park.id));
-                    },
-                    (e: unknown) => {
-                      Alert.alert(t('parkNote.failed'), noteErrorMessage(e));
-                      void refresh();
-                    },
-                  )
-                }
-              />
-            ) : null}
+            {path.flatMap((value) => {
+              const page = notePage(value, data);
+              return page ? (
+                <PushedParkNote
+                  key={value}
+                  value={value}
+                  note={page.note}
+                  pending={page.pending}
+                  onSave={(note) =>
+                    saveNote(value, note).then(
+                      async () => {
+                        await refresh();
+                        setPath((p) => p.filter((v) => v !== value));
+                      },
+                      (e: unknown) => {
+                        Alert.alert(t('parkNote.failed'), noteErrorMessage(e));
+                        void refresh();
+                      },
+                    )
+                  }
+                />
+              ) : (
+                []
+              );
+            })}
             {pushedSplits.map((trip) => (
               <PushedSplit
                 key={trip.id}
@@ -397,21 +402,38 @@ function PushedAddTrip({
   );
 }
 
-function PushedParkNote({ park, onSave }: { park: ParkingRecord; onSave: (park: ParkingRecord, note: string | null) => Promise<void> }) {
+function saveNote(value: string, note: string | null): Promise<void> {
+  const tripId = tripNoteIdFromValue(value);
+  if (tripId !== null) return CarCrumbDetection.setTripParkingNote(tripId, note);
+  return CarCrumbDetection.setParkingNote(parkNoteIdFromValue(value) ?? -1, note);
+}
+
+function PushedParkNote({
+  value,
+  note,
+  pending,
+  onSave,
+}: {
+  value: string;
+  note: string | null;
+  pending: boolean;
+  onSave: (note: string | null) => Promise<void>;
+}) {
   // The value is fixed when the page opens: a refresh must not overwrite what is being typed.
-  const [initial] = useState(() => park.note ?? '');
+  const [initial] = useState(() => note ?? '');
   const [text, setText] = useState(initial);
   const [saving, setSaving] = useState(false);
   return (
     <ParkNotePage
-      value={parkNoteValue(park.id)}
+      value={value}
       initial={initial}
+      pending={pending}
       problem={saving ? t('common.saving') : noteProblem(text)}
       onChange={setText}
       onSave={() => {
         if (saving || noteProblem(text) !== null) return;
         setSaving(true);
-        void onSave(park, normalizeNote(text)).finally(() => setSaving(false));
+        void onSave(normalizeNote(text)).finally(() => setSaving(false));
       }}
     />
   );

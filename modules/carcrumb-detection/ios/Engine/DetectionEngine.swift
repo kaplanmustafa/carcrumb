@@ -121,6 +121,9 @@ public final class DetectionEngine: @unchecked Sendable {
   private var parkElevation = ParkElevationTracker()
   /// The `.wake(.geofenceExit)` that comes next is from the rest geofence.
   private var leftRestGeofence = false
+  /// "Otopark notu" written before the park: the stop it belongs to (`PendingParkNoteRule`). The
+  /// text itself is only in the store. nil: no note is waiting.
+  private var pendingNoteStop: Date?
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -613,6 +616,7 @@ public final class DetectionEngine: @unchecked Sendable {
       maxSpeed: sessionMaxSpeed, shortTrip: shortTrip, config: reducer.config, now: now)
     // `apply` notes the written trip and park; a trip that begins after a short stop follows them.
     if !splitting { note(decisions, now: now) }
+    settlePendingParkNote(from: old, effects: effects)
     let parkGeofenceSet = apply(effects, parkElevation: elevation, now: now)
     if splitting { note(decisions, now: now) }
     // The GPS session is over (trip ended or never confirmed): its devices are written.
@@ -639,6 +643,22 @@ public final class DetectionEngine: @unchecked Sendable {
     let tripChanged = effects.contains { $0.isEndTrip || $0.isBeginTrip }
     didUpdateState(from: old, cause: event.typeName, now: now, forceNotify: tripChanged)
     return effects
+  }
+
+  /// "Otopark notu": before `effects` are applied, so `saveParking` only finds a note that belongs
+  /// to the park it writes. `state` is already the next one, `tripID` still the old trip.
+  private func settlePendingParkNote(from old: DetectionState, effects: [Effect]) {
+    dispatchPrecondition(condition: .onQueue(queue))
+    guard let stop = pendingNoteStop else { return }
+    let keeps = PendingParkNoteRule.keepsNote(of: stop, from: old, to: state, effects: effects)
+    if !keeps, let tripID { clearPendingParkNote(tripID: tripID) }
+    if !keeps || effects.contains(where: \.isEndTrip) { pendingNoteStop = nil }
+  }
+
+  private func clearPendingParkNote(tripID: Int64) {
+    do { try store.clearPendingParkNote(tripID: tripID) } catch {
+      log.error("store.clearPendingParkNote failed (\(Self.storeErrorName(error), privacy: .public))")
+    }
   }
 
   /// Route recording, after the effects (a confirming fix has just begun the trip; a closing
@@ -870,6 +890,12 @@ public final class DetectionEngine: @unchecked Sendable {
     do { try store.abandonOpenTrips(except: tripID) } catch {
       log.error("store.abandonOpenTrips failed (\(Self.storeErrorName(error), privacy: .public))")
     }
+    // "Otopark notu": a note the restored trip may still have.
+    if let tripID, let old = persisted?.state {
+      pendingNoteStop = PendingParkNoteRule.stop(of: old)
+      if pendingNoteStop == nil { clearPendingParkNote(tripID: tripID) }
+      settlePendingParkNote(from: old, effects: effects)
+    }
     // Route retention at every engine start (also a background relaunch without JS).
     purgeExpiredRoutes(now: now, force: true)
     log.info("restored state \(restored.name, privacy: .public) (persisted: \(persisted?.state.name ?? "none", privacy: .public))")
@@ -988,7 +1014,9 @@ public final class DetectionEngine: @unchecked Sendable {
           if !splitting { releaseHeldRouteFixes() }
           flushRoute()
           do {
-            try store.endTrip(tripID: tripID, status: status, endedAt: endedAt)
+            // A note still waiting here belongs to the park in this list (`settlePendingParkNote`).
+            try store.endTrip(
+              tripID: tripID, status: status, endedAt: endedAt, parkFollows: effects.contains(where: \.isSaveParking))
             // Without an id (its row was never written before a relaunch) nothing was stored.
             note(StoreWriteResult.trip(status, written: tripID != nil).logCode, at: now)
           } catch {
@@ -1239,6 +1267,7 @@ public final class DetectionEngine: @unchecked Sendable {
       self.sessionDevices.removeAll()
       self.sessionMaxSpeed = nil
       self.leftRestGeofence = false
+      self.pendingNoteStop = nil
       self.lastSessionFix = nil // an old point must not come back as a rest geofence
       self.heldArrival = nil
       self.lastRestPlacementAfterGPS = nil
@@ -1473,14 +1502,37 @@ public final class DetectionEngine: @unchecked Sendable {
   ) {
     queue.async {
       let result = Result<Void, Error> { try self.store.setParkingNote(parkingID: parkingID, note: text) }
-      switch result {
-      case .success:
-        self.log.info("park note: ok")
-      case let .failure(error):
-        let reason = (error as? ParkingNoteError)?.rawValue ?? Self.storeErrorName(error)
-        self.log.info("park note refused (\(reason, privacy: .public))")
-      }
+      self.logParkNote(result)
       completion(result)
+    }
+  }
+
+  /// The same for the park of a trip; in MAYBE_PARKED also before that park is written (the note
+  /// then waits in the open trip, see `settlePendingParkNote`).
+  public func setTripParkingNote(
+    tripID id: Int64, note text: String?, completion: @escaping @Sendable (Result<Void, Error>) -> Void
+  ) {
+    queue.async {
+      let stop: Date? = {
+        guard id == self.tripID, case let .maybeParked(_, _, walkingSince) = self.state else { return nil }
+        return walkingSince
+      }()
+      let result = Result<Void, Error> {
+        try self.store.setTripParkingNote(tripID: id, note: text, beingParked: stop != nil)
+      }
+      if case .success = result, let stop { self.pendingNoteStop = stop }
+      self.logParkNote(result)
+      completion(result)
+    }
+  }
+
+  private func logParkNote(_ result: Result<Void, Error>) {
+    switch result {
+    case .success:
+      log.info("park note: ok")
+    case let .failure(error):
+      let reason = (error as? ParkingNoteError)?.rawValue ?? Self.storeErrorName(error)
+      log.info("park note refused (\(reason, privacy: .public))")
     }
   }
 

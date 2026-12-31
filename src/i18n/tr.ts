@@ -185,6 +185,7 @@ export const tr = {
   'parkNote.title': 'Park notu',
   'parkNote.placeholder': 'B2, mavi kolon, 47',
   'parkNote.footer': 'Kat, kolon ya da yer numarası gibi. Not yalnızca bu iPhone’da durur ve bu parka aittir; yeni bir yere park edince boş başlar.',
+  'parkNote.footerPending': 'Not, bu park kaydedilince ona eklenir. Yola devam edersen silinir. Yalnızca bu iPhone’da durur.',
   'parkNote.save': 'Notu kaydet',
   'parkNote.tooLong': 'Not en çok {max} karakter olabilir.',
   'parkNote.failed': 'Not kaydedilemedi',

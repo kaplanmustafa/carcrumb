@@ -8,6 +8,7 @@ const trip = (id: number, startMin: number, endMin: number | null, over: Partial
   endedAt: endMin === null ? null : endMin * MIN,
   status: endMin === null ? 'open' : 'confirmed',
   distanceMeters: 1000,
+  pendingParkNote: null,
   source: 'auto',
   ...over,
 });

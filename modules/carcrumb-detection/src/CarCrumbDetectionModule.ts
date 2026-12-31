@@ -97,6 +97,16 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    */
   setParkingNote(parkingId: number, note: string | null): Promise<void>;
   /**
+   * The same for the park of a trip, also before it is written (DECISIONS "Otopark notu"):
+   * - the trip has a park: sets that park's note;
+   * - the trip is in progress and the state is MAYBE_PARKED: the note waits in
+   *   `TripRecord.pendingParkNote` and moves to the park in the transaction that writes it. It is
+   *   dropped when the drive goes on or the trip ends without a park;
+   * - otherwise ERR_PARKING_NOT_FOUND.
+   * Decided natively in order with the detection, so a park confirmed meanwhile gets the note.
+   */
+  setTripParkingNote(tripId: number, note: string | null): Promise<void>;
+  /**
    * "Yolculuk ekle": writes a closed, confirmed trip with source 'manual' (no route, no park);
    * it counts in statistics. `startedAt` / `endedAt` in ms since 1970, `distanceMeters` in
    * metres or null. Listed by its start time among the other trips. Resolves with

@@ -178,6 +178,7 @@ export const ar: Dictionary = {
   'parkNote.title': 'ملاحظة الركن',
   'parkNote.placeholder': 'B2، العمود الأزرق، 47',
   'parkNote.footer': 'مثل الطابق أو العمود أو رقم الموقف. تبقى الملاحظة على هذا الـ iPhone وتخص مكان الركن هذا؛ ويبدأ المكان التالي بلا ملاحظة.',
+  'parkNote.footerPending': 'تُضاف الملاحظة إلى مكان الركن هذا عند حفظه، وتُحذف إذا واصلت القيادة. وتبقى على هذا الـ iPhone.',
   'parkNote.save': 'حفظ الملاحظة',
   'parkNote.tooLong': 'الحد الأقصى لطول الملاحظة هو {max} حرفًا.',
   'parkNote.failed': 'تعذّر حفظ الملاحظة',

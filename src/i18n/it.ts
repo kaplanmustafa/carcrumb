@@ -171,6 +171,7 @@ export const it: Dictionary = {
   'parkNote.title': 'Nota del parcheggio',
   'parkNote.placeholder': 'B2, colonna blu, 47',
   'parkNote.footer': 'Ad esempio piano, colonna o numero del posto. La nota resta su questo iPhone e appartiene a questo parcheggio; il prossimo inizia senza nota.',
+  'parkNote.footerPending': 'La nota viene aggiunta a questo parcheggio quando viene salvato. Se riparti, viene eliminata. Resta su questo iPhone.',
   'parkNote.save': 'Salva nota',
   'parkNote.tooLong': 'Una nota può avere al massimo {max} caratteri.',
   'parkNote.failed': 'Impossibile salvare la nota',

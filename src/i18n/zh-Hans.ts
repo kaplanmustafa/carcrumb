@@ -167,6 +167,7 @@ export const zhHans: Dictionary = {
   'parkNote.title': '停车备注',
   'parkNote.placeholder': 'B2，蓝色柱子，47',
   'parkNote.footer': '例如楼层、柱子或车位号。备注仅保存在这部 iPhone 上，并且只属于这个停车位置；下次停车时为空。',
+  'parkNote.footerPending': '此停车位置保存后，备注会自动添加。如果继续行驶，备注将被删除。备注仅保存在这部 iPhone 上。',
   'parkNote.save': '保存备注',
   'parkNote.tooLong': '备注最多 {max} 个字符。',
   'parkNote.failed': '无法保存备注',

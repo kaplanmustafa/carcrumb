@@ -171,6 +171,7 @@ export const ptBR: Dictionary = {
   'parkNote.title': 'Nota da vaga',
   'parkNote.placeholder': 'B2, coluna azul, 47',
   'parkNote.footer': 'Por exemplo, o andar, a coluna ou o número da vaga. A nota fica neste iPhone e pertence a esta vaga; a próxima começa vazia.',
+  'parkNote.footerPending': 'A nota será adicionada a esta vaga quando ela for salva. Se você seguir viagem, ela é apagada. Fica neste iPhone.',
   'parkNote.save': 'Salvar nota',
   'parkNote.tooLong': 'Uma nota pode ter no máximo {max} caracteres.',
   'parkNote.failed': 'Não foi possível salvar a nota',

@@ -645,4 +645,9 @@ extension Effect {
     if case .beginTrip = self { return true }
     return false
   }
+
+  public var isSaveParking: Bool {
+    if case .saveParking = self { return true }
+    return false
+  }
 }

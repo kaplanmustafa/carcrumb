@@ -84,6 +84,7 @@ const trip = (over: Partial<TripRecord>): TripRecord => ({
   endedAt: NOW - 12 * MIN,
   status: 'confirmed',
   distanceMeters: 12_400,
+  pendingParkNote: null,
   source: 'auto',
   ...over,
 });
@@ -178,6 +179,7 @@ const screens: [string, () => ReactNode][] = [
   ['split (short route)', () => SplitPage({ trip: trip({}), route: route.slice(0, 2), index: 1, onIndexChange: noop, onSplit: noop })],
   ['fix park', () => FixParkPage({ center: null, picked: { latitude: 41, longitude: -40 }, onPick: noop, onSave: noop, showUserLocation: true })],
   ['park note', () => ParkNotePage({ value: 'parknote:1', initial: '', problem: null, onChange: noop, onSave: noop })],
+  ['park note (park not written yet)', () => ParkNotePage({ value: 'parknote-trip:1', initial: '', pending: true, problem: null, onChange: noop, onSave: noop })],
   ['park note (too long)', () => ParkNotePage({ value: 'parknote:1', initial: '', problem: noteProblem('x'.repeat(81)), onChange: noop, onSave: noop })],
   ['add trip', () => AddTripPage({ startedAt: NOW - 30 * MIN, endedAt: NOW, now: NOW, problem: null, onStartChange: noop, onEndChange: noop, onKmChange: noop, onSave: noop })],
   ['settings', () => SettingsPage({ directionsApp: 'google', onDirectionsAppChange: noop, retention: 'twelveMonths', onRetentionChange: noop, deleteStatus: 'idle', onDeleteHistory: noop, carDevices: [{ uid: 'a', name: 'Car Audio', decidedAt: NOW, isCar: true }, { uid: 'b', name: 'Headset', decidedAt: NOW, isCar: false }], onRemoveCarDevice: noop, parkNotifications: true, notificationAuth: 'denied', onParkNotificationsChange: noop, onOpenPrivacyPolicy: noop })],

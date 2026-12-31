@@ -167,6 +167,7 @@ export const ja: Dictionary = {
   'parkNote.title': '駐車メモ',
   'parkNote.placeholder': 'B2、青い柱、47',
   'parkNote.footer': '階、柱、区画番号などを書けます。メモはこのiPhoneにのみ保存され、この駐車位置だけのものです。次の駐車では空になります。',
+  'parkNote.footerPending': 'メモは、この駐車位置が保存されると追加されます。運転を続けると削除されます。メモはこのiPhoneにのみ保存されます。',
   'parkNote.save': 'メモを保存',
   'parkNote.tooLong': 'メモは{max}文字までです。',
   'parkNote.failed': 'メモを保存できませんでした',

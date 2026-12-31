@@ -88,7 +88,7 @@ const park = (id: number, confidence: ParkingRecord['confidence'], parkedAt = id
   note: null,
 });
 
-const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, source: 'auto' };
+const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, pendingParkNote: null, source: 'auto' };
 
 const base = (over: Partial<HomeData> = {}): HomeData => ({
   loaded: true,
@@ -397,6 +397,18 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
       flatten(HomeScreen({ data: base({ state, parking: current }), actions: makeActions(), navigation })).some((e) => e.props.value === 'parknote:3');
     expect((['IDLE', 'PARKED', 'MAYBE_DRIVING', 'DRIVING', 'MAYBE_PARKED'] as const).map(hasRow)).toEqual([true, true, true, false, false]);
     expect(flatten(HomeScreen({ data: base(), actions: makeActions(), navigation })).some((e) => String(e.props.value).startsWith('parknote'))).toBe(false);
+  });
+
+  it('while the car is being parked the note row sits under the status and belongs to that trip', () => {
+    const open: TripRecord = { ...confirmedTrip, id: 9, endedAt: null, status: 'open' };
+    const rows = (over: Partial<HomeData>) =>
+      flatten(HomeScreen({ data: base({ parking: park(3, 'high'), trips: [open, confirmedTrip], ...over }), actions: makeActions(), navigation }))
+        .filter((e) => nameOf(e) === 'NavRow' && String(e.props.value).startsWith('parknote'))
+        .map((e) => [e.props.value, flatten(e.props.children)[0].props.title]);
+    expect(rows({ state: 'MAYBE_PARKED' })).toEqual([['parknote-trip:9', 'Not ekle']]);
+    expect(rows({ state: 'MAYBE_PARKED', trips: [{ ...open, pendingParkNote: 'B2' }] })).toEqual([['parknote-trip:9', 'B2']]);
+    expect(rows({ state: 'MAYBE_PARKED', trips: [confirmedTrip] })).toEqual([]);
+    expect(rows({ state: 'DRIVING' })).toEqual([]);
   });
 
   it('the three latest trips link to their pages, before "Tüm yolculuklar"', () => {
