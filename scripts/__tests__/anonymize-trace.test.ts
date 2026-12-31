@@ -149,10 +149,11 @@ describe('anonymize-trace: pedometerAvailability events (21 Dec 2026)', () => {
 });
 
 describe('anonymize-trace: altitude events (21 Dec 2026)', () => {
-  it('copies relativeMeters unchanged and only shifts the time', () => {
-    const line = JSON.stringify({ event: { relativeMeters: -3.25, type: 'altitude' }, t: T0 });
-    const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
-    expect(out.event).toEqual({ relativeMeters: -3.25, type: 'altitude' });
+  it('starts every stop from 0, keeps the differences within it and shifts the time', () => {
+    const at = (dt: number, relativeMeters: number) => JSON.stringify({ event: { relativeMeters, type: 'altitude' }, t: T0 + dt });
+    const outs = anonymizeLines([at(0, -40.25), at(15, -43.5), at(600, 12.5), at(610, 15)], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+    expect(outs.map((o) => o.event)).toEqual([0, -3.25, 0, 2.5].map((relativeMeters) => ({ relativeMeters, type: 'altitude' })));
+    const [out] = outs;
     expect((T0 - out.t) % 86_400).toBe(0);
     expect(out.t).toBeLessThan(T0);
   });

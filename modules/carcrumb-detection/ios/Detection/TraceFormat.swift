@@ -46,7 +46,7 @@ import Foundation
 // - `altitude` events (21 Dec 2026, docs/DECISIONS.md "GPS'siz park"): CMAltimeter relative
 //   altitude in metres (sent only in MAYBE_PARKED). A reducer input. Its zero is the start of the
 //   GPS session (before 31 Dec 2026: of MAYBE_PARKED), so only differences within a stop count.
-//   Not identifying (relative to an unknown start); the anonymiser copies it unchanged. Older
+//   The anonymiser makes every stop start from 0 (else: the height between two places). Older
 //   readers do not know this type; this reader still reads every older trace.
 // - `locationSignal` events (21 Dec 2026, "GPS'siz park"): liveUpdates reported "location
 //   unavailable" / "accuracy limited" (`degraded: true`) or that it cleared (false). A reducer

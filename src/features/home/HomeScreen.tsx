@@ -21,7 +21,7 @@ import {
 import { ParkMap } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { statePresentation } from '../detection/presentation';
-import { parkNoteValue } from '../parking/note';
+import { noteLocked, parkNoteValue } from '../parking/note';
 import { confidenceHint, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import { cameraForRoute } from '../trips/camera';
@@ -168,7 +168,7 @@ export function HomeScreen({
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
             <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
-            {navigation ? (
+            {navigation && !noteLocked(data.state) ? (
               <NavRow value={parkNoteValue(park.id)}>
                 <NavLabel title={park.note ?? t('parkNote.add')} iconName="parkNote" />
               </NavRow>

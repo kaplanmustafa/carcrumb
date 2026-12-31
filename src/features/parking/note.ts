@@ -1,4 +1,5 @@
 /** "Otopark notu" (DECISIONS): page value, length rule and rejection text. Pure. */
+import type { DetectionStateName } from '../../../modules/carcrumb-detection';
 import { t } from '../../i18n';
 import { errorCodeOf } from '../trips/editErrors';
 
@@ -14,6 +15,12 @@ export const parkNoteIdFromValue = (value: string): number | null => {
   const m = /^parknote:(\d+)$/.exec(value);
   return m ? Number(m[1]) : null;
 };
+
+/**
+ * A trip is in progress or its park is not decided yet, so the stored park is still the previous
+ * one: a note written now would go to the wrong park. Not MAYBE_DRIVING: the car may not have moved.
+ */
+export const noteLocked = (state: DetectionStateName) => state === 'DRIVING' || state === 'MAYBE_PARKED';
 
 /** What is stored: one line without surrounding spaces; null removes the note. */
 export function normalizeNote(text: string): string | null {

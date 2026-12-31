@@ -392,6 +392,10 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     expect(noteRow(null).label).toBe('Not ekle');
     expect(noteRow('B2, mavi kolon').label).toBe('B2, mavi kolon');
     expect(noteRow(null).els.some((e) => e.props.value === 'parknote:2')).toBe(false);
+    // Until the new park is written the card still shows the previous one.
+    const hasRow = (state: HomeData['state']) =>
+      flatten(HomeScreen({ data: base({ state, parking: current }), actions: makeActions(), navigation })).some((e) => e.props.value === 'parknote:3');
+    expect((['IDLE', 'PARKED', 'MAYBE_DRIVING', 'DRIVING', 'MAYBE_PARKED'] as const).map(hasRow)).toEqual([true, true, true, false, false]);
     expect(flatten(HomeScreen({ data: base(), actions: makeActions(), navigation })).some((e) => String(e.props.value).startsWith('parknote'))).toBe(false);
   });
 

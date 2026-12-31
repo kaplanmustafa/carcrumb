@@ -138,6 +138,33 @@ enum ParkingNoteScenarios {
     XCTAssertEqual(try store.recentParkings(), [], file: file, line: line)
   }
 
+  static func pinThenConfirmKeepsTheNote(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    let trip = try F.trip(store, at: 0, status: .uncertain, park: (.low, 41.02))
+    try store.setParkingNote(parkingID: try newestPark(store).id, note: "B2")
+    try store.setManualParking(latitude: 41.0201, longitude: -39.99, now: StoreFixtures.date(1000))
+    try store.setTripConfirmed(tripID: trip, confirmed: true)
+    try store.setManualParking(latitude: 41.0202, longitude: -39.99, now: StoreFixtures.date(1100))
+    XCTAssertEqual(try store.recentParkings().first?.note, "B2", file: file, line: line)
+    XCTAssertEqual(try store.recentParkings().filter { $0.note != nil }.count, 1, file: file, line: line)
+  }
+
+  static func deleteAndMergeWithTwoNotes(_ make: () throws -> DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    func two() throws -> (DetectionStore, Int64, Int64) {
+      let store = try make()
+      let a = try F.trip(store, at: 0, park: (.high, 41.02))
+      try store.setParkingNote(parkingID: try newestPark(store).id, note: "A")
+      let b = try F.trip(store, at: 1000, park: (.high, 41.03))
+      try store.setParkingNote(parkingID: try newestPark(store).id, note: "B")
+      return (store, a, b)
+    }
+    let (deleted, _, newest) = try two()
+    try deleted.deleteTrip(tripID: newest)
+    XCTAssertEqual(try deleted.recentParkings().map(\.note), ["A"], file: file, line: line)
+    let (merged, a, b) = try two()
+    try merged.mergeTrips(a, b)
+    XCTAssertEqual(try merged.recentParkings().map(\.note), ["B"], file: file, line: line)
+  }
+
   static func runAll(_ make: () throws -> DetectionStore) throws {
     try setChangeAndRemove(make())
     try refusalsChangeNothing(make())
@@ -146,6 +173,8 @@ enum ParkingNoteScenarios {
     try anotherParkHasNoNote(make)
     try rewrittenAutomaticParkKeepsTheNote(make())
     try splitAndMergeKeepTheNoteOfTheParkThatStays(make())
+    try pinThenConfirmKeepsTheNote(make())
+    try deleteAndMergeWithTwoNotes(make)
   }
 }
 

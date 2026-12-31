@@ -64,6 +64,25 @@ class StopRulesTestCase: XCTestCase {
   }
 }
 
+// MARK: - One altimeter for the whole GPS session (docs/DECISIONS.md "Kat tahmini")
+
+final class ContinuousAltimeterTests: StopRulesTestCase {
+  /// The altimeter keeps its zero between two stops: metres driven down are no floor change.
+  func testMetresDrivenBetweenTwoStopsAreNoFloorChange() {
+    let (state, effects) = run(driveToStop() + [
+      degraded(603),
+      (605, .motion(.walking)), (606, .altitude(relativeMeters: -2)),
+      (608, .motion(.automotive)),
+      (640, .motion(.walking)), (641, .altitude(relativeMeters: -8)),
+      (655, .altitude(relativeMeters: -8.1)),
+    ])
+    guard case let .maybeParked(trip, _, _) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(trip.stopEvidence?.altitudeBaseline, -8)
+    XCTAssertEqual(trip.stopEvidence?.floorChanged, false)
+    XCTAssertTrue(parks(effects).isEmpty)
+  }
+}
+
 // MARK: - GPS'siz park
 
 final class GPSWeakParkTests: StopRulesTestCase {

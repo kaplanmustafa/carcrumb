@@ -356,6 +356,18 @@ describe('park note page', () => {
     expect(nav().path).toEqual([]);
   });
 
+  it('a trip that begins while the page is open closes it', () => {
+    mockHome.data.parking = parkOf(3);
+    const { nav } = root(['parknote:3']);
+    try {
+      mockHome.data.state = 'MAYBE_PARKED';
+      expect(noteEl(nav())).toBeUndefined();
+      expect(nav().path).toEqual([]);
+    } finally {
+      mockHome.data.state = 'IDLE';
+    }
+  });
+
   it('starts with the stored note, saves one trimmed line once, blocks a long one', () => {
     mockModule.setParkingNote.mockReturnValue(new Promise(() => undefined));
     mockHome.data.parking = parkOf(3, 'B1');
