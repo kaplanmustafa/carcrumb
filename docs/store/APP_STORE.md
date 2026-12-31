@@ -46,19 +46,21 @@ Arabanı nereye park ettiğini bir daha unutma. CarCrumb yolculuklarını ve par
 Arabanı nereye park ettiğini unutma. CarCrumb, sürdüğünü ve park ettiğini kendiliğinden anlar; sen telefonu cebinden çıkarmadan yolculuklarını ve park yerini kaydeder. Ek donanım gerekmez.
 
 ARABAM NEREDE?
-• Park yerin haritada; tek dokunuşla Apple Haritalar'da yürüyüş rotası.
+• Park yerin haritada; tek dokunuşla Apple Haritalar ya da Google Haritalar'da yürüyüş rotası.
 • Kapalı otoparkta GPS zayıf olsa da araçtan inip yürüdüğünü anlar.
 • Park yanlışsa haritada düzeltebilir ya da elle işaretleyebilirsin.
+• Park yerine kat, kolon ya da yer numarası gibi kısa bir not ekleyebilirsin.
 
 YOLCULUK GEÇMİŞİ
-• Her yolculuğun saati, süresi, mesafesi ve haritada rotası.
+• Otomatik kaydedilen yolculukların saati, süresi, mesafesi ve haritada rotası.
 • Yolculukları bölebilir, birleştirebilir, silebilir ya da elle ekleyebilirsin.
 • Telefon CarPlay'e ya da onayladığın araç Bluetooth'una bağlıyken yapılan yolculuklar aracına ait sayılır; bağlantı yoksa "Belirsiz" işaretlenir, istersen onaylarsın.
 
 GİZLİLİK ÖNCE
 • Hesap yok, sunucu yok, reklam yok, izleme yok.
 • Yolculuk, rota ve park verilerin yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
-• Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tek dokunuşla tüm geçmişi silebilirsin.
+• Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tüm geçmişi silebilirsin.
+• Yol tarifi açtığında park yerin seçtiğin harita uygulamasına aktarılır.
 
 PARK BİLDİRİMİ
 • Park yerin kaydedilince kısa bir bildirim gelir; kilit ekranında adres ya da konum göstermez.
@@ -119,9 +121,11 @@ Why background location (2.5.4): trips and parking are detected while the app is
 
 Without location permission the app still works: manual parking pin, manual trips and history (5.1.5).
 
-Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. Motion history of at most the last 7 days is read on the device to add drives the app missed (this search never covers time before the first launch); they are listed as "Recovered", without a route or location. Up to the last 2 hours are also read to find when a detected trip really started and to record very short trips (1-2 min) that end before GPS confirms driving; these have no route, only an estimated parking spot.
+Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. While GPS is on, barometric pressure is also used to measure the height difference between the last good GPS fix and the parked car; it appears only in Diagnostics. Motion history of at most the last 7 days is read on the device to add drives the app missed (this search never covers time before the first launch); they are listed as "Recovered", without a route or location. Up to the last 2 hours are also read to find when a detected trip really started and to record very short trips (1-2 min) that end before GPS confirms driving; these have no route, only an estimated parking spot.
 
-All data stays on the device. There is no server, analytics or tracking.
+The user can add a short free-text note to a parking spot (e.g. level or space number). A note typed while the parking is still being confirmed waits with the current trip and is deleted if the drive goes on, no spot is saved, or the spot is saved somewhere else.
+
+All data stays on the device. There is no server, analytics or tracking. When the user taps the directions button, the parking spot is opened in Apple Maps (default) or, if chosen in Settings, in Google Maps through its public link (in the browser if Google Maps is not installed); the app contains no Google code. Maps inside the app use Apple MapKit, which loads map tiles from Apple.
 
 A Diagnostics screen shows a short on-device list of recent detection decisions (time, fixed event type and up to two measured numbers; no locations, kept for 7 days, no export). It also offers an opt-in, on-device sensor log that only the user can export via the share sheet.
 
@@ -134,10 +138,10 @@ The app follows the device language (10 languages; English if the device languag
 ## Ekran görüntüleri
 
 - Zorunlu boyut: 6,9 inç iPhone (1320 × 2868). Apple daha küçük ekranlar için bunu ölçekler. iPad yok (`supportsTablet: false`).
-- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli, **language** seçili (varsayılan `tr`; her mağaza dili için bir kez). iPhone Pro Max simülatöründe, saat 9:41, tam pil.
+- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli, **language** seçili (`all`: 10 dilin hepsi tek çalıştırmada, her dil kendi klasöründe). iPhone Pro Max simülatöründe, tam pil; saat çekim anının saatidir (örnek yolculuklar ona göre). Göndermeden önce her görüntüye bak: iOS'un kendi bildirimi araya girebilir.
 - Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-home-off` (konumsuz mod), `store-6-always`.
 - Ekran Pro Max değilse (1320 piksel genişlik tutmazsa) iş akışı hata verir.
-- Veriler uydurmadır (`src/features/preview/DesignPreview.tsx`). Rota ekranı (`store-trip`) kullanıcı kararıyla (21 Aralık 2026) İzmir Kordon boyunca uydurma bir rota gösterir; bu yalnızca mağaza önizlemesidir, gerçek veri değildir ve `fixtures/traces` sentetik kutu kuralını etkilemez.
+- Veriler uydurmadır (`src/features/preview/DesignPreview.tsx`). Rota ekranı (`store-trip`) kullanıcı kararıyla (21 Aralık 2026) İzmir Kordon boyunca uydurma bir rota, ana ekran (`store-home`) da o rotanın bittiği yerde uydurma bir park gösterir; bu yalnızca mağaza önizlemesidir, gerçek veri değildir ve `fixtures/traces` sentetik kutu kuralını etkilemez.
 - Gerekirse sonradan başlık metinli çerçeve eklenir (Apple zorunlu tutmuyor).
 
 ## TestFlight
@@ -165,4 +169,5 @@ cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 - [ ] Saha testinden sonra açıklamadaki park algılama iddiaları teyit edildi (kat değişimi saha verisiyle doğrulanırsa açıklamaya eklenir; CarPlay adaptörünün görünüp görünmediği).
 - [ ] Anahtar kelimeler 97/100 bayt (Türkçe harfler 2 bayt); ekleme yaparken taşmasın.
 - [ ] İlk TestFlight yüklemesinden sonra ITMS-91053 (privacy manifest eksik API nedeni) uyarısı yok; GRDB'nin manifesti IPA'da.
+- [ ] Ekran görüntüleri yeniden üretildi (ana ekrana park notu satırı eklendi).
 - [ ] Sürüm numarası: `app.json` `version` 1.0.0.

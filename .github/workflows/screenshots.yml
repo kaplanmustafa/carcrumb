@@ -12,10 +12,10 @@ on:
         type: boolean
         default: false
       language:
-        description: App language for the screenshots
+        description: App language for the screenshots (all = every language, store set only)
         type: choice
         default: tr
-        options: [tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans]
+        options: [tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans, all]
 
 permissions:
   contents: read
@@ -36,6 +36,9 @@ jobs:
       # The app follows the device language; the simulator's own default is English.
       APP_LANG: ${{ inputs.language }}
     steps:
+      - name: Check inputs
+        if: inputs.language == 'all' && !inputs.store
+        run: echo "language=all needs store=true"; exit 1
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -80,13 +83,16 @@ jobs:
           xcrun simctl install "$UDID" "$APP"
       - name: Capture screenshots
         run: |
-          mkdir -p screenshots
-          case "$APP_LANG" in
-            tr) LOC=tr_TR ;; en) LOC=en_US ;; de) LOC=de_DE ;; fr) LOC=fr_FR ;; es) LOC=es_ES ;;
-            it) LOC=it_IT ;; pt-BR) LOC=pt_BR ;; ar) LOC=ar_AE ;; ja) LOC=ja_JP ;; zh-Hans) LOC=zh_CN ;;
-            *) echo "Unknown language: $APP_LANG"; exit 1 ;;
-          esac
-          LANG_ARGS=(-AppleLanguages "($APP_LANG)" -AppleLocale "$LOC")
+          DIR=screenshots
+          mkdir -p "$DIR"
+          use_language() {
+            case "$1" in
+              tr) LOC=tr_TR ;; en) LOC=en_US ;; de) LOC=de_DE ;; fr) LOC=fr_FR ;; es) LOC=es_ES ;;
+              it) LOC=it_IT ;; pt-BR) LOC=pt_BR ;; ar) LOC=ar_AE ;; ja) LOC=ja_JP ;; zh-Hans) LOC=zh_CN ;;
+              *) echo "Unknown language: $1"; exit 1 ;;
+            esac
+            LANG_ARGS=(-AppleLanguages "($1)" -AppleLocale "$LOC")
+          }
           shot() { # name appearance content_size screen
             xcrun simctl terminate "$UDID" "$BUNDLE_ID" 2>/dev/null || true
             xcrun simctl ui "$UDID" appearance "$2"
@@ -97,19 +103,34 @@ jobs:
               xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen "$4" "${LANG_ARGS[@]}"
             fi
             sleep 8
-            xcrun simctl io "$UDID" screenshot "screenshots/$1.png"
+            if [ "${CLOCK:-}" = "real" ]; then xcrun simctl status_bar "$UDID" override --time "$(date +%H:%M)"; sleep 1; fi
+            xcrun simctl io "$UDID" screenshot "$DIR/$1.png"
           }
           if [ "$STORE" = "true" ]; then
-            shot store-1-home-parked   light large home-parked
-            shot store-2-history       light large history
-            shot store-3-trip          light large store-trip
-            shot store-4-home-dark     dark  large home-parked
-            shot store-5-home-off      light large home-off
-            shot store-6-always        light large always
-            sips -g pixelWidth screenshots/store-1-home-parked.png | grep -q 'pixelWidth: 1320' || { echo "Not a 6.9-inch screen (need 1320 px wide)"; exit 1; }
-            ls -la screenshots
+            # The sample trips are relative to now: the status bar must show the real time.
+            CLOCK=real
+            # The first launch after install is slow: open the app once, or the first picture is the
+            # splash screen. iOS also shows its own welcome notifications in the first minutes.
+            xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen store-home
+            sleep 240
+            LANGS=("$APP_LANG")
+            if [ "$APP_LANG" = "all" ]; then LANGS=(tr en de fr es it pt-BR ar ja zh-Hans); fi
+            for L in "${LANGS[@]}"; do
+              use_language "$L"
+              DIR="screenshots/$L"
+              mkdir -p "$DIR"
+              shot store-1-home-parked   light large store-home
+              shot store-2-history       light large store-history
+              shot store-3-trip          light large store-trip
+              shot store-4-home-dark     dark  large store-home
+              shot store-5-home-off      light large home-off
+              shot store-6-always        light large always
+              sips -g pixelWidth "$DIR/store-1-home-parked.png" | grep -q 'pixelWidth: 1320' || { echo "Not a 6.9-inch screen (need 1320 px wide)"; exit 1; }
+            done
+            ls -laR screenshots
             exit 0
           fi
+          use_language "$APP_LANG"
           shot 01-home-light            light large app
           shot 02-states-light          light large states
           shot 03-states-dark           dark  large states

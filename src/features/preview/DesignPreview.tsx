@@ -33,6 +33,8 @@ export type PreviewScreen =
   | 'home-off'
   | 'history'
   | 'trip'
+  | 'store-home'
+  | 'store-history'
   | 'store-trip';
 
 const SCREENS: readonly PreviewScreen[] = [
@@ -47,6 +49,8 @@ const SCREENS: readonly PreviewScreen[] = [
   'home-off',
   'history',
   'trip',
+  'store-home',
+  'store-history',
   'store-trip',
 ];
 
@@ -154,8 +158,9 @@ const previewRoute = Array.from({ length: 40 }, (_, i) => {
 });
 
 /**
- * App Store screenshot only (user decision, 21 Dec 2026): an invented drive along İzmir's Kordon
- * (Atatürk Caddesi), a public seafront road, so the map shows a city instead of open ocean.
+ * App Store screenshots only (user decision, 21 Dec 2026): an invented drive along İzmir's Kordon
+ * (Atatürk Caddesi), a public seafront road, so the maps show a city instead of open ocean. The
+ * car on the home screen (`store-home`) is parked where that drive ends.
  * Not anyone's real data; the synthetic-box rule for fixtures/traces is unaffected.
  */
 const storeRouteCorners = [
@@ -172,12 +177,22 @@ const storeRoute = storeRouteCorners.flatMap(([lat, lon], i) => {
   return Array.from({ length: 8 }, (_, j) => ({
     latitude: lat + ((nextLat - lat) * j) / 8,
     longitude: lon + ((nextLon - lon) * j) / 8,
-    timestamp: minutesAgo(40 - (28 * (i * 8 + j)) / 40),
+    timestamp: minutesAgo(22 - (10 * (i * 8 + j)) / 40),
   }));
 });
 
+const storeTrips: TripRecord[] = [{ ...previewTrips[0], startedAt: minutesAgo(22), distanceMeters: 3_100 }, ...previewTrips.slice(1)];
+
+function storeHomeData(): HomeData {
+  const data = homeData('home-parked');
+  const [latitude, longitude] = storeRouteCorners[storeRouteCorners.length - 1];
+  const parking = { ...park(3, 'high', minutesAgo(12)), latitude, longitude };
+  return { ...data, parking, recentParkings: [parking] };
+}
+
 function HistoryPreview({ withTrip, store = false }: { withTrip: boolean; store?: boolean }) {
   const path = withTrip ? [HISTORY, tripValue(5)] : [HISTORY];
+  const trips = store ? storeTrips : previewTrips;
   return (
     <HomeScreen
       data={homeData('home-parked')}
@@ -188,10 +203,10 @@ function HistoryPreview({ withTrip, store = false }: { withTrip: boolean; store?
         historyValue: HISTORY,
         destinations: (
           <>
-            <HistoryPage trips={previewTrips} loaded addTripValue={ADD_TRIP} />
+            <HistoryPage trips={trips} loaded addTripValue={ADD_TRIP} />
             {withTrip ? (
               <TripPage
-                trip={store ? { ...previewTrips[0], distanceMeters: 3_100 } : previewTrips[0]}
+                trip={trips[0]}
                 route={{ status: 'ready', points: store ? storeRoute : previewRoute }}
                 onOpenMap={noop}
               />
@@ -210,11 +225,12 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
   if (screen === 'notifications') return <OnboardingScreen step="notifications" onContinue={noop} />;
   if (screen === 'history') return <HistoryPreview withTrip={false} />;
   if (screen === 'trip') return <HistoryPreview withTrip />;
+  if (screen === 'store-history') return <HistoryPreview withTrip={false} store />;
   if (screen === 'store-trip') return <HistoryPreview withTrip store />;
-  if (screen === 'home-parked' || screen === 'home-low' || screen === 'home-off') {
+  if (screen === 'store-home' || screen === 'home-parked' || screen === 'home-low' || screen === 'home-off') {
     return (
       <HomeScreen
-        data={homeData(screen)}
+        data={screen === 'store-home' ? storeHomeData() : homeData(screen)}
         actions={previewActions}
         navigation={{
           path: [],
@@ -225,7 +241,7 @@ export function DesignPreview({ screen }: { screen: PreviewScreen }) {
           parkMapValue: PARK_MAP,
           fixParkValue: FIX_PARK,
           addTripValue: ADD_TRIP,
-          recentTrips: screen === 'home-off' ? [] : previewTrips,
+          recentTrips: screen === 'home-off' ? [] : screen === 'store-home' ? storeTrips : previewTrips,
         }}
       />
     );
