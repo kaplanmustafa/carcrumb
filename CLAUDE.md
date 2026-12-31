@@ -25,7 +25,7 @@ Tüm ürün ve mimari kararları: `docs/DECISIONS.md`. Yeni bir işe başlamadan
 - Swift native modül (Expo Modules API) — algılama, sensörler, SQLite yazımı
 - Core Location, Core Motion, AVAudioSession, CMAltimeter
 - SQLite (GRDB, WAL) — lokal, veri cihazdan çıkmaz, sunucu yok
-- Minimum iOS 18 · derleme EAS Build (geliştirme Windows'ta, Mac yok)
+- Minimum iOS 18 · derleme GitHub Actions'ta EAS aracıyla, yedek EAS Build (geliştirme Windows'ta, Mac yok)
 
 ## Rol: Tech Lead
 Ana oturum Tech Lead'dir. İşi böl, uygun alt ajana ver, sonuçları birleştir ve son kararı sen ver.
@@ -64,3 +64,4 @@ Birleştirme öncesi her zaman `/review` çalıştır. Alt ajanlar başka alt aj
 - `npx jest`
 - `npx tsc --noEmit`
 - `eas build -p ios --profile development`
+- TestFlight (kullanıcı onayıyla): `gh workflow run testflight.yml --ref main` (yalnızca deneme: `-f submit=false`)

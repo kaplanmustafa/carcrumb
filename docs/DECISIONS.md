@@ -126,7 +126,7 @@ Algılama ve veri yazımı tamamen Swift'te; React Native yalnızca arayüz. Uyg
 | Veritabanı | SQLite (GRDB, WAL), **tek yazıcı Swift** | İki yazıcı arka planda bozulma riski; JS native modül üzerinden okur |
 | Dosya koruması | `completeUntilFirstUserAuthentication` | Kilitli telefonda arka planda yazabilmek için |
 | Durum makinesi | Saf fonksiyon: `reduce(state, event, now) -> (state, [Effect])` | Sensör kayıtlarıyla deterministik test |
-| Derleme | EAS Build (bulut) | Mac gerekmez |
+| Derleme | TestFlight: EAS derleme aracı GitHub Actions'ın Mac'inde (`testflight.yml`, elle başlatılır); EAS Build (bulut) yedek ve cihaz içi geliştirme derlemeleri için | Mac gerekmez. EAS ücretsiz planı ayda 15 iOS derlemesiyle sınırlı; herkese açık repoda GitHub'ın standart Mac'leri ücretsiz (31 Aralık 2026, kullanıcı isteği) |
 
 **Test stratejisi:** Teşhis'teki "Sensör kaydı" anahtarı açıkken (her derlemede) gerçek iPhone'daki ham sensör akışı (konum, motion activity, ses rotası) JSON olarak dışa aktarılır. Bu kayıtlar CI'da durum makinesine tekrar oynatılır; her saha senaryosu kalıcı bir regresyon testine dönüşür.
 
