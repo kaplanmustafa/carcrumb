@@ -54,8 +54,8 @@ final class GRDBDetectionStoreTests: TemporaryDirectoryTestCase {
       let tripColumns = Set(try db.columns(in: "trips").map(\.name))
       XCTAssertEqual(tripColumns, ["id", "startedAt", "detectedAt", "endedAt", "status", "distanceMeters", "listOrder", "source"])
       let parkingColumns = Set(try db.columns(in: "parkings").map(\.name))
-      XCTAssertEqual(parkingColumns, ["id", "tripId", "latitude", "longitude", "accuracy", "confidence", "parkedAt", "fixAt", "source"])
-      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices"])
+      XCTAssertEqual(parkingColumns, ["id", "tripId", "latitude", "longitude", "accuracy", "confidence", "parkedAt", "fixAt", "source", "note"])
+      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices", "v6_parking_note"])
       XCTAssertEqual(try Int.fetchOne(db, sql: "PRAGMA foreign_keys"), 1)
     }
     XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("carcrumb.sqlite").path))

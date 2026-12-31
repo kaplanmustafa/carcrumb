@@ -180,7 +180,28 @@ export type ParkingRecord = {
    * "Benim aracım değildi" (setTripConfirmed(tripId, false)) or deleteTrip removes it.
    */
   unlinked: boolean;
+  /**
+   * The user's own text for this park ("B2, mavi kolon"), DECISIONS "Otopark notu"; null: none.
+   * Free text: display only, never log it and never send it over the network.
+   */
+  note: string | null;
 };
+
+/** Longest park note, in Unicode code points (`ParkingNote.maxLength` in Swift). */
+export const PARKING_NOTE_MAX_LENGTH = 80;
+
+/**
+ * Rejection codes of setParkingNote (`error.code`); nothing was changed:
+ * - ERR_PARKING_NOT_FOUND: no park with that id (deleted or replaced meanwhile),
+ * - ERR_INVALID_ARGUMENT: the id is not a non-negative integer, or the note is too long,
+ * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
+ * - ERR_STORE: other database error.
+ */
+export type ParkingNoteErrorCode =
+  | 'ERR_PARKING_NOT_FOUND'
+  | 'ERR_INVALID_ARGUMENT'
+  | 'ERR_STORE_UNAVAILABLE'
+  | 'ERR_STORE';
 
 /** Mirrors `ParkingSource` in Swift (ios/Store/ManualEdits.swift). */
 export type ParkingSource = 'auto' | 'manual';
@@ -362,6 +383,12 @@ export type DecisionLogCode =
   | 'parkNotSaved'
   /** The user set the spot on the map. value: metres from the automatic one; null without one near. */
   | 'parkSetManually'
+  /**
+   * Written right after a saved automatic park when it could be measured. value: metres (0.1 m,
+   * negative = below) from the last good GPS fix to where the car stopped; see DECISIONS
+   * "Kat tahmini".
+   */
+  | 'parkElevation'
   | 'shortTripRecorded'
   /** Why the very short trip rule wrote nothing at the timeout (one per timeout). */
   | 'shortTripNoPark'

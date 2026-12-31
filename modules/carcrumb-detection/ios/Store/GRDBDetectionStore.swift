@@ -314,9 +314,11 @@ public final class GRDBDetectionStore: DetectionStore {
   }
 
   /// `ParkingPolicy` inside one write transaction (decision, write and pruning are atomic).
+  /// `pinNote`: note of a manual pin (`ManualEdits.carriedNote`).
   static func saveParking(
-    _ point: ParkPoint, tripID requestedTripID: Int64?, source: ParkingSource = .auto, _ db: Database
+    _ point: ParkPoint, tripID requestedTripID: Int64?, source: ParkingSource = .auto, pinNote: String? = nil, _ db: Database
   ) throws -> ParkingWriteOutcome {
+    var note = pinNote
     var tripID: Int64?
     var tripStatus: StoredTripStatus?
     if let id = requestedTripID,
@@ -339,18 +341,19 @@ public final class GRDBDetectionStore: DetectionStore {
     case let .replace(existingID):
       // Delete + insert: the replacement gets a new id, i.e. it is the newest write.
       try db.execute(sql: "DELETE FROM parkings WHERE id = ?", arguments: [existingID])
+      if source == .auto { note = sameTrip?.note } // the same park event, written again
       outcome = .replaced
     case .insert:
       outcome = .inserted
     }
     try db.execute(
       sql: """
-        INSERT INTO parkings (tripId, latitude, longitude, accuracy, confidence, parkedAt, fixAt, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO parkings (tripId, latitude, longitude, accuracy, confidence, parkedAt, fixAt, source, note)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
       arguments: [
         tripID, point.location.latitude, point.location.longitude, point.location.accuracy,
-        point.confidence.rawValue, point.parkedAt, point.location.timestamp, source.rawValue,
+        point.confidence.rawValue, point.parkedAt, point.location.timestamp, source.rawValue, note,
       ])
     let newID = db.lastInsertedRowID
     // Keep the last 3 by write order (same order as ParkingPolicy.isNewer), but never the
@@ -648,7 +651,12 @@ public final class GRDBDetectionStore: DetectionStore {
       }
       let before = try Self.parks(db)
       let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
-      _ = try Self.saveParking(point, tripID: tripID, source: .manual, db) // high + manual: always written
+      let note = ManualEdits.carriedNote(from: before.geofence, to: point, newest: newest)
+      if note != nil, let old = before.geofence {
+        // Moved, not copied: the old row may stay as an alternative.
+        try db.execute(sql: "UPDATE parkings SET note = NULL WHERE id = ?", arguments: [old.id])
+      }
+      _ = try Self.saveParking(point, tripID: tripID, source: .manual, pinNote: note, db) // high + manual: always written
       var result = ManualEditResult.make(tripID: tripID, before: before, after: try Self.parks(db))
       result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
       return result
@@ -806,6 +814,19 @@ public final class GRDBDetectionStore: DetectionStore {
       try db.execute(sql: "DELETE FROM trips WHERE id = ?", arguments: [earlier.id])
       return .make(tripID: later.id, before: before, after: try Self.parks(db))
     }
+  }
+
+  // MARK: Park note (docs/DECISIONS.md "Otopark notu")
+
+  public func setParkingNote(parkingID: Int64, note: String?) throws {
+    let text = try ParkingNote.normalize(note)
+    let queue = try database()
+    try queue.write { db in
+      try db.execute(sql: "UPDATE parkings SET note = ? WHERE id = ?", arguments: [text, parkingID])
+      guard db.changesCount > 0 else { throw ParkingNoteError.parkingNotFound }
+    }
+    // The replaced text must not linger in the WAL (same rule as deleted coordinates).
+    Self.truncateWAL(queue)
   }
 
   // MARK: History deletion

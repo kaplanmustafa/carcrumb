@@ -89,6 +89,14 @@ declare class CarCrumbDetectionModule extends NativeModule<CarCrumbDetectionModu
    */
   setManualParking(latitude: number, longitude: number, tripId?: number | null): Promise<ManualEditResult>;
   /**
+   * The user's note of a park (DECISIONS "Otopark notu"). Surrounding whitespace is trimmed and
+   * line breaks become spaces; null or empty removes the note. At most
+   * `PARKING_NOTE_MAX_LENGTH` code points after that. It is deleted with the park and moves to
+   * the new row when the user corrects the same park with setManualParking. Never logged.
+   * Rejects with `ParkingNoteErrorCode`.
+   */
+  setParkingNote(parkingId: number, note: string | null): Promise<void>;
+  /**
    * "Yolculuk ekle": writes a closed, confirmed trip with source 'manual' (no route, no park);
    * it counts in statistics. `startedAt` / `endedAt` in ms since 1970, `distanceMeters` in
    * metres or null. Listed by its start time among the other trips. Resolves with

@@ -18,8 +18,8 @@ import Foundation
 ///   cumulative Core Motion walking / running since the walking start (an open run counts up
 ///   to its latest walking evidence + `walkingEvidenceGrace`; evidence = walking reports,
 ///   good fixes at walking speed, CMPedometer steps converted to time at `stepsPerSecond`), or a relative altitude change of
-///   `floorChangeMeters` persisting `floorChangeMinDuration` while weak (CMAltimeter, on only in
-///   MAYBE_PARKED) replaces the distance rule. A park confirmation wins over "Kısa durak".
+///   `floorChangeMeters` persisting `floorChangeMinDuration` while weak (CMAltimeter, reported
+///   only in MAYBE_PARKED) replaces the distance rule. A park confirmation wins over "Kısa durak".
 ///   Such a park is always LOW; for an unlinked trip "Bağlantısız park" applies. While weak the
 ///   MAYBE_PARKED timeout is `maybeParkedTimeoutWeakGps` instead of `maybeParkedTimeout`.
 ///   With good GPS the distance rule above is unchanged. Safety net: an unlinked trip whose
@@ -79,8 +79,9 @@ import Foundation
 ///   car link not connected → the whole trip and a LOW park in one list (`stopGPS, beginTrip,
 ///   endTrip, saveParking, setGeofence`), confirmed with car link, else uncertain. The evidence
 ///   rules are in `ShortTripFinder`; in any other state the event changes nothing.
-/// - The altimeter runs exactly while the state is MAYBE_PARKED: `startAltimeter` is appended
-///   when it is entered, `stopAltimeter` is put first when it is left (any path).
+/// - Altitude and steps are reported exactly while the state is MAYBE_PARKED: `startAltimeter` is
+///   appended when it is entered, `stopAltimeter` is put first when it is left (any path). The
+///   engine keeps CMAltimeter itself running in all GPS states (`ParkElevationTracker`).
 public struct DetectionReducer: Sendable {
   public var config: DetectionConfig
 
@@ -289,7 +290,7 @@ public struct DetectionReducer: Sendable {
     case .wake, .tick, .altitude, .steps, .shortTrip:
       // Wake is not movement evidence either (SLC/visit are coarse and fire at standstill);
       // the engine re-syncs the car link level before reducing a wake instead. Altitude and
-      // steps are only used in MAYBE_PARKED (altimeter and pedometer are off otherwise).
+      // steps are only used in MAYBE_PARKED (and only reported there).
       break
     }
     return checkDrivingTimeout(trip, now: now)
@@ -454,7 +455,7 @@ public struct DetectionReducer: Sendable {
       trip.pedometerAvailable = available
 
     case let .altitude(relativeMeters):
-      // First reading after the altimeter started is the baseline (the car's floor).
+      // First reading after `startAltimeter` is the baseline (the car's floor).
       if let baseline = evidence.altitudeBaseline {
         let change = abs(relativeMeters - baseline)
         evidence.maxAltitudeChange = max(evidence.maxAltitudeChange, change)
@@ -872,7 +873,7 @@ public struct DetectionReducer: Sendable {
 }
 
 extension DetectionState {
-  /// The altimeter runs exactly in this state.
+  /// Altitude and steps are reported exactly in this state.
   var isMaybeParkedState: Bool {
     if case .maybeParked = self { return true }
     return false

@@ -449,7 +449,7 @@ final class GRDBCarDeviceTests: TemporaryDirectoryTestCase {
     try store.read { db in
       XCTAssertEqual(
         try StoreSchema.migrator.appliedIdentifiers(db),
-        ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices"])
+        ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices", "v6_parking_note"])
       XCTAssertTrue(try db.tableExists("trip_bt_ports"))
       XCTAssertTrue(try db.tableExists("car_devices"))
     }

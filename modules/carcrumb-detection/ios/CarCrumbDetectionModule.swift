@@ -202,6 +202,22 @@ public class CarCrumbDetectionModule: Module {
       DetectionEngine.shared.applyManualEdit(.mergeTrips(a, b)) { BridgeValues.settle(promise, $0) }
     }
 
+    // MARK: Park note (docs/DECISIONS.md "Otopark notu")
+
+    /// Sets (or with null / empty removes) the user's note of a park, see `ParkingNote`. Free
+    /// text: never logged. Rejects ERR_PARKING_NOT_FOUND, ERR_INVALID_ARGUMENT (id or length),
+    /// ERR_STORE_UNAVAILABLE, ERR_STORE.
+    AsyncFunction("setParkingNote") { (parkingId: Double, note: String?, promise: Promise) in
+      // Same form as a trip id.
+      guard let id = BridgeValues.tripID(parkingId) else {
+        promise.reject("ERR_INVALID_ARGUMENT", "Invalid park id.")
+        return
+      }
+      DetectionEngine.shared.setParkingNote(parkingID: id, note: note) {
+        BridgeValues.settleParkingNote(promise, $0)
+      }
+    }
+
     // MARK: Route retention (docs/DECISIONS.md "Rota saklama süresi")
 
     /// "threeMonths" | "twelveMonths" (default) | "forever".
@@ -399,7 +415,28 @@ enum BridgeValues {
       "parkedAt": ms(p.parkedAt),
       "source": p.source.rawValue,
       "unlinked": p.unlinked,
+      "note": p.note.map { $0 as Any } ?? NSNull(),
     ]
+  }
+
+  /// Fixed codes and messages; never the note or the id. Keep in sync with
+  /// `ParkingNoteErrorCode` (TS).
+  static func settleParkingNote(_ promise: Promise, _ result: Result<Void, Error>) {
+    switch result {
+    case .success:
+      promise.resolve(NSNull())
+    case let .failure(error):
+      switch error as? ParkingNoteError {
+      case .parkingNotFound?: promise.reject("ERR_PARKING_NOT_FOUND", "The park no longer exists.")
+      case .tooLong?: promise.reject("ERR_INVALID_ARGUMENT", "The note is too long.")
+      case nil:
+        if (error as? StoreError) == .unavailable {
+          promise.reject("ERR_STORE_UNAVAILABLE", "History is not writable yet (device not unlocked since restart).")
+        } else {
+          promise.reject("ERR_STORE", "The note could not be saved.")
+        }
+      }
+    }
   }
 
   static func rejectInvalidDevice(_ promise: Promise) {

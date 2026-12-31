@@ -1,6 +1,6 @@
 import Foundation
 
-/// Start / stop bookkeeping of the MAYBE_PARKED sensors (CMAltimeter, CMPedometer; see
+/// Start / stop bookkeeping of CMAltimeter (GPS states) and CMPedometer (MAYBE_PARKED; see
 /// Sensors/AltimeterSensor.swift, Sensors/PedometerSensor.swift). Each `start` begins a new
 /// generation and each `stop` ends it; a callback carries the generation it was started with
 /// and is accepted only while that generation is the running one. A reading queued by an

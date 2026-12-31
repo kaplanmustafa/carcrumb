@@ -28,6 +28,7 @@ const single: Partial<Record<DecisionLogCode, (n: number) => string>> = {
   parkSavedHigh: (n) => t('log.accuracy', { value: meters(n) }),
   parkSavedLow: (n) => t('log.accuracy', { value: meters(n) }),
   parkSavedUnlinked: (n) => t('log.accuracy', { value: meters(n) }),
+  parkElevation: (n) => t('log.elevation', { value: t('unit.meters', { value: formatNumber(n, 1) }) }),
   parkSetManually: (n) => t('log.moved', { value: meters(n) }),
 };
 

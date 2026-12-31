@@ -137,14 +137,30 @@ public enum ManualEdits {
   /// Farther than this the pin is another place (a missed trip), not a corrected GPS error.
   public static let maxCorrection: Double = 500
 
+  /// Metres from `old` to the pin; nil beyond `maxCorrection` (another place).
+  private static func samePlaceMeters(from old: StoredParking, to new: ParkPoint) -> Double? {
+    let meters = old.parkPoint.location.distance(to: new.location)
+    return meters <= maxCorrection ? meters : nil
+  }
+
   /// "Karar günlüğü": how far the user moved the automatic park `old` (the newest park before the
   /// edit). nil when there is nothing to compare: no park, an earlier manual one, one farther than
   /// `maxCorrection`, or the park of an earlier trip than the newest (whose own park was missed).
   /// The newest trip, not the one the pin is attached to: that is nil for an uncertain trip too.
   static func correctedMeters(from old: StoredParking?, to new: ParkPoint, newestTripID: Int64?) -> Double? {
     guard let old, old.source == .auto, old.tripID == newestTripID else { return nil }
-    let meters = old.parkPoint.location.distance(to: new.location)
-    return meters <= maxCorrection ? meters : nil
+    return samePlaceMeters(from: old, to: new)
+  }
+
+  /// "Otopark notu": the note that moves from `old` to the pin's new row, because the pin only
+  /// corrects the same park (also an earlier manual one). nil: no note, or another park. A pin
+  /// without trip (uncertain trip, or set after `manualParkingBindWindow`) counts as the park of
+  /// the newest trip when it was set after that trip ended.
+  static func carriedNote(from old: StoredParking?, to new: ParkPoint, newest: StoredTrip?) -> String? {
+    guard let old, let note = old.note, samePlaceMeters(from: old, to: new) != nil else { return nil }
+    if old.tripID == newest?.id { return note }
+    guard old.tripID == nil, old.source == .manual, let endedAt = newest?.endedAt, old.parkedAt >= endedAt else { return nil }
+    return note
   }
 
   /// How long after the newest trip ended a manual park is still attached to it

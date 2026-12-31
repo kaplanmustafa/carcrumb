@@ -31,6 +31,7 @@ import {
   HStack,
   Spacer,
   ZStack,
+  useNativeState,
 } from '@expo/ui/swift-ui';
 import {
   background,
@@ -549,6 +550,23 @@ export function NumberField({
       <TextField placeholder={placeholder} onTextChange={onChange} modifiers={[keyboardType('decimal-pad')]} />
     </LabeledContent>
   );
+}
+
+/** Free text of one line that grows with its content; opens with the keyboard. */
+export function NoteField({
+  initial,
+  placeholder,
+  maxLength,
+  onChange,
+}: {
+  /** Read once, when the field appears. */
+  initial: string;
+  placeholder: string;
+  maxLength: number;
+  onChange: (text: string) => void;
+}) {
+  const text = useNativeState(initial);
+  return <TextField text={text} placeholder={placeholder} maxLength={maxLength} axis="vertical" autoFocus onTextChange={onChange} />;
 }
 
 /** An on/off setting row (SwiftUI Toggle). */

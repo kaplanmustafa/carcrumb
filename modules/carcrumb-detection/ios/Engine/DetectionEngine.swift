@@ -116,6 +116,9 @@ public final class DetectionEngine: @unchecked Sendable {
   private var decisionLogGeneration = 0
   /// Highest known speed (m/s) of the running GPS session.
   private var sessionMaxSpeed: Double?
+  /// Height of the park for the decision log; the detection never reads it. Reset when the
+  /// altimeter starts and stops (startGPS / stopGPS).
+  private var parkElevation = ParkElevationTracker()
   /// The `.wake(.geofenceExit)` that comes next is from the rest geofence.
   private var leftRestGeofence = false
 
@@ -131,9 +134,10 @@ public final class DetectionEngine: @unchecked Sendable {
 
   // MARK: Thread-safe
   private let motion = MotionSensor()
-  /// On only while MAYBE_PARKED (reducer effects `startAltimeter` / `stopAltimeter`).
+  /// Runs from startGPS to stopGPS; reports to the reducer only while MAYBE_PARKED (reducer
+  /// effects `startAltimeter` / `stopAltimeter`).
   private let altimeter = AltimeterSensor()
-  /// Step counts ("GPS'siz park" walking evidence); runs exactly when the altimeter runs.
+  /// Step counts ("GPS'siz park" walking evidence); runs only while MAYBE_PARKED (same effects).
   private let pedometer = PedometerSensor()
   private let carLink = CarLinkSensor()
   /// Serial queue of `probeCarAudio` (one probe at a time; blocking audio session calls).
@@ -225,9 +229,14 @@ public final class DetectionEngine: @unchecked Sendable {
     _started = true
     snapshotLock.unlock()
 
-    // Before the restore is enqueued: a restored MAYBE_PARKED starts the altimeter from the
-    // engine queue right away, and its first reading (the baseline) must not be dropped.
+    // Before the restore is enqueued: a restored GPS state starts the altimeter from the
+    // engine queue right away, and its first reading (MAYBE_PARKED: the baseline) must not be
+    // dropped.
     altimeter.onEvent = { [weak self] event in self?.send(event) }
+    altimeter.onReading = { [weak self] meters, time in
+      guard let self else { return }
+      self.queue.async { self.parkElevation.addReading(meters, at: time) }
+    }
     pedometer.onEvent = { [weak self] event in self?.send(event) }
 
     // 1. Restore first. Enqueued before any sensor can enqueue an event, so FIFO guarantees
@@ -264,7 +273,8 @@ public final class DetectionEngine: @unchecked Sendable {
 
     motion.onEvent = { [weak self] event in self?.send(event) }
     motion.startIfAuthorized()
-    // The altimeter and the pedometer are started by the `startAltimeter` effect (MAYBE_PARKED only).
+    // The altimeter is started by the `startGPS` effect, the pedometer by `startAltimeter`
+    // (MAYBE_PARKED only).
 
     carLink.onEvent = { [weak self] event in self?.send(event) }
     carLink.onRouteChange = { [weak self] snapshot in
@@ -583,6 +593,7 @@ public final class DetectionEngine: @unchecked Sendable {
     guard case let .location(sample) = event else { return }
     if sample.speed >= 0 { sessionMaxSpeed = max(sessionMaxSpeed ?? 0, sample.speed) }
     if RestGeofencePolicy.hasUsableAccuracy(sample, source: .gpsSessionEnd) { lastSessionFix = sample }
+    parkElevation.addFix(sample, goodAccuracy: reducer.config.goodAccuracy)
   }
 
   @discardableResult
@@ -592,14 +603,17 @@ public final class DetectionEngine: @unchecked Sendable {
     let old = state
     let (next, effects) = reducer.reduce(state, event, now: now)
     state = next
+    let splitting = effects.isShortStopSplit
+    // Before this event's fix: it is taken after the walking start, or belongs to the next trip.
+    let elevation = parkElevation.elevation(from: old, event: event, effects: effects, now: now)
+    if splitting { parkElevation.beginNextTrip() }
     noteSessionFix(event)
     let decisions = DecisionLogRules.transition(
       from: old, to: next, event: event, effects: effects, leftRestGeofence: leftRestGeofence,
       maxSpeed: sessionMaxSpeed, shortTrip: shortTrip, config: reducer.config, now: now)
     // `apply` notes the written trip and park; a trip that begins after a short stop follows them.
-    let splitting = effects.isShortStopSplit
     if !splitting { note(decisions, now: now) }
-    let parkGeofenceSet = apply(effects, now: now)
+    let parkGeofenceSet = apply(effects, parkElevation: elevation, now: now)
     if splitting { note(decisions, now: now) }
     // The GPS session is over (trip ended or never confirmed): its devices are written.
     if !state.isGPSState {
@@ -874,9 +888,10 @@ public final class DetectionEngine: @unchecked Sendable {
 
   // MARK: Effects
 
-  /// Returns whether the park geofence was moved to a new park.
+  /// Returns whether the park geofence was moved to a new park. `parkElevation`: measured height
+  /// of the park in `effects`, noted only if that park is written now.
   @discardableResult
-  private func apply(_ effects: [Effect], now: Date) -> Bool {
+  private func apply(_ effects: [Effect], parkElevation elevation: Double? = nil, now: Date) -> Bool {
     dispatchPrecondition(condition: .onQueue(queue))
     var parkGeofenceSet = false
     // endTrip and saveParking come together (reducer: stopGPS, endTrip, saveParking,
@@ -903,8 +918,12 @@ public final class DetectionEngine: @unchecked Sendable {
       switch effect {
       case .startGPS:
         sessionStationary = false
+        parkElevation.reset()
+        altimeter.start()
         onMain { $0.startGPS() }
       case .stopGPS:
+        altimeter.stop()
+        parkElevation.reset()
         onMain { $0.stopGPS() }
       case let .beginTrip(startedAt, startPoint):
         pendingTripStart = nil
@@ -1005,6 +1024,7 @@ public final class DetectionEngine: @unchecked Sendable {
             point.confidence, unlinked: closedTripStatus == .uncertain, outcome: outcome,
             accuracy: point.location.accuracy)
           note(result.logCode, value: result.logValue, at: now)
+          if outcome.wasWritten, let elevation { note(.parkElevation, value: elevation, at: now) }
           log.info("parking \(outcome.rawValue, privacy: .public)")
           // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
           // not for a short-stop split (the next trip began in the same list).
@@ -1038,10 +1058,10 @@ public final class DetectionEngine: @unchecked Sendable {
       case .clearGeofence:
         onMain { $0.clearGeofence() }
       case let .startAltimeter(since):
-        altimeter.start()
+        altimeter.startReporting()
         pedometer.start(from: since)
       case .stopAltimeter:
-        altimeter.stop()
+        altimeter.stopReporting()
         pedometer.stop()
       }
     }
@@ -1226,8 +1246,9 @@ public final class DetectionEngine: @unchecked Sendable {
       self.shortTrip.reset()
       if !self.saveMissedTripLedger(MissedTripLedger(mark: Date())) { stateFileFailed = true }
       if old.isGPSState { self.onMain { $0.stopGPS() } }
-      self.altimeter.stop() // no-op unless it was MAYBE_PARKED
-      self.pedometer.stop()
+      self.altimeter.stop() // no-op unless it was a GPS state
+      self.parkElevation.reset()
+      self.pedometer.stop() // no-op unless it was MAYBE_PARKED
 
       // 2. Database.
       do { try self.store.deleteAllHistory() } catch { databaseFailed = true }
@@ -1441,6 +1462,25 @@ public final class DetectionEngine: @unchecked Sendable {
     if state != old {
       // Forced: PARKED → PARKED with another point must still be persisted (state.json).
       didUpdateState(from: old, cause: "manualEdit", now: now, forceNotify: true)
+    }
+  }
+
+  /// "Otopark notu": on the engine queue, ordered with every other store write. Neither the state
+  /// nor a geofence changes. `completion` runs on that queue. Logs the outcome only, never the
+  /// text or the id.
+  public func setParkingNote(
+    parkingID: Int64, note text: String?, completion: @escaping @Sendable (Result<Void, Error>) -> Void
+  ) {
+    queue.async {
+      let result = Result<Void, Error> { try self.store.setParkingNote(parkingID: parkingID, note: text) }
+      switch result {
+      case .success:
+        self.log.info("park note: ok")
+      case let .failure(error):
+        let reason = (error as? ParkingNoteError)?.rawValue ?? Self.storeErrorName(error)
+        self.log.info("park note refused (\(reason, privacy: .public))")
+      }
+      completion(result)
     }
   }
 
