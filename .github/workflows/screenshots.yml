@@ -103,9 +103,14 @@ jobs:
               xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen "$4" "${LANG_ARGS[@]}"
             fi
             sleep 8
+            if [ "${CLOCK:-}" = "real" ]; then xcrun simctl status_bar "$UDID" override --time "$(date +%H:%M)"; sleep 1; fi
             xcrun simctl io "$UDID" screenshot "$DIR/$1.png"
           }
           if [ "$STORE" = "true" ]; then
+            # The sample trips are relative to now: the status bar must show the real time.
+            CLOCK=real
+            # iOS shows its own welcome notifications in the first minutes after boot.
+            sleep 240
             LANGS=("$APP_LANG")
             if [ "$APP_LANG" = "all" ]; then LANGS=(tr en de fr es it pt-BR ar ja zh-Hans); fi
             for L in "${LANGS[@]}"; do

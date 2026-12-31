@@ -463,15 +463,20 @@ export function InfoRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** The one main action of a screen. */
+/**
+ * The one main action of a screen. The icon has its own colour: in a list row it would take the
+ * accent tint and disappear on the accent-filled button.
+ */
 export function PrimaryButton({ label, iconName, onPress }: { label: string; iconName?: IconName; onPress: () => void }) {
   return (
     <Button
-      label={label}
-      systemImage={iconName ? icon[iconName] : undefined}
+      label={iconName ? undefined : label}
       onPress={onPress}
-      modifiers={[buttonStyle('borderedProminent'), controlSize('large'), tint(color.accent)]}
-    />
+      modifiers={[buttonStyle('borderedProminent'), controlSize('large'), tint(color.accent)]}>
+      {iconName ? (
+        <Label title={label} icon={<Image systemName={icon[iconName]} modifiers={[foregroundStyle(color.onAccent)]} />} />
+      ) : undefined}
+    </Button>
   );
 }
 

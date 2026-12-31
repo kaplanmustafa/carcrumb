@@ -28,6 +28,8 @@ const system = (name: 'systemIndigo' | 'systemGreen' | 'systemBlue' | 'systemOra
 export const color = {
   /** Brand accent: buttons, selected states, the car pin. */
   accent: system('systemIndigo'),
+  /** Icon on a button filled with the accent. */
+  onAccent: 'white',
   text: {
     primary: { type: 'hierarchical', style: 'primary' },
     secondary: { type: 'hierarchical', style: 'secondary' },

@@ -59,6 +59,22 @@ describe('trip navigation values', () => {
 });
 
 describe('cameraForRoute', () => {
+  it.each([
+    ['north-south', 0.0221, 0.0153],
+    ['east-west', 0.004, 0.05],
+  ])('%s: the whole route fits a 360 x 320 pt map, with room for the pins', (_name, lat, lon) => {
+    const cam = cameraForRoute([
+      { latitude: 41.0, longitude: -40.0 },
+      { latitude: 41.0 + lat, longitude: -40.0 + lon },
+    ])!;
+    const pointsPerLon = 360 / (360 / 2 ** cam.zoom);
+    const width = lon * pointsPerLon;
+    const height = (lat * pointsPerLon) / Math.cos((41 * Math.PI) / 180);
+    expect(width).toBeLessThan(360 * 0.75);
+    expect(height).toBeLessThan(320 * 0.75);
+    expect(Math.max(width / 360, height / 320)).toBeGreaterThan(0.6); // not needlessly far away
+  });
+
   it('returns null without valid points', () => {
     expect(cameraForRoute([])).toBeNull();
     expect(cameraForRoute([{ latitude: Number.NaN, longitude: 0 }])).toBeNull();

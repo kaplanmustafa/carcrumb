@@ -138,7 +138,7 @@ The app follows the device language (10 languages; English if the device languag
 ## Ekran görüntüleri
 
 - Zorunlu boyut: 6,9 inç iPhone (1320 × 2868). Apple daha küçük ekranlar için bunu ölçekler. iPad yok (`supportsTablet: false`).
-- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli, **language** seçili (`all`: 10 dilin hepsi tek çalıştırmada, her dil kendi klasöründe). iPhone Pro Max simülatöründe, saat 9:41, tam pil.
+- Üretim: GitHub Actions → **Screenshots** → Run workflow → **store** işaretli, **language** seçili (`all`: 10 dilin hepsi tek çalıştırmada, her dil kendi klasöründe). iPhone Pro Max simülatöründe, tam pil; saat çekim anının saatidir (örnek yolculuklar ona göre). Göndermeden önce her görüntüye bak: iOS'un kendi bildirimi araya girebilir.
 - Set: `store-1-home-parked`, `store-2-history`, `store-3-trip`, `store-4-home-dark`, `store-5-home-off` (konumsuz mod), `store-6-always`.
 - Ekran Pro Max değilse (1320 piksel genişlik tutmazsa) iş akışı hata verir.
 - Veriler uydurmadır (`src/features/preview/DesignPreview.tsx`). Rota ekranı (`store-trip`) kullanıcı kararıyla (21 Aralık 2026) İzmir Kordon boyunca uydurma bir rota, ana ekran (`store-home`) da o rotanın bittiği yerde uydurma bir park gösterir; bu yalnızca mağaza önizlemesidir, gerçek veri değildir ve `fixtures/traces` sentetik kutu kuralını etkilemez.
