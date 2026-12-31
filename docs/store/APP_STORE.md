@@ -46,9 +46,10 @@ Arabanı nereye park ettiğini bir daha unutma. CarCrumb yolculuklarını ve par
 Arabanı nereye park ettiğini unutma. CarCrumb, sürdüğünü ve park ettiğini kendiliğinden anlar; sen telefonu cebinden çıkarmadan yolculuklarını ve park yerini kaydeder. Ek donanım gerekmez.
 
 ARABAM NEREDE?
-• Park yerin haritada; tek dokunuşla Apple Haritalar'da yürüyüş rotası.
+• Park yerin haritada; tek dokunuşla Apple Haritalar ya da Google Haritalar'da yürüyüş rotası.
 • Kapalı otoparkta GPS zayıf olsa da araçtan inip yürüdüğünü anlar.
 • Park yanlışsa haritada düzeltebilir ya da elle işaretleyebilirsin.
+• Park yerine kat, kolon ya da yer numarası gibi kısa bir not ekleyebilirsin.
 
 YOLCULUK GEÇMİŞİ
 • Her yolculuğun saati, süresi, mesafesi ve haritada rotası.
@@ -58,7 +59,8 @@ YOLCULUK GEÇMİŞİ
 GİZLİLİK ÖNCE
 • Hesap yok, sunucu yok, reklam yok, izleme yok.
 • Yolculuk, rota ve park verilerin yalnızca iPhone'unda saklanır ve yedeğe bile gitmez.
-• Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tek dokunuşla tüm geçmişi silebilirsin.
+• Rota saklama süresini sen seçersin (3 ay, 12 ay ya da süresiz); tüm geçmişi silebilirsin.
+• Yol tarifi açtığında park yerin seçtiğin harita uygulamasına aktarılır.
 
 PARK BİLDİRİMİ
 • Park yerin kaydedilince kısa bir bildirim gelir; kilit ekranında adres ya da konum göstermez.
@@ -121,7 +123,9 @@ Without location permission the app still works: manual parking pin, manual trip
 
 Motion & Fitness is used to tell driving from walking, and step count / barometric pressure to detect walking away and floor changes in parking garages. Motion history of at most the last 7 days is read on the device to add drives the app missed (this search never covers time before the first launch); they are listed as "Recovered", without a route or location. Up to the last 2 hours are also read to find when a detected trip really started and to record very short trips (1-2 min) that end before GPS confirms driving; these have no route, only an estimated parking spot.
 
-All data stays on the device. There is no server, analytics or tracking.
+The user can add a short free-text note to a parking spot (e.g. level or space number). A note typed while the parking is still being confirmed waits with the current trip and is deleted if the drive goes on or no spot is saved.
+
+All data stays on the device. There is no server, analytics or tracking. When the user taps the directions button, the parking spot is opened in Apple Maps (default) or, if chosen in Settings, in Google Maps through its public link; the app contains no Google code.
 
 A Diagnostics screen shows a short on-device list of recent detection decisions (time, fixed event type and up to two measured numbers; no locations, kept for 7 days, no export). It also offers an opt-in, on-device sensor log that only the user can export via the share sheet.
 
@@ -165,4 +169,5 @@ cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 - [ ] Saha testinden sonra açıklamadaki park algılama iddiaları teyit edildi (kat değişimi saha verisiyle doğrulanırsa açıklamaya eklenir; CarPlay adaptörünün görünüp görünmediği).
 - [ ] Anahtar kelimeler 97/100 bayt (Türkçe harfler 2 bayt); ekleme yaparken taşmasın.
 - [ ] İlk TestFlight yüklemesinden sonra ITMS-91053 (privacy manifest eksik API nedeni) uyarısı yok; GRDB'nin manifesti IPA'da.
+- [ ] Ekran görüntüleri yeniden üretildi (ana ekrana park notu satırı eklendi).
 - [ ] Sürüm numarası: `app.json` `version` 1.0.0.
