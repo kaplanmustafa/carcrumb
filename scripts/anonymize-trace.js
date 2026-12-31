@@ -26,7 +26,7 @@
  *   `deviceName` fields are deleted the same way.
  * - Heights: `relativeMeters` of `altitude` events starts from 0 at every stop (the raw zero is
  *   the start of the drive, so it would tell the height between two real places). Differences
- *   within a stop, all the state machine uses, stay.
+ *   within a stop, all the state machine uses, stay. `altitudeBaseline` (restored state) is deleted.
  * - Everything else (speed, accuracy, motion activity, car link, port types;
  *   `locationSignal` events with `degraded`: GPS unavailable / accuracy limited; `steps` events
  *   with `count`: CMPedometer step count since it started; `pedometerAvailability` events with
@@ -144,6 +144,7 @@ function rewrite(value, transform, timeShift, hashDevice) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (NAME_KEYS.has(k)) continue; // device names: deleted
+    if (k === 'altitudeBaseline') continue; // restored state: raw height; optional, cleared by the app too
     if (k === 'uid') {
       out[k] = typeof v === 'string' ? hashDevice(v) : 'dev-unknown';
       continue;

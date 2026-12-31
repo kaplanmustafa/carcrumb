@@ -159,6 +159,12 @@ describe('anonymize-trace: altitude events (21 Dec 2026)', () => {
   });
 });
 
+it('anonymize-trace deletes the raw height of a restored state', () => {
+  const line = JSON.stringify({ restore: { stopEvidence: { altitudeBaseline: -41.5, floorChanged: false } }, t: T0 });
+  const [out] = anonymizeLines([line], () => 0.5, Buffer.from('s')).lines.map((l) => JSON.parse(l));
+  expect(out.restore).toEqual({ stopEvidence: { floorChanged: false } });
+});
+
 describe('anonymize-trace: audio route records (Bluetooth device names / ids)', () => {
   const route = (ports: object[], t: number) =>
     JSON.stringify({ route: { carLink: false, knownCarConnected: false, ports, reason: 'change' }, t });
