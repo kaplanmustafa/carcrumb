@@ -1,0 +1,67 @@
+# TestFlight build on a GitHub Mac instead of Expo's (DECISIONS "Derleme", 31 Dec 2026).
+# Standard runners are free for public repositories, and a local EAS build runs on this machine,
+# not on Expo's: the 15 iOS builds a month of the free plan are not used.
+# Signing files and the App Store Connect key stay on EAS; this job fetches them with EXPO_TOKEN.
+#
+# Manual only, and only for main. Uploading needs the user's approval (docs/store/APP_STORE.md).
+# The repository is public, so are the logs and artifacts: the .ipa is never uploaded as an
+# artifact, and account ids are masked in the log.
+name: TestFlight
+
+on:
+  workflow_dispatch:
+    inputs:
+      submit:
+        description: Send the build to TestFlight (off = only check that it builds)
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+jobs:
+  testflight:
+    name: Build and send to TestFlight
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 90
+    env:
+      # Pinned: this tool gets the token.
+      EAS_CLI: eas-cli@28.5.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: lts/*
+      - name: EXPO_TOKEN is set
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then echo "Add the repository secret EXPO_TOKEN (docs/store/APP_STORE.md)"; exit 1; fi
+      - name: Select newest Xcode 26+
+        run: ./.github/scripts/select-xcode.sh
+      - run: npm ci
+      - name: Build
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -o pipefail
+          npx --yes "$EAS_CLI" build -p ios --profile production --local --non-interactive \
+            --freeze-credentials --output "$RUNNER_TEMP/carcrumb.ipa" 2>&1 \
+            | perl -pe '$| = 1; s/\b(?=[A-Z0-9]*[0-9])[A-Z0-9]{10}\b/***/g'
+          test -s "$RUNNER_TEMP/carcrumb.ipa"
+      - name: Send to TestFlight
+        if: inputs.submit
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          set -o pipefail
+          npx --yes "$EAS_CLI" submit -p ios --profile production --path "$RUNNER_TEMP/carcrumb.ipa" \
+            --non-interactive --wait 2>&1 \
+            | perl -pe '$| = 1; s/\b(?=[A-Z0-9]*[0-9])[A-Z0-9]{10}\b/***/g'

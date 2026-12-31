@@ -148,6 +148,7 @@ cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb: Arabam Nerede", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir. (22 Aralık 2026: oluşturuldu, Apple ID 6850788598.)
 2. **Ben:** `eas.json` → `submit.production.ios.ascAppId` alanına bu sayı yazılır.
 3. **Onayla:** `eas build -p ios --profile production` (EAS ücretsiz planının aylık derleme kotasından düşer; ücret yok).
+   Sonraki derlemeler (31 Aralık 2026) kotayı kullanmaz: GitHub → Actions → **TestFlight** → Run workflow (`main`); derler ve gönderir. Bir kereye mahsus `EXPO_TOKEN` gerekir: expo.dev → carcrumb → Access tokens'ta **Developer** rolünde bir robot kullanıcı ve anahtarı oluştur, GitHub → Settings → Secrets and variables → Actions'a `EXPO_TOKEN` adıyla ekle. Anahtar yalnızca buraya yazılır; repoya, sohbete ya da dosyaya konmaz. GitHub'da Mac bulunamazsa 3. ve 4. adım yedektir.
 4. **Onayla (gönderim):** `eas submit -p ios --latest`. İlk seferde EAS bir App Store Connect API anahtarı oluşturmak için Apple girişini ister; giriş kullanıcıda.
 5. Yükleme işlenince (10–30 dk) App Store Connect → TestFlight → **Dahili test**: kullanıcı kendini test edici olarak ekler; iPhone'a TestFlight uygulamasından kurulur. Dahili test Apple incelemesi gerektirmez.
 6. Harici test (başkaları) için Beta App Review gerekir: yukarıdaki inceleme notları ve gizlilik URL'si hazır olmalı.
