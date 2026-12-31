@@ -54,6 +54,17 @@ final class DecisionLogTests: XCTestCase {
     XCTAssertEqual(try JSONDecoder().decode(DecisionLogEntry.self, from: json).value, 180)
   }
 
+  func testParkNumbersAreWholeMetres() {
+    func value(_ code: DecisionLogCode, _ meters: Double) -> Double? {
+      DecisionLogEntry(at: Self.t0, code: code, value: meters).value
+    }
+    for code in [DecisionLogCode.parkSavedHigh, .parkSavedLow, .parkSavedUnlinked] {
+      XCTAssertEqual(value(code, 4.2), 5, "never better than it was")
+    }
+    XCTAssertEqual(value(.parkSetManually, 14.4), 14)
+    XCTAssertEqual(value(.parkSetManually, 0.3), 0)
+  }
+
   func testNonFiniteNumbersAreDropped() {
     let entry = DecisionLogEntry(at: Self.t0, code: .driveNotConfirmed, value: .infinity, limit: .nan)
     XCTAssertNil(entry.value)

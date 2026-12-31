@@ -128,6 +128,45 @@ enum ManualEditScenarios {
     XCTAssertEqual(try store.recentParkings().count, ParkingPolicy.keepCount, file: file, line: line)
   }
 
+  /// "Karar günlüğü": metres between the automatic park and the user's pin. 0.0001° N = 11.1 m.
+  static func manualParkReportsTheCorrection(_ make: () throws -> DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
+    func pin(_ store: DetectionStore, lat: Double, at: TimeInterval = 1000) throws -> Double? {
+      try store.setManualParking(latitude: lat, longitude: -39.99, now: StoreFixtures.date(at)).correctedMeters
+    }
+    let store = try make()
+    XCTAssertNil(try pin(store, lat: 41.02), "no park before", file: file, line: line)
+    try F.trip(store, at: 2000, park: (.high, 41.02))
+    XCTAssertEqual(try XCTUnwrap(try pin(store, lat: 41.0201, at: 3000), file: file, line: line), 11.1, accuracy: 0.1, file: file, line: line)
+    XCTAssertNil(try pin(store, lat: 41.0202, at: 3100), "the old park is the user's own", file: file, line: line)
+
+    let far = try make()
+    try F.trip(far, at: 0, park: (.high, 41.02))
+    XCTAssertNil(try pin(far, lat: 41.03), "1.1 km: another place", file: file, line: line)
+    let limit = try make()
+    try F.trip(limit, at: 0, park: (.high, 41.02))
+    XCTAssertNotNil(try pin(limit, lat: 41.0244), "489 m", file: file, line: line)
+    let beyond = try make()
+    try F.trip(beyond, at: 0, park: (.high, 41.02))
+    XCTAssertNil(try pin(beyond, lat: 41.0246), "512 m", file: file, line: line)
+
+    // The newest trip's own park was missed: the old park is an earlier trip's.
+    for status in [TripStatus.confirmed, .uncertain] {
+      let missing = try make()
+      try F.trip(missing, at: 0, park: (.high, 41.02))
+      try F.trip(missing, at: 2000, status: status)
+      XCTAssertNil(try pin(missing, lat: 41.0201, at: 3000), "\(status)", file: file, line: line)
+    }
+
+    // After 12 h the pin is attached to no trip, but it still corrects the same park.
+    let late = try make()
+    try F.trip(late, at: 0, park: (.high, 41.02))
+    XCTAssertNotNil(try pin(late, lat: 41.0201, at: 13 * 3600), file: file, line: line)
+
+    let unlinked = try make()
+    try F.trip(unlinked, at: 0, status: .uncertain, park: (.low, 41.02))
+    XCTAssertEqual(try XCTUnwrap(try pin(unlinked, lat: 41.0201), file: file, line: line), 11.1, accuracy: 0.1, file: file, line: line)
+  }
+
   static func manualParkTripChoiceAndRefusals(_ store: DetectionStore, file: StaticString = #filePath, line: UInt = #line) throws {
     // No trip at all: stored without trip.
     let none = try store.setManualParking(latitude: 41.01, longitude: -40.01, now: StoreFixtures.date(100))
@@ -380,6 +419,7 @@ enum ManualEditScenarios {
     try confirmRefusals(make())
     try manualParkReplacesTripParkAndWins(make())
     try manualParkTripChoiceAndRefusals(make())
+    try manualParkReportsTheCorrection(make)
     try deleteTripRemovesEverythingAndCurrentFallsBack(make())
     try splitMovesPointsDistanceAndPark(make())
     try splitRefusals(make())
@@ -408,6 +448,7 @@ final class GRDBManualEditTests: TemporaryDirectoryTestCase {
   func testUnconfirmDeletesParkAndCurrentFallsBack() throws { try ManualEditScenarios.unconfirmDeletesParkAndCurrentFallsBack(fresh()) }
   func testConfirmRefusals() throws { try ManualEditScenarios.confirmRefusals(fresh()) }
   func testManualParkReplacesTripParkAndWins() throws { try ManualEditScenarios.manualParkReplacesTripParkAndWins(fresh()) }
+  func testManualParkReportsTheCorrection() throws { try ManualEditScenarios.manualParkReportsTheCorrection(fresh) }
   func testManualParkTripChoiceAndRefusals() throws { try ManualEditScenarios.manualParkTripChoiceAndRefusals(fresh()) }
   func testDeleteTrip() throws { try ManualEditScenarios.deleteTripRemovesEverythingAndCurrentFallsBack(fresh()) }
   func testSplit() throws { try ManualEditScenarios.splitMovesPointsDistanceAndPark(fresh()) }

@@ -55,6 +55,19 @@ describe('decisionRows', () => {
     expect(detail(entry('tripsRecovered', 2))).toBe('Bugün 16:03 · Sayı: 2');
   });
 
+  it('shows the GPS error of a saved park and how far a correction moved it, in whole metres', () => {
+    for (const code of ['parkSavedHigh', 'parkSavedLow', 'parkSavedUnlinked'] as const) {
+      expect(detail(entry(code, 8))).toBe('Bugün 16:03 · GPS hata payı ±8 m');
+      expect(detail(entry(code))).toBe('Bugün 16:03');
+    }
+    expect(decisionRows([entry('parkSetManually', 14)], NOW)[0]).toMatchObject({
+      title: 'Park yeri elle ayarlandı',
+      detail: 'Bugün 16:03 · Otomatik yerden 14 m uzakta',
+    });
+    expect(detail(entry('parkSetManually', 0))).toContain('0 m');
+    expect(detail(entry('parkSetManually'))).toBe('Bugün 16:03');
+  });
+
   it('shows only the time without numbers (also for a measured code with a missing one)', () => {
     expect(detail(entry('drivingStarted'))).toBe('Bugün 16:03');
     expect(detail(entry('shortTripTooClose', null, 250))).toBe('Bugün 16:03');

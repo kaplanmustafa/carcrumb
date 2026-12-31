@@ -354,11 +354,14 @@ export type DecisionLogCode =
   | 'drivingResumed'
   | 'tripSavedConfirmed'
   | 'tripSavedUncertain'
+  /** parkSaved…: value: GPS error of the chosen fix, whole metres; null when unknown. */
   | 'parkSavedHigh'
   | 'parkSavedLow'
   /** Low park of a trip without car link ("Olası park"). */
   | 'parkSavedUnlinked'
   | 'parkNotSaved'
+  /** The user set the spot on the map. value: metres from the automatic one; null without one near. */
+  | 'parkSetManually'
   | 'shortTripRecorded'
   /** Why the very short trip rule wrote nothing at the timeout (one per timeout). */
   | 'shortTripNoPark'
