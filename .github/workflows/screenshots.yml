@@ -109,7 +109,9 @@ jobs:
           if [ "$STORE" = "true" ]; then
             # The sample trips are relative to now: the status bar must show the real time.
             CLOCK=real
-            # iOS shows its own welcome notifications in the first minutes after boot.
+            # The first launch after install is slow: open the app once, or the first picture is the
+            # splash screen. iOS also shows its own welcome notifications in the first minutes.
+            xcrun simctl launch "$UDID" "$BUNDLE_ID" -previewScreen store-home
             sleep 240
             LANGS=("$APP_LANG")
             if [ "$APP_LANG" = "all" ]; then LANGS=(tr en de fr es it pt-BR ar ja zh-Hans); fi
