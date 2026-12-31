@@ -148,6 +148,17 @@ enum StoreSchema {
         """)
     }
 
+    migrator.registerMigration("v6_parking_note") { db in
+      // docs/DECISIONS.md "Otopark notu": the user's own text for a park (`ParkingNote`). NULL:
+      // no note, as for every existing row. SQLite length() counts code points like
+      // `ParkingNote.maxLength`. Free text: only in this file, never logged. Lives and dies
+      // with the park row (delete, prune, "Geçmişi sil"); a split moves it with the row.
+      try db.execute(sql: """
+        ALTER TABLE parkings ADD COLUMN note TEXT
+          CHECK (note IS NULL OR length(note) BETWEEN 1 AND 80);
+        """)
+    }
+
     return migrator
   }
 }

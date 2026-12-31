@@ -110,6 +110,7 @@ export const icon = {
   merge: 'arrow.triangle.merge',
   edit: 'mappin.and.ellipse',
   confirm: 'checkmark.circle.fill',
+  parkNote: 'square.and.pencil',
   addTrip: 'plus.circle.fill',
   record: 'record.circle',
   notification: 'bell.badge.fill',

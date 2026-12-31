@@ -74,6 +74,7 @@ function park(id: number, confidence: ParkingRecord['confidence'], parkedAt: num
     parkedAt,
     source: 'auto',
     unlinked: false,
+    note: confidence === 'high' ? t('parkNote.placeholder') : null,
   };
 }
 

@@ -85,6 +85,7 @@ const park = (id: number, confidence: ParkingRecord['confidence'], parkedAt = id
   parkedAt,
   source: 'auto',
   unlinked: false,
+  note: null,
 });
 
 const confirmedTrip: TripRecord = { id: 1, startedAt: 0, endedAt: 1, status: 'confirmed', distanceMeters: null, source: 'auto' };
@@ -210,7 +211,7 @@ describe('HomeScreen sections', () => {
         return { onPathChange, rows: els.filter((e) => nameOf(e) === 'NavRow').map((e) => e.props.value) };
       };
       expect(open([]).onPathChange).toHaveBeenCalledWith([PARK_MAP]);
-      expect(open([]).rows).toEqual(['history']);
+      expect(open([]).rows).toEqual(['parknote:1', 'history']);
       expect(open([PARK_MAP]).onPathChange).not.toHaveBeenCalled();
     });
 
@@ -360,7 +361,7 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
   });
 
   it('with a park that has no full-screen map the row corrects it', () => {
-    expect(rowsOf(base({ parking: park(1, 'high') }), 'Aracın')).toEqual(['Park yerini düzelt']);
+    expect(rowsOf(base({ parking: park(1, 'high') }), 'Aracın')).toEqual(['Not ekle', 'Park yerini düzelt']);
   });
 
   it('location off: both tools up front in "Elle kaydet", not repeated below', () => {
@@ -377,6 +378,25 @@ describe('konumsuz mod tools (DECISIONS "Konumsuz mod araçları")', () => {
     const els = flatten(HomeScreen({ data, actions: makeActions(), navigation: { ...navigation, parkMapValue: PARK_MAP } }));
     expect(els.filter((e) => nameOf(e) === 'NavRow' && e.props.value === 'fixpark')).toHaveLength(1);
     expect(rowsOf(data, 'Elle kaydet')).toContain('Park yerini düzelt');
+  });
+
+  it('the note of the current park is a row under "Aracıma git"; an older park only shows its note', () => {
+    const current = { ...park(3, 'high'), note: null as string | null };
+    const older = { ...park(2, 'high'), note: 'eski not' };
+    const noteRow = (note: string | null) => {
+      const data = base({ parking: { ...current, note }, recentParkings: [{ ...current, note }, older] });
+      const els = flatten(HomeScreen({ data, actions: makeActions(), navigation }));
+      const row = els.find((e) => nameOf(e) === 'NavRow' && e.props.value === 'parknote:3')!;
+      return { label: flatten(row.props.children)[0].props.title, texts: els.filter((e) => nameOf(e) === 'Txt').map((e) => e.props.children), els };
+    };
+    expect(noteRow(null).label).toBe('Not ekle');
+    expect(noteRow('B2, mavi kolon').label).toBe('B2, mavi kolon');
+    expect(noteRow(null).els.some((e) => e.props.value === 'parknote:2')).toBe(false);
+    // Until the new park is written the card still shows the previous one.
+    const hasRow = (state: HomeData['state']) =>
+      flatten(HomeScreen({ data: base({ state, parking: current }), actions: makeActions(), navigation })).some((e) => e.props.value === 'parknote:3');
+    expect((['IDLE', 'PARKED', 'MAYBE_DRIVING', 'DRIVING', 'MAYBE_PARKED'] as const).map(hasRow)).toEqual([true, true, true, false, false]);
+    expect(flatten(HomeScreen({ data: base(), actions: makeActions(), navigation })).some((e) => String(e.props.value).startsWith('parknote'))).toBe(false);
   });
 
   it('the three latest trips link to their pages, before "Tüm yolculuklar"', () => {

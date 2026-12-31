@@ -37,7 +37,8 @@ public protocol DetectionStore: AnyObject {
   /// row cannot be resolved at replay (buffered trip evicted or failed), its (unlinked) park is
   /// dropped, never written without trip (it would then count as a linked park).
   func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64
-  /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome.
+  /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome. When it replaces
+  /// the automatic park of the same trip, that park's note moves to the new row ("Otopark notu").
   @discardableResult
   func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome
   /// Called for every park whose `saveParking` was deferred (threw `.unavailable`) when the
@@ -139,6 +140,7 @@ public protocol DetectionStore: AnyObject {
   ///   confirmed and the newest in list order (`notNewestTrip`); no time window
   ///   (`ManualEdits.manualParkingTrip(requested:newest:)`).
   /// `ParkingPolicy` applies (rule 5 + keep last 3). Coordinates are validated first.
+  /// A pin that corrects the same park takes over its note (`ManualEdits.carriedNote`).
   @discardableResult
   func setManualParking(latitude: Double, longitude: Double, tripID: Int64?, now: Date) throws -> ManualEditResult
   /// "Yolculuk ekle" (docs/DECISIONS.md "Konumsuz mod araçları"): writes a closed, confirmed
@@ -170,6 +172,11 @@ public protocol DetectionStore: AnyObject {
   /// `tripID` of the result: the merged (later) trip's id.
   @discardableResult
   func mergeTrips(_ firstID: Int64, _ secondID: Int64) throws -> ManualEditResult
+
+  /// "Otopark notu": sets the park's note after `ParkingNote.normalize`; nil or empty removes
+  /// it. Throws `ParkingNoteError` (`tooLong` before the park is looked up, `parkingNotFound`).
+  /// Not buffered. The replaced text is removed from the WAL too. Never log the note.
+  func setParkingNote(parkingID: Int64, note: String?) throws
 
   /// History deletion, store part (docs/DECISIONS.md, "Geçmişi silme kontrol listesi"):
   /// all history rows (route points and Bluetooth sightings included), then `VACUUM`, then WAL
@@ -304,14 +311,18 @@ public struct StoredParking: Equatable, Codable, Sendable {
   /// ("Bu benim aracımdı") clears it. The newest park owns the park geofence, also an
   /// unlinked one, then as a wake source only (22 Dec 2026, `ParkingPolicy.geofenceParking`).
   public var unlinked: Bool
+  /// The user's own text ("Otopark notu", `ParkingNote`); nil: none. Schema v6. Never log it.
+  public var note: String?
 
   // Column names (SQL) differ only for the trip reference. `unlinked` is a computed column
   // of the read query (`GRDBDetectionStore.parkingColumns`).
   enum CodingKeys: String, CodingKey {
-    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt, source, unlinked
+    case id, tripID = "tripId", latitude, longitude, accuracy, confidence, parkedAt, fixAt, source, unlinked, note
   }
 
-  public init(id: Int64, tripID: Int64?, point: ParkPoint, source: ParkingSource = .auto, unlinked: Bool = false) {
+  public init(
+    id: Int64, tripID: Int64?, point: ParkPoint, source: ParkingSource = .auto, unlinked: Bool = false, note: String? = nil
+  ) {
     self.id = id
     self.tripID = tripID
     self.latitude = point.location.latitude
@@ -322,10 +333,11 @@ public struct StoredParking: Equatable, Codable, Sendable {
     self.fixAt = point.location.timestamp
     self.source = source
     self.unlinked = unlinked
+    self.note = note
   }
 
   /// `source` is optional when decoding (a row read without the v3 column is `auto`);
-  /// `unlinked` too (absent / NULL = false, e.g. a park without trip).
+  /// `unlinked` too (absent / NULL = false, e.g. a park without trip), and `note` (v6 column).
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(Int64.self, forKey: .id)
@@ -338,6 +350,7 @@ public struct StoredParking: Equatable, Codable, Sendable {
     fixAt = try c.decode(Date.self, forKey: .fixAt)
     source = try c.decodeIfPresent(ParkingSource.self, forKey: .source) ?? .auto
     unlinked = try c.decodeIfPresent(Bool.self, forKey: .unlinked) ?? false
+    note = try c.decodeIfPresent(String.self, forKey: .note)
   }
 }
 
@@ -452,7 +465,11 @@ public final class InMemoryDetectionStore: DetectionStore {
     writeParking(point, tripID: tripID, source: .auto)
   }
 
-  private func writeParking(_ point: ParkPoint, tripID: Int64?, source: ParkingSource) -> ParkingWriteOutcome {
+  /// `pinNote`: note of a manual pin (`ManualEdits.carriedNote`).
+  private func writeParking(
+    _ point: ParkPoint, tripID: Int64?, source: ParkingSource, pinNote: String? = nil
+  ) -> ParkingWriteOutcome {
+    var note = pinNote
     // An unknown trip id is stored as "no trip" (same as the SQLite foreign key handling).
     let trip = tripID.flatMap { id in tripRows.first { $0.id == id } }
     let tripID = trip?.id
@@ -466,13 +483,14 @@ public final class InMemoryDetectionStore: DetectionStore {
     case let .replace(existingID):
       // Re-inserted: the replacement is the newest write.
       parkingRows.removeAll { $0.id == existingID }
+      if source == .auto { note = sameTrip?.note } // the same park event, written again
       outcome = .replaced
     case .insert:
       outcome = .inserted
     }
     let newID = nextParkingID
     nextParkingID += 1
-    parkingRows.append(StoredParking(id: newID, tripID: tripID, point: point, source: source))
+    parkingRows.append(StoredParking(id: newID, tripID: tripID, point: point, source: source, note: note))
     prune()
     return parkingRows.contains { $0.id == newID } ? outcome : .notKept
   }
@@ -700,7 +718,11 @@ public final class InMemoryDetectionStore: DetectionStore {
     }
     let before = try parks()
     let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
-    _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
+    let note = ManualEdits.carriedNote(from: before.geofence, to: point, newest: newest)
+    if note != nil, let old = before.geofence, let i = parkingRows.firstIndex(where: { $0.id == old.id }) {
+      parkingRows[i].note = nil // moved, not copied: the old row may stay as an alternative
+    }
+    _ = writeParking(point, tripID: tripID, source: .manual, pinNote: note) // always written (high, manual)
     var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
     result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
     return result
@@ -812,6 +834,12 @@ public final class InMemoryDetectionStore: DetectionStore {
     tripDevices[earlier.id] = nil
     tripRows.removeAll { $0.id == earlier.id }
     return .make(tripID: later.id, before: before, after: try parks())
+  }
+
+  public func setParkingNote(parkingID: Int64, note: String?) throws {
+    let text = try ParkingNote.normalize(note)
+    guard let i = parkingRows.firstIndex(where: { $0.id == parkingID }) else { throw ParkingNoteError.parkingNotFound }
+    parkingRows[i].note = text
   }
 
   /// Rule 4 (`ParkingPolicy.keptIDs`).

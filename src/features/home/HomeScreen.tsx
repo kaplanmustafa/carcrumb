@@ -21,6 +21,7 @@ import {
 import { ParkMap } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { statePresentation } from '../detection/presentation';
+import { noteLocked, parkNoteValue } from '../parking/note';
 import { confidenceHint, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import { cameraForRoute } from '../trips/camera';
@@ -167,6 +168,11 @@ export function HomeScreen({
               tone={park.confidence === 'high' ? 'parked' : 'pending'}
             />
             <PrimaryButton label={t('home.park.directions')} iconName="directions" onPress={() => actions.onDirections(park)} />
+            {navigation && !noteLocked(data.state) ? (
+              <NavRow value={parkNoteValue(park.id)}>
+                <NavLabel title={park.note ?? t('parkNote.add')} iconName="parkNote" />
+              </NavRow>
+            ) : null}
             {/* "Park yerini düzelt" is on the full-screen map; here only if that cannot open. */}
             {locationOff || (parkCamera && navigation?.parkMapValue) ? null : parkRow}
           </>
@@ -219,6 +225,7 @@ function ParkAlternative({ park, onDirections }: { park: ParkingRecord; onDirect
         label={park.unlinked ? unlinkedParkCopy.title : confidenceRowLabel(park.confidence)}
         date={new Date(park.parkedAt)}
       />
+      {park.note ? <Txt tone="secondary">{park.note}</Txt> : null}
       <SecondaryButton label={t('home.previous.directions')} iconName="directions" onPress={() => onDirections(park)} />
     </>
   );

@@ -11,6 +11,8 @@ import { DiagnosticsPage } from '../../features/diagnostics/DiagnosticsPage';
 import { HomeScreen } from '../../features/home/HomeScreen';
 import type { HomeData } from '../../features/home/useHomeData';
 import { OnboardingScreen } from '../../features/permissions/OnboardingScreen';
+import { ParkNotePage } from '../../features/parking/ParkNotePage';
+import { noteProblem } from '../../features/parking/note';
 import { SettingsPage } from '../../features/settings/SettingsPage';
 import { AddTripPage, FixParkPage, SplitPage } from '../../features/trips/EditScreens';
 import { HistoryPage, TripPage } from '../../features/trips/TripScreens';
@@ -31,7 +33,7 @@ jest.mock('../../design/components', () =>
     'LinkRow',
     'NavLabel',
     'NavRow',
-    'NumberField',
+    'NumberField', 'NoteField',
     'PermissionScreen',
     'PrimaryButton',
     'RangeRow',
@@ -95,6 +97,7 @@ const park = (over: Partial<ParkingRecord>): ParkingRecord => ({
   parkedAt: NOW - 12 * MIN,
   source: 'auto',
   unlinked: false,
+  note: null,
   ...over,
 });
 /** Every code that has a title. */
@@ -174,6 +177,8 @@ const screens: [string, () => ReactNode][] = [
   ['split', () => SplitPage({ trip: trip({}), route, index: 2, onIndexChange: noop, onSplit: noop })],
   ['split (short route)', () => SplitPage({ trip: trip({}), route: route.slice(0, 2), index: 1, onIndexChange: noop, onSplit: noop })],
   ['fix park', () => FixParkPage({ center: null, picked: { latitude: 41, longitude: -40 }, onPick: noop, onSave: noop, showUserLocation: true })],
+  ['park note', () => ParkNotePage({ value: 'parknote:1', initial: '', problem: null, onChange: noop, onSave: noop })],
+  ['park note (too long)', () => ParkNotePage({ value: 'parknote:1', initial: '', problem: noteProblem('x'.repeat(81)), onChange: noop, onSave: noop })],
   ['add trip', () => AddTripPage({ startedAt: NOW - 30 * MIN, endedAt: NOW, now: NOW, problem: null, onStartChange: noop, onEndChange: noop, onKmChange: noop, onSave: noop })],
   ['settings', () => SettingsPage({ directionsApp: 'google', onDirectionsAppChange: noop, retention: 'twelveMonths', onRetentionChange: noop, deleteStatus: 'idle', onDeleteHistory: noop, carDevices: [{ uid: 'a', name: 'Car Audio', decidedAt: NOW, isCar: true }, { uid: 'b', name: 'Headset', decidedAt: NOW, isCar: false }], onRemoveCarDevice: noop, parkNotifications: true, notificationAuth: 'denied', onParkNotificationsChange: noop, onOpenPrivacyPolicy: noop })],
   ['settings (loading, deleting)', () => SettingsPage({ directionsApp: 'apple', onDirectionsAppChange: noop, retention: null, onRetentionChange: noop, deleteStatus: 'failed', onDeleteHistory: noop, carDevices: 'failed', onRemoveCarDevice: noop, parkNotifications: false, notificationAuth: 'notDetermined', onParkNotificationsChange: noop, onOpenPrivacyPolicy: noop })],

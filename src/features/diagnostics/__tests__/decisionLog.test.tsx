@@ -68,6 +68,15 @@ describe('decisionRows', () => {
     expect(detail(entry('parkSetManually'))).toBe('Bugün 16:03');
   });
 
+  it('shows the height difference to the last good GPS fix with its sign and one decimal', () => {
+    expect(decisionRows([entry('parkElevation', -5.8)], NOW)[0]).toMatchObject({
+      title: 'Girişe göre yükseklik ölçüldü',
+      detail: 'Bugün 16:03 · Fark -5,8 m',
+    });
+    expect(detail(entry('parkElevation', 3))).toContain('3,0 m');
+    expect(detail(entry('parkElevation'))).toBe('Bugün 16:03');
+  });
+
   it('shows only the time without numbers (also for a measured code with a missing one)', () => {
     expect(detail(entry('drivingStarted'))).toBe('Bugün 16:03');
     expect(detail(entry('shortTripTooClose', null, 250))).toBe('Bugün 16:03');

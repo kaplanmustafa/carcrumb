@@ -65,6 +65,18 @@ final class DecisionLogTests: XCTestCase {
     XCTAssertEqual(value(.parkSetManually, 0.3), 0)
   }
 
+  func testParkElevationKeepsItsSignAndOneDecimal() throws {
+    func value(_ meters: Double) -> Double? {
+      DecisionLogEntry(at: Self.t0, code: .parkElevation, value: meters).value
+    }
+    XCTAssertEqual(value(-5.84), -5.8)
+    XCTAssertEqual(value(3.06), 3.1)
+    XCTAssertEqual(value(-0.04)?.sign, .plus, "never shown as -0")
+    // Reading it back changes nothing.
+    let entry = DecisionLogEntry(at: Self.t0, code: .parkElevation, value: -5.84)
+    XCTAssertEqual(try JSONDecoder().decode(DecisionLogEntry.self, from: JSONEncoder().encode(entry)), entry)
+  }
+
   func testNonFiniteNumbersAreDropped() {
     let entry = DecisionLogEntry(at: Self.t0, code: .driveNotConfirmed, value: .infinity, limit: .nan)
     XCTAssertNil(entry.value)

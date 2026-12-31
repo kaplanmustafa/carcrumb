@@ -24,8 +24,10 @@
  *   address ("-tacl", "-tsco", …) is kept: it tells A2DP and HFP apart and identifies nobody.
  *   Port types (CarAudio, BluetoothA2DPOutput, BluetoothHFP, Speaker, …) stay.
  *   `deviceName` fields are deleted the same way.
- * - Everything else (speed, accuracy, motion activity, car link, port types, `altitude` events
- *   with `relativeMeters`: barometric height relative to an unknown start, not identifying;
+ * - Heights: `relativeMeters` of `altitude` events starts from 0 at every stop (the raw zero is
+ *   the start of the drive, so it would tell the height between two real places). Differences
+ *   within a stop, all the state machine uses, stay. `altitudeBaseline` (restored state) is deleted.
+ * - Everything else (speed, accuracy, motion activity, car link, port types;
  *   `locationSignal` events with `degraded`: GPS unavailable / accuracy limited; `steps` events
  *   with `count`: CMPedometer step count since it started; `pedometerAvailability` events with
  *   `available`: step counting available and authorized) is copied unchanged.
@@ -142,6 +144,7 @@ function rewrite(value, transform, timeShift, hashDevice) {
   const out = {};
   for (const [k, v] of Object.entries(value)) {
     if (NAME_KEYS.has(k)) continue; // device names: deleted
+    if (k === 'altitudeBaseline') continue; // restored state: raw height; optional, cleared by the app too
     if (k === 'uid') {
       out[k] = typeof v === 'string' ? hashDevice(v) : 'dev-unknown';
       continue;
@@ -152,6 +155,21 @@ function rewrite(value, transform, timeShift, hashDevice) {
     Object.assign(out, transform(value));
   }
   return out;
+}
+
+/** The app sends an altitude at least every 15 s during a stop; a longer pause is another stop. */
+const ALTITUDE_GAP_S = 60;
+
+/** Changes `records`: every stop's altitudes become relative to its first one. */
+function rebaseAltitudes(records) {
+  let zero = 0;
+  let last = -Infinity;
+  for (const { t, event } of records) {
+    if (event?.type !== 'altitude' || typeof event.relativeMeters !== 'number') continue;
+    if (!(t - last <= ALTITUDE_GAP_S)) zero = event.relativeMeters;
+    last = t;
+    event.relativeMeters -= zero;
+  }
 }
 
 /**
@@ -171,6 +189,7 @@ function anonymizeLines(
       throw new Error(`line ${i + 1}: invalid JSON`); // never echo the line: it may hold coordinates
     }
   });
+  rebaseAltitudes(records);
   const origin = records.map(findOrigin).find(Boolean) ?? SYNTHETIC;
   const transform = makeTransform(origin, random() * 2 * Math.PI);
   const timeShift = -(30 + Math.floor(random() * 371)) * DAY;

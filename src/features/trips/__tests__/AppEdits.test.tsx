@@ -19,6 +19,7 @@ const mockModule = {
   mergeTrips: jest.fn(),
   splitTrip: jest.fn(),
   setManualParking: jest.fn(),
+  setParkingNote: jest.fn(),
   addManualTrip: jest.fn(),
   getTripRoute: jest.fn(),
   getRouteRetention: jest.fn(),
@@ -45,7 +46,7 @@ function mockStubs(names: string[]) {
 jest.mock('../../../design/components', () =>
   mockStubs([
     'Screen', 'Destination', 'Section', 'Txt', 'InfoRow', 'DetailRow', 'NavRow', 'NavLabel', 'EmptyState',
-    'PrimaryButton', 'DestructiveButton', 'RangeRow', 'ChoiceRow', 'DateTimeRow', 'NumberField',
+    'PrimaryButton', 'DestructiveButton', 'RangeRow', 'ChoiceRow', 'DateTimeRow', 'NumberField', 'NoteField',
   ]),
 );
 jest.mock('../../../design/RouteMap', () => mockStubs(['RouteMap', 'PickPointMap', 'ParkMapPage', 'RouteMapPage']));
@@ -329,6 +330,79 @@ describe('fix park page', () => {
     expect(page().picked).toEqual({ latitude: 41.03, longitude: -40.03 });
     // The camera does not follow the tap.
     expect(page().center).toEqual(center);
+  });
+});
+
+describe('park note page', () => {
+  const parkOf = (id: number, note: string | null = null) => ({ id, note, latitude: 41.0, longitude: -40.0 }) as never;
+  const noteEl = (nav: Nav) => destination(nav, (p) => 'park' in p);
+  type NoteProps = { value: string; initial: string; problem: string | null; onChange: (t: string) => void; onSave: () => void };
+  const notePage = (nav: Nav) => {
+    const el = noteEl(nav)!;
+    harness.reset();
+    return () => harness.render(() => (el.type as (p: unknown) => El)(el.props)).props as NoteProps;
+  };
+  type Save = (park: unknown, note: string | null) => Promise<void>;
+  afterEach(() => {
+    mockHome.data.parking = null;
+  });
+
+  it('only for the current park: a new park closes the page', () => {
+    mockHome.data.parking = parkOf(3);
+    const { nav } = root(['parknote:3']);
+    expect(nav().path).toEqual(['parknote:3']);
+    mockHome.data.parking = parkOf(4);
+    expect(noteEl(nav())).toBeUndefined();
+    expect(nav().path).toEqual([]);
+  });
+
+  it('a trip that begins while the page is open closes it', () => {
+    mockHome.data.parking = parkOf(3);
+    const { nav } = root(['parknote:3']);
+    try {
+      mockHome.data.state = 'MAYBE_PARKED';
+      expect(noteEl(nav())).toBeUndefined();
+      expect(nav().path).toEqual([]);
+    } finally {
+      mockHome.data.state = 'IDLE';
+    }
+  });
+
+  it('starts with the stored note, saves one trimmed line once, blocks a long one', () => {
+    mockModule.setParkingNote.mockReturnValue(new Promise(() => undefined));
+    mockHome.data.parking = parkOf(3, 'B1');
+    const page = notePage(root(['parknote:3']).nav());
+    expect(page()).toMatchObject({ value: 'parknote:3', initial: 'B1', problem: null });
+    page().onChange('x'.repeat(81));
+    expect(page().problem).toContain('80');
+    page().onSave();
+    expect(mockModule.setParkingNote).not.toHaveBeenCalled();
+    page().onChange(' B2, 47 ');
+    page().onSave();
+    expect(page().problem).toBe('Kaydediliyor…');
+    page().onSave();
+    expect(mockModule.setParkingNote.mock.calls).toEqual([[3, 'B2, 47']]);
+  });
+
+  it('saved: refreshes, then closes only its own page', async () => {
+    mockModule.setParkingNote.mockResolvedValue(undefined);
+    mockHome.data.parking = parkOf(3);
+    const { nav } = root(['parknote:3']);
+    void (noteEl(nav())!.props.onSave as Save)(parkOf(3), null);
+    expect(mockModule.setParkingNote).toHaveBeenCalledWith(3, null);
+    await flush();
+    expect(mockHome.refresh).toHaveBeenCalledTimes(1);
+    expect(nav().path).toEqual([]);
+  });
+
+  it('rejected: own text, the page (and the typed text) stays', async () => {
+    mockModule.setParkingNote.mockRejectedValue({ code: 'ERR_STORE', message: 'B2 mavi kolon' });
+    mockHome.data.parking = parkOf(3);
+    const { nav } = root(['parknote:3']);
+    void (noteEl(nav())!.props.onSave as Save)(parkOf(3), 'B2');
+    await flush();
+    expect(mockAlert.alert).toHaveBeenCalledWith('Not kaydedilemedi', 'Bir sorun oluştu, sonra tekrar dene.');
+    expect(nav().path).toEqual(['parknote:3']);
   });
 });
 

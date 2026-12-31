@@ -1,7 +1,7 @@
 import XCTest
 @testable import CarCrumbDetection
 
-// Generation bookkeeping of the MAYBE_PARKED sensors (altimeter, pedometer): a reading queued
+// Generation bookkeeping of the altimeter and the pedometer: a reading queued
 // by an earlier session is dropped (security / review finding 5, pedometer: 21 Dec 2026).
 // Runs only on macOS CI (`swift test`).
 final class SensorSessionTests: XCTestCase {

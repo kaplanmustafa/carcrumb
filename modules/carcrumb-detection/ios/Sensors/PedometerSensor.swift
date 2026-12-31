@@ -4,7 +4,7 @@ import Foundation
 /// Step count as walking evidence for "GPS'siz park" (docs/DECISIONS.md, 21 Dec 2026): Core
 /// Motion's `walking` report may come late or only once; CMPedometer keeps counting steps
 /// while the user walks into a building. Runs only while the state is MAYBE_PARKED, started and
-/// stopped with the altimeter (`startAltimeter` / `stopAltimeter` effects).
+/// stopped by the `startAltimeter` / `stopAltimeter` effects.
 ///
 /// Exception: `queryCount` reads past steps once, without starting updates, to judge a "Çok kısa
 /// yolculuk" (28 Dec 2026) in MAYBE_DRIVING.

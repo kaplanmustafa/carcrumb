@@ -358,7 +358,7 @@ public struct StopEvidence: Equatable, Sendable {
   /// Restored from an older build without evidence: GPS is assumed good for this stop (no
   /// weak-GPS park, normal timeout).
   public var gpsAssumedGood: Bool
-  /// First CMAltimeter reading after the altimeter started (relative metres). The altimeter
+  /// First CMAltimeter reading after `startAltimeter` (relative metres, any value). The altimeter
   /// restarts from 0 in a new process, so a restore clears it.
   public var altitudeBaseline: Double?
   /// Largest |altitude - baseline| seen (metres).
@@ -559,15 +559,16 @@ public enum DetectionEvent: Equatable, Sendable {
   case motion(MotionActivity, startedAt: Date? = nil)
   case location(LocationSample)
   case carLink(connected: Bool)
-  /// CMAltimeter relative altitude in metres since the altimeter started (on only while
-  /// MAYBE_PARKED: `startAltimeter` / `stopAltimeter`). "GPS'siz park": a floor change.
+  /// CMAltimeter relative altitude in metres (sent only while MAYBE_PARKED: `startAltimeter` /
+  /// `stopAltimeter`). Its zero is the start of the GPS session, before 31 Dec 2026 that of
+  /// MAYBE_PARKED: only differences within one stop mean something. "GPS'siz park": a floor change.
   case altitude(relativeMeters: Double)
   /// Location signal level from liveUpdates (iOS 18): `degraded` = "location unavailable" or
   /// "accuracy limited". Sent on change only. A `stationary` pause (no fixes while the device
   /// stands still) is NOT degraded: absence of fixes alone never makes GPS weak ("GPS'siz park").
   case locationSignal(degraded: Bool)
   /// CMPedometer step count since the pedometer started (on only while MAYBE_PARKED, together
-  /// with the altimeter). A rising count is walking evidence ("GPS'siz park").
+  /// with the altitude events). A rising count is walking evidence ("GPS'siz park").
   case steps(count: Int)
   /// CMPedometer available and authorized ("Adım şartı"). Fed by the engine when it differs
   /// from what the trip believes (before walking reports, wakes and ticks, after a trip begins).
@@ -603,9 +604,9 @@ public enum Effect: Equatable, Codable, Sendable {
   /// Never emitted by the reducer (Karar D: the park geofence changes only with a new park).
   /// Kept for the "delete history" flow.
   case clearGeofence
-  /// MAYBE_PARKED sensors on (entering MAYBE_PARKED) / off (leaving it, by any path): the
+  /// MAYBE_PARKED readings on (entering MAYBE_PARKED) / off (leaving it, by any path): the
   /// CMAltimeter relative altitude AND the CMPedometer step count (the names predate the
-  /// pedometer). The reducer takes the first altitude reading after the start as the baseline.
+  /// pedometer). CMAltimeter itself runs from startGPS to stopGPS (engine). The reducer takes the first altitude reading after the start as the baseline.
   /// `since`: the walking start (MAYBE_PARKED `walkingSince`); the pedometer counts from it, so
   /// steps walked before a late Core Motion walking report (or before a relaunch) are not lost,
   /// and every session of the same stop counts from the same origin.
