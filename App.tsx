@@ -308,7 +308,7 @@ function Root() {
                         setPath((p) => p.filter((v) => v !== value));
                       },
                       (e: unknown) => {
-                        Alert.alert(t('parkNote.failed'), noteErrorMessage(e));
+                        Alert.alert(t('parkNote.failed'), noteErrorMessage(e, page.pending));
                         void refresh();
                       },
                     )

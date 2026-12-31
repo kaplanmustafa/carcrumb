@@ -31,6 +31,7 @@ it('counts code points after trimming', () => {
 
 it('rejections: own text per cause, never the raw error', () => {
   expect(noteErrorMessage({ code: 'ERR_PARKING_NOT_FOUND' })).toBe('Bu park artık kayıtlı değil.');
+  expect(noteErrorMessage({ code: 'ERR_PARKING_NOT_FOUND' }, true)).toBe('Araç şu an park edilmiyor. Park edince tekrar dene.');
   expect(noteErrorMessage({ code: 'ERR_STORE_UNAVAILABLE' })).toContain('kilidi');
   expect(noteErrorMessage(new Error('B2 mavi kolon'))).toBe('Bir sorun oluştu, sonra tekrar dene.');
 });

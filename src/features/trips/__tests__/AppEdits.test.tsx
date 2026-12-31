@@ -430,15 +430,15 @@ describe('note of the park being made', () => {
     expect(nav().path).toEqual([]);
   });
 
-  it('closes when the drive goes on or the trip ends without a park', () => {
-    for (const next of [{ state: 'DRIVING' }, { state: 'IDLE', trips: [trip(9, 200)] }]) {
+  it('stays while the phone reports driving, closes when the trip ends without a park', () => {
+    for (const [next, path] of [[{ state: 'DRIVING' }, ['parknote-trip:9']], [{ state: 'IDLE', trips: [trip(9, 200)] }, []]] as const) {
       harness.reset();
       set({ state: 'MAYBE_PARKED', trips: [openTrip()] });
       const { nav } = root(['parknote-trip:9']);
       expect(nav().path).toEqual(['parknote-trip:9']);
       set(next);
       nav();
-      expect(nav().path).toEqual([]);
+      expect(nav().path).toEqual(path);
     }
   });
 });

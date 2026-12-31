@@ -162,7 +162,7 @@ final class GRDBPendingParkNoteTests: TemporaryDirectoryTestCase {
   }
 
   /// Opens a trip with a waiting note, then relaunches with a locked database.
-  private func relaunchLocked(_ writes: (DetectionStore, Int64) -> Void) throws -> (GRDBDetectionStore, Int64) {
+  private func relaunchLocked(_ writes: (DetectionStore, Int64) throws -> Void) throws -> (GRDBDetectionStore, Int64) {
     struct Locked: Error {}
     let trip = try S.waiting(makeStore())
     var locked = true
@@ -175,7 +175,7 @@ final class GRDBPendingParkNoteTests: TemporaryDirectoryTestCase {
       XCTAssertEqual($0 as? StoreError, .unavailable, "never buffered")
     }
     XCTAssertEqual(store.pendingWriteCount, 0)
-    writes(store, trip)
+    try writes(store, trip)
     XCTAssertGreaterThan(store.pendingWriteCount, 0)
     locked = false
     return (store, trip)

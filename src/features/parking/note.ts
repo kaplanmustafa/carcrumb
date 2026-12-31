@@ -37,8 +37,8 @@ export const tripBeingParked = ({ state, trips }: Pick<NoteData, 'state' | 'trip
 
 /**
  * The note page `value` stands for, with its stored text; null: no note page, or its park is gone,
- * no longer current, or not coming (the drive went on). A trip's page stays open when its park is
- * written meanwhile, so nothing typed is lost.
+ * no longer current, or not coming (the trip ended without one). A trip's page stays open when its
+ * park is written meanwhile or the phone briefly reports driving, so nothing typed is lost.
  */
 export function notePage(value: string, data: NoteData): { pending: boolean; note: string | null } | null {
   const parkingId = parkNoteIdFromValue(value);
@@ -50,8 +50,7 @@ export function notePage(value: string, data: NoteData): { pending: boolean; not
   const park = data.recentParkings.find((p) => p.tripId === tripId);
   if (park) return { pending: false, note: park.note };
   const trip = data.trips.find((x) => x.id === tripId && x.status === 'open');
-  // The state is read a moment after the trips: PARKED with a still open trip is about to update.
-  return trip && data.state !== 'DRIVING' && data.state !== 'MAYBE_DRIVING' ? { pending: true, note: trip.pendingParkNote } : null;
+  return trip ? { pending: true, note: trip.pendingParkNote } : null;
 }
 export const isNoteValue = (value: string) => parkNoteIdFromValue(value) !== null || tripNoteIdFromValue(value) !== null;
 
@@ -66,9 +65,9 @@ export function noteProblem(text: string): string | null {
   return length > NOTE_MAX_LENGTH ? t('parkNote.tooLong', { max: NOTE_MAX_LENGTH }) : null;
 }
 
-/** User text for a rejection of setParkingNote; never the raw error (it could hold the note). */
-export function noteErrorMessage(e: unknown): string {
+/** User text for a rejection; `pending`: the park was not written yet. Never the raw error (it could hold the note). */
+export function noteErrorMessage(e: unknown, pending = false): string {
   const code = errorCodeOf(e);
   if (code === 'ERR_STORE_UNAVAILABLE') return t('common.retryUnlocked');
-  return code === 'ERR_PARKING_NOT_FOUND' ? t('parkNote.gone') : t('common.tryLater');
+  return code === 'ERR_PARKING_NOT_FOUND' ? t(pending ? 'parkNote.notParking' : 'parkNote.gone') : t('common.tryLater');
 }

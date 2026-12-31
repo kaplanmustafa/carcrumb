@@ -121,9 +121,11 @@ public final class DetectionEngine: @unchecked Sendable {
   private var parkElevation = ParkElevationTracker()
   /// The `.wake(.geofenceExit)` that comes next is from the rest geofence.
   private var leftRestGeofence = false
-  /// "Otopark notu" written before the park: the stop it belongs to (`PendingParkNoteRule`). The
+  /// "Otopark notu" written before the park: the place it belongs to (`PendingParkNoteRule`). The
   /// text itself is only in the store. nil: no note is waiting.
-  private var pendingNoteStop: Date?
+  private var pendingNotePlace: LocationSample?
+  /// The waiting note belongs to the park in the effects being applied; else `endTrip` drops it.
+  private var noteGoesToPark = false
 
   /// Active states are persisted at most this often within the same state (the trip's
   /// ring buffer changes every second while driving).
@@ -616,7 +618,7 @@ public final class DetectionEngine: @unchecked Sendable {
       maxSpeed: sessionMaxSpeed, shortTrip: shortTrip, config: reducer.config, now: now)
     // `apply` notes the written trip and park; a trip that begins after a short stop follows them.
     if !splitting { note(decisions, now: now) }
-    settlePendingParkNote(from: old, effects: effects)
+    settlePendingParkNote(effects: effects)
     let parkGeofenceSet = apply(effects, parkElevation: elevation, now: now)
     if splitting { note(decisions, now: now) }
     // The GPS session is over (trip ended or never confirmed): its devices are written.
@@ -647,18 +649,24 @@ public final class DetectionEngine: @unchecked Sendable {
 
   /// "Otopark notu": before `effects` are applied, so `saveParking` only finds a note that belongs
   /// to the park it writes. `state` is already the next one, `tripID` still the old trip.
-  private func settlePendingParkNote(from old: DetectionState, effects: [Effect]) {
+  private func settlePendingParkNote(effects: [Effect]) {
     dispatchPrecondition(condition: .onQueue(queue))
-    guard let stop = pendingNoteStop else { return }
-    let keeps = PendingParkNoteRule.keepsNote(of: stop, from: old, to: state, effects: effects)
-    if !keeps, let tripID { clearPendingParkNote(tripID: tripID) }
-    if !keeps || effects.contains(where: \.isEndTrip) { pendingNoteStop = nil }
+    noteGoesToPark = false
+    guard let place = pendingNotePlace else { return }
+    let keeps = PendingParkNoteRule.keepsNote(of: place, to: state, effects: effects)
+    noteGoesToPark = keeps && effects.contains(where: \.isSaveParking)
+    // Not cleared (e.g. disk full): decided again with the next event.
+    let cleared = keeps || tripID.map(clearPendingParkNote) ?? true
+    if (!keeps && cleared) || effects.contains(where: \.isEndTrip) { pendingNotePlace = nil }
   }
 
-  private func clearPendingParkNote(tripID: Int64) {
+  /// false: the note is still there. A deferred write (database locked) counts as done.
+  private func clearPendingParkNote(tripID: Int64) -> Bool {
     do { try store.clearPendingParkNote(tripID: tripID) } catch {
       log.error("store.clearPendingParkNote failed (\(Self.storeErrorName(error), privacy: .public))")
+      return (error as? StoreError) == .unavailable
     }
+    return true
   }
 
   /// Route recording, after the effects (a confirming fix has just begun the trip; a closing
@@ -892,9 +900,9 @@ public final class DetectionEngine: @unchecked Sendable {
     }
     // "Otopark notu": a note the restored trip may still have.
     if let tripID, let old = persisted?.state {
-      pendingNoteStop = PendingParkNoteRule.stop(of: old)
-      if pendingNoteStop == nil { clearPendingParkNote(tripID: tripID) }
-      settlePendingParkNote(from: old, effects: effects)
+      pendingNotePlace = PendingParkNoteRule.place(of: old)
+      if pendingNotePlace == nil { _ = clearPendingParkNote(tripID: tripID) }
+      settlePendingParkNote(effects: effects)
     }
     // Route retention at every engine start (also a background relaunch without JS).
     purgeExpiredRoutes(now: now, force: true)
@@ -1014,9 +1022,9 @@ public final class DetectionEngine: @unchecked Sendable {
           if !splitting { releaseHeldRouteFixes() }
           flushRoute()
           do {
-            // A note still waiting here belongs to the park in this list (`settlePendingParkNote`).
+            // Any other note still in the row is dropped, never given to this park.
             try store.endTrip(
-              tripID: tripID, status: status, endedAt: endedAt, parkFollows: effects.contains(where: \.isSaveParking))
+              tripID: tripID, status: status, endedAt: endedAt, parkFollows: noteGoesToPark)
             // Without an id (its row was never written before a relaunch) nothing was stored.
             note(StoreWriteResult.trip(status, written: tripID != nil).logCode, at: now)
           } catch {
@@ -1267,7 +1275,8 @@ public final class DetectionEngine: @unchecked Sendable {
       self.sessionDevices.removeAll()
       self.sessionMaxSpeed = nil
       self.leftRestGeofence = false
-      self.pendingNoteStop = nil
+      self.pendingNotePlace = nil
+      self.noteGoesToPark = false
       self.lastSessionFix = nil // an old point must not come back as a rest geofence
       self.heldArrival = nil
       self.lastRestPlacementAfterGPS = nil
@@ -1513,14 +1522,14 @@ public final class DetectionEngine: @unchecked Sendable {
     tripID id: Int64, note text: String?, completion: @escaping @Sendable (Result<Void, Error>) -> Void
   ) {
     queue.async {
-      let stop: Date? = {
-        guard id == self.tripID, case let .maybeParked(_, _, walkingSince) = self.state else { return nil }
-        return walkingSince
+      let place: LocationSample? = {
+        guard id == self.tripID, case let .maybeParked(_, candidate, _) = self.state else { return nil }
+        return candidate
       }()
       let result = Result<Void, Error> {
-        try self.store.setTripParkingNote(tripID: id, note: text, beingParked: stop != nil)
+        try self.store.setTripParkingNote(tripID: id, note: text, beingParked: place != nil)
       }
-      if case .success = result, let stop { self.pendingNoteStop = stop }
+      if case .success = result, let place { self.pendingNotePlace = place }
       self.logParkNote(result)
       completion(result)
     }
