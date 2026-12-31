@@ -95,11 +95,23 @@ final class DecisionLogFileTests: TemporaryDirectoryTestCase {
     XCTAssertEqual(StoreWriteResult.trip(.confirmed, written: true).logCode, .tripSavedConfirmed)
     XCTAssertEqual(StoreWriteResult.trip(.uncertain, written: true).logCode, .tripSavedUncertain)
     XCTAssertEqual(StoreWriteResult.trip(.confirmed, written: false).logCode, .storeFailed)
-    XCTAssertEqual(StoreWriteResult.parking(.high, unlinked: false, outcome: .inserted).logCode, .parkSavedHigh)
-    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: false, outcome: .replaced).logCode, .parkSavedLow)
-    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: true, outcome: .inserted).logCode, .parkSavedUnlinked)
-    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: false, outcome: .keptHigherConfidence).logCode, .parkNotSaved)
-    XCTAssertEqual(StoreWriteResult.parking(.high, unlinked: false, outcome: nil).logCode, .storeFailed)
+    XCTAssertEqual(StoreWriteResult.parking(.high, unlinked: false, outcome: .inserted, accuracy: 8).logCode, .parkSavedHigh)
+    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: false, outcome: .replaced, accuracy: 8).logCode, .parkSavedLow)
+    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: true, outcome: .inserted, accuracy: 8).logCode, .parkSavedUnlinked)
+    XCTAssertEqual(StoreWriteResult.parking(.low, unlinked: false, outcome: .keptHigherConfidence, accuracy: 8).logCode, .parkNotSaved)
+    XCTAssertEqual(StoreWriteResult.parking(.high, unlinked: false, outcome: nil, accuracy: 8).logCode, .storeFailed)
+  }
+
+  func testOnlyAWrittenParkHasItsGPSError() {
+    func value(_ outcome: ParkingWriteOutcome?, _ accuracy: Double) -> Double? {
+      StoreWriteResult.parking(.high, unlinked: false, outcome: outcome, accuracy: accuracy).logValue
+    }
+    XCTAssertEqual(value(.inserted, 8), 8)
+    XCTAssertEqual(value(.replaced, 8), 8)
+    XCTAssertNil(value(.keptManual, 8))
+    XCTAssertNil(value(nil, 8))
+    XCTAssertNil(value(.inserted, -1), "invalid accuracy")
+    XCTAssertNil(StoreWriteResult.trip(.confirmed, written: true).logValue)
   }
 
   func testDeferredWritesAreReportedAtTheReplayInOrder() throws {

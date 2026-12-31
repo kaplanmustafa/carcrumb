@@ -153,7 +153,7 @@ public final class DetectionEngine: @unchecked Sendable {
     store.setDeferredWriteHandler { [weak self] result in
       guard let self else { return }
       let generation = self.decisionLogGeneration
-      self.queue.async { self.note(result.logCode, at: Date(), generation: generation) }
+      self.queue.async { self.note(result.logCode, value: result.logValue, at: Date(), generation: generation) }
     }
   }
 
@@ -183,9 +183,9 @@ public final class DetectionEngine: @unchecked Sendable {
   }
 
   /// For results that arrive later: `generation` is `decisionLogGeneration` at the decision.
-  private func note(_ code: DecisionLogCode, at now: Date, generation: Int) {
+  private func note(_ code: DecisionLogCode, value: Double? = nil, at now: Date, generation: Int) {
     guard generation == decisionLogGeneration else { return }
-    note(code, at: now)
+    note(code, value: value, at: now)
   }
 
   /// `.unavailable` is not a failure: the write is deferred and its result is noted at the
@@ -1001,8 +1001,10 @@ public final class DetectionEngine: @unchecked Sendable {
         do {
           let outcome = try store.saveParking(point, tripID: closedTripID ?? tripID)
           parkingRejected = !outcome.wasWritten
-          note(StoreWriteResult.parking(
-            point.confidence, unlinked: closedTripStatus == .uncertain, outcome: outcome).logCode, at: now)
+          let result = StoreWriteResult.parking(
+            point.confidence, unlinked: closedTripStatus == .uncertain, outcome: outcome,
+            accuracy: point.location.accuracy)
+          note(result.logCode, value: result.logValue, at: now)
           log.info("parking \(outcome.rawValue, privacy: .public)")
           // "Park bildirimi": automatic park only (manual pins are manual edits, not effects),
           // not for a short-stop split (the next trip began in the same list).
@@ -1416,6 +1418,7 @@ public final class DetectionEngine: @unchecked Sendable {
       onMain { $0.clearRestGeofence() }
     }
     let manualPark: Bool = { if case .setManualParking = edit { return true } else { return false } }()
+    if manualPark { note(.parkSetManually, value: result.correctedMeters, at: now) }
     if result.geofenceParkingChanged {
       if let park = result.geofenceParking {
         let center = park.parkPoint.location

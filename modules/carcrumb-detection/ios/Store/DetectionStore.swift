@@ -368,19 +368,26 @@ public enum ParkingWriteOutcome: String, Equatable, Sendable {
 public enum StoreWriteResult: Equatable, Sendable {
   case trip(TripStatus, written: Bool)
   /// `unlinked`: the park's trip is uncertain. `outcome` nil: the write failed.
-  case parking(Confidence, unlinked: Bool, outcome: ParkingWriteOutcome?)
+  /// `accuracy`: horizontal accuracy (m) of the chosen fix; negative: invalid.
+  case parking(Confidence, unlinked: Bool, outcome: ParkingWriteOutcome?, accuracy: Double)
 
   public var logCode: DecisionLogCode {
     switch self {
     case .trip(_, written: false): return .storeFailed
     case .trip(.confirmed, written: true): return .tripSavedConfirmed
     case .trip(.uncertain, written: true): return .tripSavedUncertain
-    case let .parking(confidence, unlinked, outcome):
+    case let .parking(confidence, unlinked, outcome, _):
       guard let outcome else { return .storeFailed }
       guard outcome.wasWritten else { return .parkNotSaved }
       if unlinked { return .parkSavedUnlinked }
       return confidence == .high ? .parkSavedHigh : .parkSavedLow
     }
+  }
+
+  /// The GPS error of a park that was written, in metres.
+  public var logValue: Double? {
+    guard case let .parking(_, _, outcome?, accuracy) = self, outcome.wasWritten, accuracy >= 0 else { return nil }
+    return accuracy
   }
 }
 
@@ -694,7 +701,9 @@ public final class InMemoryDetectionStore: DetectionStore {
     let before = try parks()
     let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
     _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
-    return .make(tripID: tripID, before: before, after: try parks())
+    var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
+    result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, tripID: tripID)
+    return result
   }
 
   @discardableResult

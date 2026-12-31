@@ -55,6 +55,8 @@ public struct ManualEditResult: Equatable, Sendable {
   /// (`MissedTripLedger.deleted`), and whether it was the newest in list order.
   public var deletedTrip: TripInterval?
   public var deletedNewestTrip = false
+  /// `setManualParking` only: `ManualEdits.correctedMeters`, for the decision log.
+  public var correctedMeters: Double?
 
   public init(
     tripID: Int64?, currentParking: StoredParking?, currentParkingChanged: Bool,
@@ -130,6 +132,18 @@ public enum ManualEdits {
       location: LocationSample(latitude: latitude, longitude: longitude, accuracy: manualAccuracy, speed: -1, timestamp: now),
       confidence: .high,
       parkedAt: now)
+  }
+
+  /// Farther than this the pin is another place (a missed trip), not a corrected GPS error.
+  public static let maxCorrection: Double = 500
+
+  /// "Karar günlüğü": how far the user moved the automatic park `old` (the newest park before the
+  /// edit). nil when there is nothing to compare: no park, an earlier manual one, the park of
+  /// another trip than the one being corrected, or one farther than `maxCorrection`.
+  static func correctedMeters(from old: StoredParking?, to new: ParkPoint, tripID: Int64?) -> Double? {
+    guard let old, old.source == .auto, tripID == nil || old.tripID == tripID else { return nil }
+    let meters = old.parkPoint.location.distance(to: new.location)
+    return meters <= maxCorrection ? meters : nil
   }
 
   /// How long after the newest trip ended a manual park is still attached to it

@@ -11,7 +11,7 @@ public enum DecisionLogCode: String, Codable, CaseIterable, Sendable {
   case wakeParkGeofence, wakeRestGeofence, wakeSignificantChange, wakeVisit, wakeMotion, wakeCarLink
   case drivingStarted, driveNotConfirmed, maybeParked, drivingResumed
   case tripSavedConfirmed, tripSavedUncertain
-  case parkSavedHigh, parkSavedLow, parkSavedUnlinked, parkNotSaved
+  case parkSavedHigh, parkSavedLow, parkSavedUnlinked, parkNotSaved, parkSetManually
   case shortTripRecorded
   case shortTripNoPark, shortTripMotionUnavailable, shortTripNoAnswer, shortTripNoDrive
   case shortTripDriveTooShort, shortTripDriveTooOld, shortTripDeletedTrip, shortTripNoWalking
@@ -26,14 +26,21 @@ public struct DecisionLogEntry: Equatable, Codable, Sendable {
   public let value: Double?
   public let limit: Double?
 
-  /// Distances are rounded down to 10 m here, so no caller can store a finer one. Down, so that
-  /// a distance below the limit never looks equal to it. Non-finite numbers (not valid in JSON)
-  /// are dropped.
+  /// Numbers are rounded here, so no caller can store a finer one. The distance to the old park:
+  /// down to 10 m (down, so that one below the limit never looks equal to it). The park codes
+  /// need whole metres to judge an error of a few metres (31 Dec 2026): the GPS error of a saved
+  /// park up (never better than it was), a correction to the nearest. Non-finite numbers (not
+  /// valid in JSON) are dropped.
   public init(at: Date, code: DecisionLogCode, value: Double? = nil, limit: Double? = nil) {
     let value = value.flatMap { $0.isFinite ? $0 : nil }
     self.at = at
     self.code = code
-    self.value = code == .shortTripTooClose ? value.map { (max(0, $0) / 10).rounded(.down) * 10 } : value
+    switch code {
+    case .shortTripTooClose: self.value = value.map { (max(0, $0) / 10).rounded(.down) * 10 }
+    case .parkSavedHigh, .parkSavedLow, .parkSavedUnlinked: self.value = value.map { max(0, $0).rounded(.up) }
+    case .parkSetManually: self.value = value.map { max(0, $0).rounded() }
+    default: self.value = value
+    }
     self.limit = limit.flatMap { $0.isFinite ? $0 : nil }
   }
 
