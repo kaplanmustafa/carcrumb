@@ -584,7 +584,7 @@ final class GRDBManualEditTests: TemporaryDirectoryTestCase {
     XCTAssertEqual(trips.map(\.id), [2, 1], "old rows keep write order")
     XCTAssertEqual(try store.recentParkings().map(\.source), [.auto, .auto])
     try store.read { db in
-      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices", "v6_parking_note"])
+      XCTAssertEqual(try StoreSchema.migrator.appliedIdentifiers(db), ["v1_trips_parkings", "v2_trip_points", "v3_manual_edits", "v4_manual_trips", "v5_car_devices", "v6_parking_note", "v7_pending_park_note"])
       XCTAssertEqual(try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM trips WHERE listOrder IS NOT NULL"), 0)
     }
     // Edits on migrated rows.

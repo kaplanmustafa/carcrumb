@@ -218,6 +218,17 @@ public class CarCrumbDetectionModule: Module {
       }
     }
 
+    /// The same for the park of a trip; while that trip is being parked (MAYBE_PARKED) the note
+    /// waits in `pendingParkNote` until the park is written. Same rejections.
+    AsyncFunction("setTripParkingNote") { (tripId: Double, note: String?, promise: Promise) in
+      guard let id = BridgeValues.tripID(tripId) else {
+        return BridgeValues.rejectInvalidArgument(promise)
+      }
+      DetectionEngine.shared.setTripParkingNote(tripID: id, note: note) {
+        BridgeValues.settleParkingNote(promise, $0)
+      }
+    }
+
     // MARK: Route retention (docs/DECISIONS.md "Rota saklama süresi")
 
     /// "threeMonths" | "twelveMonths" (default) | "forever".
@@ -519,6 +530,7 @@ enum BridgeValues {
       "status": t.status?.rawValue ?? "open",
       "distanceMeters": t.distanceMeters.map { $0 as Any } ?? NSNull(),
       "source": t.source.rawValue,
+      "pendingParkNote": t.pendingParkNote.map { $0 as Any } ?? NSNull(),
     ]
   }
 

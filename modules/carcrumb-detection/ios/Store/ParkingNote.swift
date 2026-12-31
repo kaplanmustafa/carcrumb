@@ -45,6 +45,7 @@ public enum ParkingNote {
 /// Why a note was refused. Nothing was written. Never contains the text.
 public enum ParkingNoteError: String, Error, Equatable, Sendable {
   case tooLong
-  /// No park with that id (deleted, pruned or replaced meanwhile).
+  /// No park with that id (deleted, pruned or replaced meanwhile); `setTripParkingNote`: the trip
+  /// has no park and is not being parked.
   case parkingNotFound
 }

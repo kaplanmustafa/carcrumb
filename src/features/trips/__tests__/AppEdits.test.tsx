@@ -20,6 +20,7 @@ const mockModule = {
   splitTrip: jest.fn(),
   setManualParking: jest.fn(),
   setParkingNote: jest.fn(),
+  setTripParkingNote: jest.fn(),
   addManualTrip: jest.fn(),
   getTripRoute: jest.fn(),
   getRouteRetention: jest.fn(),
@@ -91,6 +92,7 @@ const trip = (id: number, startMin: number, over: Partial<TripRecord> = {}): Tri
   endedAt: t0 + (startMin + 10) * 60_000,
   status: 'confirmed',
   distanceMeters: 1000,
+  pendingParkNote: null,
   source: 'auto',
   ...over,
 });
@@ -335,14 +337,14 @@ describe('fix park page', () => {
 
 describe('park note page', () => {
   const parkOf = (id: number, note: string | null = null) => ({ id, note, latitude: 41.0, longitude: -40.0 }) as never;
-  const noteEl = (nav: Nav) => destination(nav, (p) => 'park' in p);
+  const noteEl = (nav: Nav) => destination(nav, (p) => 'pending' in p);
   type NoteProps = { value: string; initial: string; problem: string | null; onChange: (t: string) => void; onSave: () => void };
   const notePage = (nav: Nav) => {
     const el = noteEl(nav)!;
     harness.reset();
     return () => harness.render(() => (el.type as (p: unknown) => El)(el.props)).props as NoteProps;
   };
-  type Save = (park: unknown, note: string | null) => Promise<void>;
+  type Save = (note: string | null) => Promise<void>;
   afterEach(() => {
     mockHome.data.parking = null;
   });
@@ -388,7 +390,7 @@ describe('park note page', () => {
     mockModule.setParkingNote.mockResolvedValue(undefined);
     mockHome.data.parking = parkOf(3);
     const { nav } = root(['parknote:3']);
-    void (noteEl(nav())!.props.onSave as Save)(parkOf(3), null);
+    void (noteEl(nav())!.props.onSave as Save)(null);
     expect(mockModule.setParkingNote).toHaveBeenCalledWith(3, null);
     await flush();
     expect(mockHome.refresh).toHaveBeenCalledTimes(1);
@@ -399,10 +401,45 @@ describe('park note page', () => {
     mockModule.setParkingNote.mockRejectedValue({ code: 'ERR_STORE', message: 'B2 mavi kolon' });
     mockHome.data.parking = parkOf(3);
     const { nav } = root(['parknote:3']);
-    void (noteEl(nav())!.props.onSave as Save)(parkOf(3), 'B2');
+    void (noteEl(nav())!.props.onSave as Save)('B2');
     await flush();
     expect(mockAlert.alert).toHaveBeenCalledWith('Not kaydedilemedi', 'Bir sorun oluştu, sonra tekrar dene.');
     expect(nav().path).toEqual(['parknote:3']);
+  });
+});
+
+describe('note of the park being made', () => {
+  const openTrip = (note: string | null = null) => trip(9, 200, { endedAt: null, status: 'open', pendingParkNote: note });
+  const pageEl = (nav: Nav) => destination(nav, (p) => 'pending' in p);
+  const set = (over: object) => Object.assign(mockHome.data, over);
+  beforeEach(() => set({ state: 'MAYBE_PARKED', trips: [openTrip('B1')] }));
+  afterEach(() => set({ state: 'IDLE', trips: [], parking: null, recentParkings: [] }));
+
+  it('is saved for the trip, also when its park was written while typing', async () => {
+    mockModule.setTripParkingNote.mockResolvedValue(undefined);
+    const { nav } = root(['parknote-trip:9']);
+    expect(pageEl(nav())!.props).toMatchObject({ pending: true, note: 'B1' });
+    const written = { id: 4, tripId: 9, note: 'B1', latitude: 41.0, longitude: -40.0 };
+    set({ state: 'PARKED', trips: [trip(9, 200)], parking: written, recentParkings: [written] });
+    expect(pageEl(nav())!.props).toMatchObject({ value: 'parknote-trip:9', pending: false });
+    expect(nav().path).toEqual(['parknote-trip:9']);
+    void (pageEl(nav())!.props.onSave as (n: string | null) => Promise<void>)('B2');
+    expect(mockModule.setTripParkingNote).toHaveBeenCalledWith(9, 'B2');
+    expect(mockModule.setParkingNote).not.toHaveBeenCalled();
+    await flush();
+    expect(nav().path).toEqual([]);
+  });
+
+  it('stays while the phone reports driving, closes when the trip ends without a park', () => {
+    for (const [next, path] of [[{ state: 'DRIVING' }, ['parknote-trip:9']], [{ state: 'IDLE', trips: [trip(9, 200)] }, []]] as const) {
+      harness.reset();
+      set({ state: 'MAYBE_PARKED', trips: [openTrip()] });
+      const { nav } = root(['parknote-trip:9']);
+      expect(nav().path).toEqual(['parknote-trip:9']);
+      set(next);
+      nav();
+      expect(nav().path).toEqual(path);
+    }
   });
 });
 

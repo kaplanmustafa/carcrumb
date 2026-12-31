@@ -1,5 +1,5 @@
 /** Park note rules: page value, one-line text, length in code points, rejection texts. */
-import { NOTE_MAX_LENGTH, normalizeNote, noteErrorMessage, noteProblem, parkNoteIdFromValue, parkNoteValue } from '../note';
+import { NOTE_MAX_LENGTH, normalizeNote, noteErrorMessage, noteProblem, parkNoteIdFromValue, parkNoteValue, tripNoteIdFromValue, tripNoteValue } from '../note';
 
 jest.mock('expo', () => ({ requireNativeModule: () => ({}), NativeModule: class {} }));
 
@@ -9,7 +9,12 @@ it('has the same limit as the native contract', () => {
 
 it('page value: round trip, nothing else matches', () => {
   expect(parkNoteIdFromValue(parkNoteValue(12))).toBe(12);
-  for (const v of ['parknote', 'parknote:', 'parknote:x', 'trip:12', 'xparknote:1']) expect(parkNoteIdFromValue(v)).toBeNull();
+  for (const v of ['parknote', 'parknote:', 'parknote:x', 'trip:12', 'xparknote:1', 'parknote-trip:1']) expect(parkNoteIdFromValue(v)).toBeNull();
+});
+
+it('trip note page value: round trip, apart from the park one', () => {
+  expect(tripNoteIdFromValue(tripNoteValue(9))).toBe(9);
+  for (const v of ['parknote:9', 'parknote-trip:', 'trip:9']) expect(tripNoteIdFromValue(v)).toBeNull();
 });
 
 it('stores one trimmed line; blank removes the note', () => {
@@ -26,6 +31,7 @@ it('counts code points after trimming', () => {
 
 it('rejections: own text per cause, never the raw error', () => {
   expect(noteErrorMessage({ code: 'ERR_PARKING_NOT_FOUND' })).toBe('Bu park artık kayıtlı değil.');
+  expect(noteErrorMessage({ code: 'ERR_PARKING_NOT_FOUND' }, true)).toBe('Araç şu an park edilmiyor. Park edince tekrar dene.');
   expect(noteErrorMessage({ code: 'ERR_STORE_UNAVAILABLE' })).toContain('kilidi');
   expect(noteErrorMessage(new Error('B2 mavi kolon'))).toBe('Bir sorun oluştu, sonra tekrar dene.');
 });

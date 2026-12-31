@@ -11,6 +11,7 @@ const trip = (over: Partial<TripRecord>): TripRecord => ({
   endedAt: 23 * MIN,
   status: 'confirmed',
   distanceMeters: 12_400,
+  pendingParkNote: null,
   source: 'auto',
   ...over,
 });

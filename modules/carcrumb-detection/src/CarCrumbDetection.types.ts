@@ -191,8 +191,9 @@ export type ParkingRecord = {
 export const PARKING_NOTE_MAX_LENGTH = 80;
 
 /**
- * Rejection codes of setParkingNote (`error.code`); nothing was changed:
- * - ERR_PARKING_NOT_FOUND: no park with that id (deleted or replaced meanwhile),
+ * Rejection codes of setParkingNote / setTripParkingNote (`error.code`); nothing was changed:
+ * - ERR_PARKING_NOT_FOUND: no park with that id (deleted or replaced meanwhile); setTripParkingNote:
+ *   the trip has no park and is not being parked right now (e.g. the drive went on),
  * - ERR_INVALID_ARGUMENT: the id is not a non-negative integer, or the note is too long,
  * - ERR_STORE_UNAVAILABLE: database not writable yet (device not unlocked since restart),
  * - ERR_STORE: other database error.
@@ -281,6 +282,12 @@ export type TripRecord = {
    * usable GPS yet). Manual trips: the entered distance, or null when none was entered.
    */
   distanceMeters: number | null;
+  /**
+   * Note written with setTripParkingNote while the car was being parked (MAYBE_PARKED), waiting
+   * for the park of this open trip; it moves to `ParkingRecord.note` when that park is written.
+   * null: none, and always for a closed trip. Free text: display only, never log it.
+   */
+  pendingParkNote: string | null;
   /** Who recorded the trip. 'manual' = added with addManualTrip ("Elle eklendi"): confirmed, no route. */
   source: TripSource;
 };

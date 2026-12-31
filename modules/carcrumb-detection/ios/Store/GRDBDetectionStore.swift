@@ -38,8 +38,8 @@ extension RoutePoint: FetchableRecord {}
 /// ## Locked device (before first unlock after a reboot)
 /// Opening is lazy and retried at every call; it never crashes. Until it succeeds,
 /// `beginTrip` and the reads throw `StoreError.unavailable`; `refineTripStart`, `endTrip`,
-/// `saveClosedTrip` and `saveParking` are buffered in memory (bounded, in order) and replayed,
-/// with the same rules, right after the first successful open. Buffered calls throw
+/// `clearPendingParkNote`, `saveClosedTrip` and `saveParking` are buffered in memory (bounded,
+/// in order) and replayed, with the same rules, right after the first successful open. Buffered calls throw
 /// `.unavailable` (except `saveClosedTrip`, which returns a provisional id) so the engine knows
 /// the write is deferred. Buffered writes are lost if the process dies first.
 /// Route points are the exception: `appendRoutePoints` is never buffered (a trip that began
@@ -61,6 +61,8 @@ public final class GRDBDetectionStore: DetectionStore {
   /// survives even when the buffered closedTrip itself is evicted (bounded buffer).
   private var uncertainProvisionalIDs: Set<Int64> = []
   private var nextProvisionalID: Int64 = -1
+  /// Set by `takePendingNote`: the text must not linger in the WAL.
+  private var pendingNoteRemoved = false
   public private(set) var databaseURL: URL?
 
   /// Application Support/CarCrumb (protected, excluded from backup).
@@ -135,7 +137,8 @@ public final class GRDBDetectionStore: DetectionStore {
 
   enum PendingWrite {
     case refine(tripID: Int64, startedAt: Date)
-    case end(tripID: Int64, status: TripStatus, endedAt: Date)
+    case end(tripID: Int64, status: TripStatus, endedAt: Date, parkFollows: Bool)
+    case clearPendingNote(tripID: Int64)
     case closedTrip(provisionalID: Int64, startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus)
     /// `uncertainTrip`: `tripID` is a provisional id whose buffered trip is `uncertain`, i.e.
     /// this is an unlinked park ("Bağlantısız park"). Its meaning lives in the trip's status,
@@ -167,15 +170,15 @@ public final class GRDBDetectionStore: DetectionStore {
       var outcome: ParkingWriteOutcome?
       var written = true
       do {
-        outcome = try queue.write { db in try self.apply(write, db) }
+        outcome = try commit(write, to: queue)
       } catch {
         outcome = nil
         written = false
       }
       switch write {
-      case .refine:
+      case .refine, .clearPendingNote:
         break
-      case let .end(tripID, status, _), let .closedTrip(tripID, _, _, _, status):
+      case let .end(tripID, status, _, _), let .closedTrip(tripID, _, _, _, status):
         if status == .uncertain { uncertainTrips.insert(tripID) }
         results.append(.trip(status, written: written))
       case let .park(point, tripID, uncertainTrip):
@@ -216,12 +219,37 @@ public final class GRDBDetectionStore: DetectionStore {
       buffer(write)
       throw error
     }
-    let outcome = try queue.write { db in try self.apply(write, db) }
+    pendingNoteRemoved = false
+    defer { if pendingNoteRemoved { Self.truncateWAL(queue) } }
+    let outcome = try commit(write, to: queue)
     if case .park = write, outcome?.wasWritten == true {
       // A replace or prune may have deleted a park: do not leave its frames in the WAL.
       Self.truncateWAL(queue)
     }
     return outcome
+  }
+
+  /// One transaction. A park that cannot be written also drops the note that waited for it
+  /// (`endTrip` with `parkFollows` left it on the closed trip).
+  private func commit(_ write: PendingWrite, to queue: DatabaseQueue) throws -> ParkingWriteOutcome? {
+    do {
+      return try queue.write { db in try self.apply(write, db) }
+    } catch {
+      if case let .park(_, tripID?, _) = write {
+        _ = try? queue.write { db in try self.takePendingNote(tripID: tripID, db) }
+      }
+      throw error
+    }
+  }
+
+  /// Removes the trip's waiting note and returns it, inside the caller's transaction.
+  private func takePendingNote(tripID: Int64, _ db: Database) throws -> String? {
+    guard let note = try String.fetchOne(
+      db, sql: "SELECT pendingParkNote FROM trips WHERE id = ? AND pendingParkNote IS NOT NULL", arguments: [tripID])
+    else { return nil }
+    try db.execute(sql: "UPDATE trips SET pendingParkNote = NULL WHERE id = ?", arguments: [tripID])
+    pendingNoteRemoved = true
+    return note
   }
 
   @discardableResult
@@ -233,7 +261,7 @@ public final class GRDBDetectionStore: DetectionStore {
         sql: "UPDATE trips SET startedAt = ? WHERE id = ? AND startedAt > ?",
         arguments: [startedAt, tripID, startedAt])
       return nil
-    case let .end(tripID, status, endedAt):
+    case let .end(tripID, status, endedAt, parkFollows):
       // Running total from appendRoutePoints (not the thinned route); the route's own sum
       // only covers a route begun by an older build. Same transaction as the close.
       let accumulated = try Double.fetchOne(db, sql: "SELECT distanceMeters FROM trips WHERE id = ?", arguments: [tripID])
@@ -242,6 +270,10 @@ public final class GRDBDetectionStore: DetectionStore {
       try db.execute(
         sql: "UPDATE trips SET endedAt = ?, status = ?, distanceMeters = ? WHERE id = ?",
         arguments: [endedAt, StoredTripStatus(status).rawValue, distance, tripID])
+      if !parkFollows { _ = try takePendingNote(tripID: tripID, db) }
+      return nil
+    case let .clearPendingNote(tripID):
+      _ = try takePendingNote(tripID: tripID, db)
       return nil
     case let .closedTrip(provisionalID, startedAt, detectedAt, endedAt, status):
       provisionalTripIDs[provisionalID] = try Self.insertClosedTrip(
@@ -254,7 +286,9 @@ public final class GRDBDetectionStore: DetectionStore {
         // Unlinked park without its trip row: dropped (see `PendingWrite.park`).
         return .rejectedUncertainTrip
       }
-      return try Self.saveParking(point, tripID: resolved, db)
+      // Taken also when the park is rejected (same transaction).
+      let pendingNote = try resolved.flatMap { try takePendingNote(tripID: $0, db) }
+      return try Self.saveParking(point, tripID: resolved, newNote: pendingNote, db)
     }
   }
 
@@ -273,9 +307,9 @@ public final class GRDBDetectionStore: DetectionStore {
     try perform(.refine(tripID: tripID, startedAt: startedAt))
   }
 
-  public func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date) throws {
+  public func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date, parkFollows: Bool) throws {
     guard let tripID else { return }
-    try perform(.end(tripID: tripID, status: status, endedAt: endedAt))
+    try perform(.end(tripID: tripID, status: status, endedAt: endedAt, parkFollows: parkFollows))
   }
 
   public func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64 {
@@ -314,11 +348,11 @@ public final class GRDBDetectionStore: DetectionStore {
   }
 
   /// `ParkingPolicy` inside one write transaction (decision, write and pruning are atomic).
-  /// `pinNote`: note of a manual pin (`ManualEdits.carriedNote`).
+  /// `newNote`: note of a manual pin (`ManualEdits.carriedNote`) or the trip's waiting note.
   static func saveParking(
-    _ point: ParkPoint, tripID requestedTripID: Int64?, source: ParkingSource = .auto, pinNote: String? = nil, _ db: Database
+    _ point: ParkPoint, tripID requestedTripID: Int64?, source: ParkingSource = .auto, newNote: String? = nil, _ db: Database
   ) throws -> ParkingWriteOutcome {
-    var note = pinNote
+    var note = newNote
     var tripID: Int64?
     var tripStatus: StoredTripStatus?
     if let id = requestedTripID,
@@ -341,7 +375,7 @@ public final class GRDBDetectionStore: DetectionStore {
     case let .replace(existingID):
       // Delete + insert: the replacement gets a new id, i.e. it is the newest write.
       try db.execute(sql: "DELETE FROM parkings WHERE id = ?", arguments: [existingID])
-      if source == .auto { note = sameTrip?.note } // the same park event, written again
+      if source == .auto { note = newNote ?? sameTrip?.note } // the same park event, written again
       outcome = .replaced
     case .insert:
       outcome = .inserted
@@ -379,7 +413,8 @@ public final class GRDBDetectionStore: DetectionStore {
     """
 
   public func abandonOpenTrips(except tripID: Int64?) throws {
-    try database().write { db in
+    let queue = try database()
+    let clearedNotes = try queue.write { db -> Int in
       // Detach parks first: the park was not written as an unlinked one (an uncertain trip
       // only takes a low automatic park, rule 1; the trigger only checks park inserts /
       // updates, not a status change of the trip). Detached, it stays a normal park.
@@ -395,7 +430,13 @@ public final class GRDBDetectionStore: DetectionStore {
           WHERE status IS NULL AND (? IS NULL OR id != ?)
           """,
         arguments: [tripID, tripID])
+      // Also of a trip closed right before the process died (its park was never written).
+      try db.execute(
+        sql: "UPDATE trips SET pendingParkNote = NULL WHERE pendingParkNote IS NOT NULL AND (? IS NULL OR id != ?)",
+        arguments: [tripID, tripID])
+      return db.changesCount
     }
+    if clearedNotes > 0 { Self.truncateWAL(queue) }
   }
 
   public func saveRecoveredTrips(_ trips: [TripInterval], now: Date) throws -> [Int64] {
@@ -656,7 +697,7 @@ public final class GRDBDetectionStore: DetectionStore {
         // Moved, not copied: the old row may stay as an alternative.
         try db.execute(sql: "UPDATE parkings SET note = NULL WHERE id = ?", arguments: [old.id])
       }
-      _ = try Self.saveParking(point, tripID: tripID, source: .manual, pinNote: note, db) // high + manual: always written
+      _ = try Self.saveParking(point, tripID: tripID, source: .manual, newNote: note, db) // high + manual: always written
       var result = ManualEditResult.make(tripID: tripID, before: before, after: try Self.parks(db))
       result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
       return result
@@ -827,6 +868,24 @@ public final class GRDBDetectionStore: DetectionStore {
     }
     // The replaced text must not linger in the WAL (same rule as deleted coordinates).
     Self.truncateWAL(queue)
+  }
+
+  public func setTripParkingNote(tripID: Int64, note: String?, beingParked: Bool) throws {
+    let text = try ParkingNote.normalize(note)
+    let queue = try database()
+    try queue.write { db in
+      try db.execute(sql: "UPDATE parkings SET note = ? WHERE tripId = ?", arguments: [text, tripID])
+      if db.changesCount > 0 { return }
+      guard beingParked else { throw ParkingNoteError.parkingNotFound }
+      try db.execute(
+        sql: "UPDATE trips SET pendingParkNote = ? WHERE id = ? AND status IS NULL", arguments: [text, tripID])
+      guard db.changesCount > 0 else { throw ParkingNoteError.parkingNotFound }
+    }
+    Self.truncateWAL(queue)
+  }
+
+  public func clearPendingParkNote(tripID: Int64) throws {
+    try perform(.clearPendingNote(tripID: tripID))
   }
 
   // MARK: History deletion

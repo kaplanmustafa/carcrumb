@@ -34,6 +34,9 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Kapalı otopark | Düşük güvenli park, giriş civarında |
 | Katlı ya da yer altı otoparkı (3–4 farklı park) | "Son kararlar"da park kaydının yanında "Girişe göre yükseklik ölçüldü" ve işaretli fark (aşağı inince eksi, kat başına ~3 m); gerçekte kaç kat indiğini not et. Kat indiğin hâlde 0'a yakınsa ya da satır hiç yoksa onu da not et (içeride GPS bulunmuş ya da okuma gecikmiş olabilir). Açık alanda fark 0'a yakın |
 | Park notu: "Not ekle", sonra "Park yerini düzelt", sonra yeni bir park | Not kaydedilir, düzeltmede kalır, yeni parkta boş başlar |
+| "Park ediliyor" görünürken arabanın yanında not yazma; bir kez de yazıp yola devam etme | Park kaydedilince not onda görünür (yazarken kaydedilse de metin kaybolmaz); yola devam edince not silinir, önceki parkın notu değişmez |
+| Notu yazıp bagaja ya da koltuğa dönme, sonra yürüyüp gitme | Not kalır ve parka geçer |
+| Kapalı otoparkta notu yazıp başka kata geçme | Bilinen sınır: GPS yoksa eski not kalabilir; not elle düzeltilir |
 | Otobüs / taksi | "Belirsiz" yolculuk; inip 30–50 m yürüyünce "Olası park" (düşük güven); geofence hemen bu parka taşınır (yalnızca uyandırıcı) |
 | "Olası park"lı yolculukta "Bu benim aracımdı" / "Benim aracım değildi" | Onayda park normal parka döner, geofence yerinde kalır; "Benim aracım değildi" olası parkı siler, geofence önceki parka döner ya da kalkar |
 | Yeni kurulum, hiç park yokken kalkış (uygulamayı bir kez aç, en az 10 dk bekle, sonra sür) | Kalkıştan önce Teşhis'te "Bekleme çemberi: Evet"; ~150–300 m sonra uyanır, yolculuk kaydedilir ve çember kalkar |

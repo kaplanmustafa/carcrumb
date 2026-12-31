@@ -76,10 +76,12 @@ export function useHomeData(): { data: HomeData; refresh: () => Promise<void> } 
         return fallback;
       }
     };
-    const [parking, recentParkings, trips, carSuggestion] = await Promise.all([
+    // Trips before parks: a park written in between is then seen with a still open trip, never the
+    // other way round (a closed trip without its park would close the note page).
+    const [trips, parking, recentParkings, carSuggestion] = await Promise.all([
+      read(() => CarCrumbDetection.listTrips(TRIPS_FOR_HOME), [] as TripRecord[]),
       read(() => CarCrumbDetection.getLastParking(), null),
       read(() => CarCrumbDetection.listRecentParkings(), [] as ParkingRecord[]),
-      read(() => CarCrumbDetection.listTrips(TRIPS_FOR_HOME), [] as TripRecord[]),
       read(() => CarCrumbDetection.getCarDeviceSuggestion(), null),
     ]);
     if (!mounted.current || run !== latest.current) return;

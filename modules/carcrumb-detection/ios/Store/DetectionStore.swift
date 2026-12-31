@@ -27,7 +27,9 @@ public protocol DetectionStore: AnyObject {
   /// larger of that total and the stored route's haversine sum is written (the sum only wins
   /// for a route begun by an older build, before the total existed). Flush pending route
   /// points before calling it.
-  func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date) throws
+  /// The trip's waiting note (`setTripParkingNote`) is dropped, unless `parkFollows`: the caller
+  /// writes the trip's park right after this call and `saveParking` takes the note.
+  func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date, parkFollows: Bool) throws
   /// Writes a whole, already closed trip in one go. Used when `beginTrip` could not write
   /// (database unavailable before the first unlock), so the trip is not lost.
   /// Returns the trip id to pass to `saveParking` for this trip's park. While the database is
@@ -39,6 +41,8 @@ public protocol DetectionStore: AnyObject {
   func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64
   /// Applies `ParkingPolicy`. A rejected park is not an error; see the outcome. When it replaces
   /// the automatic park of the same trip, that park's note moves to the new row ("Otopark notu").
+  /// The trip's waiting note (`setTripParkingNote`) moves to the new row in the same transaction
+  /// and wins over that one; it is dropped when the park is rejected or cannot be written.
   @discardableResult
   func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome
   /// Called for every park whose `saveParking` was deferred (threw `.unavailable`) when the
@@ -55,7 +59,7 @@ public protocol DetectionStore: AnyObject {
   /// They are closed as `uncertain` (out of statistics, like any trip we cannot vouch for),
   /// ending at their start. A park attached to such a trip is kept but detached
   /// (`tripId = NULL`): it was not written as an unlinked park (rule 1 would refuse a high one),
-  /// so it keeps its meaning as a normal park.
+  /// so it keeps its meaning as a normal park. Waiting notes of every trip but `tripID` go.
   func abandonOpenTrips(except tripID: Int64?) throws
   /// "Kurtarma" (docs/DECISIONS.md): writes trips found in the motion history as closed rows
   /// with status `recovered`, source `auto` and no route, park or distance, in ONE transaction.
@@ -177,6 +181,12 @@ public protocol DetectionStore: AnyObject {
   /// it. Throws `ParkingNoteError` (`tooLong` before the park is looked up, `parkingNotFound`).
   /// Not buffered. The replaced text is removed from the WAL too. Never log the note.
   func setParkingNote(parkingID: Int64, note: String?) throws
+  /// The same for the park of a trip. No park yet, the trip is open and `beingParked` (the
+  /// engine's MAYBE_PARKED): the note waits in `StoredTrip.pendingParkNote` for `saveParking`.
+  /// Otherwise `parkingNotFound`. Not buffered.
+  func setTripParkingNote(tripID: Int64, note: String?, beingParked: Bool) throws
+  /// Drops the trip's waiting note (`PendingParkNoteRule`); no-op without one. Buffered.
+  func clearPendingParkNote(tripID: Int64) throws
 
   /// History deletion, store part (docs/DECISIONS.md, "Geçmişi silme kontrol listesi"):
   /// all history rows (route points and Bluetooth sightings included), then `VACUUM`, then WAL
@@ -220,6 +230,11 @@ extension DetectionStore {
 
   public func setDeferredWriteHandler(_ handler: @escaping (StoreWriteResult) -> Void) {}
 
+  /// Without a park to follow.
+  public func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date) throws {
+    try endTrip(tripID: tripID, status: status, endedAt: endedAt, parkFollows: false)
+  }
+
   /// Manual park without a named trip (12 h rule, see the protocol requirement).
   @discardableResult
   public func setManualParking(latitude: Double, longitude: Double, now: Date) throws -> ManualEditResult {
@@ -260,14 +275,18 @@ public struct StoredTrip: Equatable, Codable, Sendable {
   public var distanceMeters: Double?
   /// Detection or the user ("Elle eklendi", `addManualTrip`). Schema v4; older rows are `auto`.
   public var source: TripSource
+  /// Note waiting for this open trip's park ("Otopark notu", `setTripParkingNote`); nil: none, and
+  /// always for a closed trip. Schema v7. Never log it.
+  public var pendingParkNote: String?
 
   enum CodingKeys: String, CodingKey {
-    case id, startedAt, detectedAt, endedAt, status, distanceMeters, source
+    case id, startedAt, detectedAt, endedAt, status, distanceMeters, source, pendingParkNote
   }
 
   public init(
     id: Int64, startedAt: Date, detectedAt: Date, endedAt: Date? = nil,
-    status: StoredTripStatus? = nil, distanceMeters: Double? = nil, source: TripSource = .auto
+    status: StoredTripStatus? = nil, distanceMeters: Double? = nil, source: TripSource = .auto,
+    pendingParkNote: String? = nil
   ) {
     self.id = id
     self.startedAt = startedAt
@@ -276,9 +295,11 @@ public struct StoredTrip: Equatable, Codable, Sendable {
     self.status = status
     self.distanceMeters = distanceMeters
     self.source = source
+    self.pendingParkNote = pendingParkNote
   }
 
-  /// `source` is optional when decoding (a row read without the v4 column is `auto`).
+  /// `source` is optional when decoding (a row read without the v4 column is `auto`), and
+  /// `pendingParkNote` (v7 column).
   public init(from decoder: Decoder) throws {
     let c = try decoder.container(keyedBy: CodingKeys.self)
     id = try c.decode(Int64.self, forKey: .id)
@@ -288,6 +309,7 @@ public struct StoredTrip: Equatable, Codable, Sendable {
     status = try c.decodeIfPresent(StoredTripStatus.self, forKey: .status)
     distanceMeters = try c.decodeIfPresent(Double.self, forKey: .distanceMeters)
     source = try c.decodeIfPresent(TripSource.self, forKey: .source) ?? .auto
+    pendingParkNote = try c.decodeIfPresent(String.self, forKey: .pendingParkNote)
   }
 }
 
@@ -444,12 +466,13 @@ public final class InMemoryDetectionStore: DetectionStore {
     tripRows[i].startedAt = startedAt
   }
 
-  public func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date) throws {
+  public func endTrip(tripID: Int64?, status: TripStatus, endedAt: Date, parkFollows: Bool) throws {
     guard let tripID, let i = tripRows.firstIndex(where: { $0.id == tripID }) else { return }
     tripRows[i].endedAt = endedAt
     tripRows[i].status = StoredTripStatus(status)
     tripRows[i].distanceMeters = RouteDistance.closing(
       accumulated: tripRows[i].distanceMeters, routeSum: RouteDistance.meters(routeRows[tripID] ?? []))
+    if !parkFollows { tripRows[i].pendingParkNote = nil }
   }
 
   public func saveClosedTrip(startedAt: Date, detectedAt: Date, endedAt: Date, status: TripStatus) throws -> Int64 {
@@ -462,14 +485,19 @@ public final class InMemoryDetectionStore: DetectionStore {
 
   @discardableResult
   public func saveParking(_ point: ParkPoint, tripID: Int64?) throws -> ParkingWriteOutcome {
-    writeParking(point, tripID: tripID, source: .auto)
+    var pendingNote: String?
+    if let i = tripRows.firstIndex(where: { $0.id == tripID }) {
+      pendingNote = tripRows[i].pendingParkNote
+      tripRows[i].pendingParkNote = nil // also when the park is rejected below
+    }
+    return writeParking(point, tripID: tripID, source: .auto, newNote: pendingNote)
   }
 
-  /// `pinNote`: note of a manual pin (`ManualEdits.carriedNote`).
+  /// `newNote`: note of a manual pin (`ManualEdits.carriedNote`) or the trip's waiting note.
   private func writeParking(
-    _ point: ParkPoint, tripID: Int64?, source: ParkingSource, pinNote: String? = nil
+    _ point: ParkPoint, tripID: Int64?, source: ParkingSource, newNote: String? = nil
   ) -> ParkingWriteOutcome {
-    var note = pinNote
+    var note = newNote
     // An unknown trip id is stored as "no trip" (same as the SQLite foreign key handling).
     let trip = tripID.flatMap { id in tripRows.first { $0.id == id } }
     let tripID = trip?.id
@@ -483,7 +511,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     case let .replace(existingID):
       // Re-inserted: the replacement is the newest write.
       parkingRows.removeAll { $0.id == existingID }
-      if source == .auto { note = sameTrip?.note } // the same park event, written again
+      if source == .auto { note = newNote ?? sameTrip?.note } // the same park event, written again
       outcome = .replaced
     case .insert:
       outcome = .inserted
@@ -513,6 +541,7 @@ public final class InMemoryDetectionStore: DetectionStore {
   }
 
   public func abandonOpenTrips(except tripID: Int64?) throws {
+    for i in tripRows.indices where tripRows[i].id != tripID { tripRows[i].pendingParkNote = nil }
     for i in tripRows.indices where tripRows[i].status == nil && tripRows[i].id != tripID {
       tripRows[i].status = .uncertain
       tripRows[i].endedAt = tripRows[i].startedAt
@@ -722,7 +751,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     if note != nil, let old = before.geofence, let i = parkingRows.firstIndex(where: { $0.id == old.id }) {
       parkingRows[i].note = nil // moved, not copied: the old row may stay as an alternative
     }
-    _ = writeParking(point, tripID: tripID, source: .manual, pinNote: note) // always written (high, manual)
+    _ = writeParking(point, tripID: tripID, source: .manual, newNote: note) // always written (high, manual)
     var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
     result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
     return result
@@ -840,6 +869,22 @@ public final class InMemoryDetectionStore: DetectionStore {
     let text = try ParkingNote.normalize(note)
     guard let i = parkingRows.firstIndex(where: { $0.id == parkingID }) else { throw ParkingNoteError.parkingNotFound }
     parkingRows[i].note = text
+  }
+
+  public func setTripParkingNote(tripID: Int64, note: String?, beingParked: Bool) throws {
+    let text = try ParkingNote.normalize(note)
+    if let i = parkingRows.firstIndex(where: { $0.tripID == tripID }) {
+      parkingRows[i].note = text
+      return
+    }
+    guard beingParked, let i = tripRows.firstIndex(where: { $0.id == tripID && $0.status == nil })
+    else { throw ParkingNoteError.parkingNotFound }
+    tripRows[i].pendingParkNote = text
+  }
+
+  public func clearPendingParkNote(tripID: Int64) throws {
+    guard let i = tripRows.firstIndex(where: { $0.id == tripID }) else { return }
+    tripRows[i].pendingParkNote = nil
   }
 
   /// Rule 4 (`ParkingPolicy.keptIDs`).

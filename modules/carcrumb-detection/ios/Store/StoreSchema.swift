@@ -159,6 +159,16 @@ enum StoreSchema {
         """)
     }
 
+    migrator.registerMigration("v7_pending_park_note") { db in
+      // docs/DECISIONS.md "Otopark notu": the note of an open trip whose park is not written yet
+      // (MAYBE_PARKED). Moves to parkings.note with the park; NULL for a closed trip. Same rules
+      // as parkings.note: free text, never logged.
+      try db.execute(sql: """
+        ALTER TABLE trips ADD COLUMN pendingParkNote TEXT
+          CHECK (pendingParkNote IS NULL OR length(pendingParkNote) BETWEEN 1 AND 80);
+        """)
+    }
+
     return migrator
   }
 }

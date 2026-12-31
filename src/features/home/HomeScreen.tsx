@@ -21,7 +21,7 @@ import {
 import { ParkMap } from '../../design/RouteMap';
 import { t } from '../../i18n';
 import { statePresentation } from '../detection/presentation';
-import { noteLocked, parkNoteValue } from '../parking/note';
+import { noteLocked, parkNoteValue, tripBeingParked, tripNoteValue } from '../parking/note';
 import { confidenceHint, confidenceRowLabel, unlinkedParkCopy } from '../parking/presentation';
 import { isLocationOff, needsAlwaysInSettings } from '../permissions/flow';
 import { cameraForRoute } from '../trips/camera';
@@ -90,6 +90,7 @@ export function HomeScreen({
   const parkCamera = park ? cameraForRoute([park]) : null;
   // The status is worth a row only while something is happening; at rest the park says it all.
   const active = data.state !== 'IDLE' && data.state !== 'PARKED';
+  const parkingTrip = tripBeingParked(data);
   const parkHint = !park ? undefined : park.unlinked ? unlinkedParkCopy.hint : confidenceHint(park.confidence);
   // DECISIONS "Konumsuz mod araçları": always available; up front while location is off.
   const parkRow = navigation?.fixParkValue ? (
@@ -150,6 +151,11 @@ export function HomeScreen({
       {active ? (
         <Section footer={state.description}>
           <StatusLabel title={state.title} iconName={state.iconName} tone={state.tone} />
+          {navigation && parkingTrip ? (
+            <NavRow value={tripNoteValue(parkingTrip.id)}>
+              <NavLabel title={parkingTrip.pendingParkNote ?? t('parkNote.add')} iconName="parkNote" />
+            </NavRow>
+          ) : null}
         </Section>
       ) : null}
 
