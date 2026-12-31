@@ -134,6 +134,7 @@ final class DecisionLogFileTests: TemporaryDirectoryTestCase {
     box.locked = false
     _ = try store.lastParking()
     XCTAssertEqual(results.map(\.logCode), [.tripSavedConfirmed, .parkSavedHigh, .tripSavedUncertain, .parkSavedUnlinked])
+    XCTAssertEqual(results.map(\.logValue), [nil, 8, nil, 8])
     // Live writes are not reported here.
     let trip = try store.beginTrip(startedAt: StoreFixtures.date(2_000))
     try store.endTrip(tripID: trip, status: .confirmed, endedAt: StoreFixtures.date(2_600))

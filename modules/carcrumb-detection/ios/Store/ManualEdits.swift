@@ -138,10 +138,11 @@ public enum ManualEdits {
   public static let maxCorrection: Double = 500
 
   /// "Karar günlüğü": how far the user moved the automatic park `old` (the newest park before the
-  /// edit). nil when there is nothing to compare: no park, an earlier manual one, the park of
-  /// another trip than the one being corrected, or one farther than `maxCorrection`.
-  static func correctedMeters(from old: StoredParking?, to new: ParkPoint, tripID: Int64?) -> Double? {
-    guard let old, old.source == .auto, tripID == nil || old.tripID == tripID else { return nil }
+  /// edit). nil when there is nothing to compare: no park, an earlier manual one, one farther than
+  /// `maxCorrection`, or the park of an earlier trip than the newest (whose own park was missed).
+  /// The newest trip, not the one the pin is attached to: that is nil for an uncertain trip too.
+  static func correctedMeters(from old: StoredParking?, to new: ParkPoint, newestTripID: Int64?) -> Double? {
+    guard let old, old.source == .auto, old.tripID == newestTripID else { return nil }
     let meters = old.parkPoint.location.distance(to: new.location)
     return meters <= maxCorrection ? meters : nil
   }

@@ -650,7 +650,7 @@ public final class GRDBDetectionStore: DetectionStore {
       let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
       _ = try Self.saveParking(point, tripID: tripID, source: .manual, db) // high + manual: always written
       var result = ManualEditResult.make(tripID: tripID, before: before, after: try Self.parks(db))
-      result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, tripID: tripID)
+      result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
       return result
     }
   }

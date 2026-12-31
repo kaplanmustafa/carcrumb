@@ -47,7 +47,7 @@ Uygulama sırayla konum, hareket ve "Her Zaman" ister. Saha testi için üçün�
 | Konum izni kapalıyken park pini ve "Yolculuk ekle" | İzin penceresi çıkmaz, pin ve yolculuk kaydedilir |
 | Telefonu yeniden başlatıp kilidi açmadan sürme | Yolculuk rotasız kaydedilir, çökme yok |
 
-Her testten sonra Teşhis ekranında uyarı (turuncu ikon) var mı bak; varsa ekran görüntüsü al. Bir yolculuk ya da park kaçtıysa Teşhis → "Son kararlar" sayfasının görüntüsünü al: nedenini ölçülen değerle birlikte gösterir, konum içermez. Park işareti arabadan uzaksa arabanın yanındayken "Park yerini düzelt" ile doğru yere taşı: aynı sayfa GPS hata payını ve kaç metre taşıdığını yazar.
+Her testten sonra Teşhis ekranında uyarı (turuncu ikon) var mı bak; varsa ekran görüntüsü al. Bir yolculuk ya da park kaçtıysa Teşhis → "Son kararlar" sayfasının görüntüsünü al: nedenini ölçülen değerle birlikte gösterir, konum içermez. Park işareti arabadan uzaksa arabanın yanındayken "Park yerini düzelt" ile doğru yere taşı: aynı sayfa GPS hata payını ve kaç metre taşıdığını yazar (yalnızca ilk düzeltmede ve en çok 500 m; o yüzden işareti tek seferde doğru koy).
 
 ## 5. Sensör kayıtlarını aktarma
 Kayıtlar **gerçek konum ve rota** içerir (ev, iş, park yerlerin). Repoya ekleme, kimseyle paylaşma.

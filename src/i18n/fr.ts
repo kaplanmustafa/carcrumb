@@ -286,7 +286,7 @@ export const fr: Dictionary = {
   'log.code.parkSavedLow': 'Stationnement enregistré (confiance faible)',
   'log.code.parkSavedUnlinked': 'Stationnement possible enregistré',
   'log.code.parkNotSaved': 'Stationnement non enregistré',
-  'log.code.parkSetManually': 'Emplacement défini à la main',
+  'log.code.parkSetManually': 'Stationnement défini à la main',
   'log.code.shortTripRecorded': 'Trajet court enregistré',
   'log.code.shortTripNoPark': 'Pas de trajet court : départ hors d’un stationnement connu',
   'log.code.shortTripMotionUnavailable': 'Pas de trajet court : historique de mouvement indisponible',

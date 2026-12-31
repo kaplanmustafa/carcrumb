@@ -142,11 +142,25 @@ enum ManualEditScenarios {
     let far = try make()
     try F.trip(far, at: 0, park: (.high, 41.02))
     XCTAssertNil(try pin(far, lat: 41.03), "1.1 km: another place", file: file, line: line)
+    let limit = try make()
+    try F.trip(limit, at: 0, park: (.high, 41.02))
+    XCTAssertNotNil(try pin(limit, lat: 41.0244), "489 m", file: file, line: line)
+    let beyond = try make()
+    try F.trip(beyond, at: 0, park: (.high, 41.02))
+    XCTAssertNil(try pin(beyond, lat: 41.0246), "512 m", file: file, line: line)
 
-    let missing = try make()
-    try F.trip(missing, at: 0, park: (.high, 41.02))
-    try F.trip(missing, at: 2000)
-    XCTAssertNil(try pin(missing, lat: 41.0201, at: 3000), "the park of an earlier trip", file: file, line: line)
+    // The newest trip's own park was missed: the old park is an earlier trip's.
+    for status in [TripStatus.confirmed, .uncertain] {
+      let missing = try make()
+      try F.trip(missing, at: 0, park: (.high, 41.02))
+      try F.trip(missing, at: 2000, status: status)
+      XCTAssertNil(try pin(missing, lat: 41.0201, at: 3000), "\(status)", file: file, line: line)
+    }
+
+    // After 12 h the pin is attached to no trip, but it still corrects the same park.
+    let late = try make()
+    try F.trip(late, at: 0, park: (.high, 41.02))
+    XCTAssertNotNil(try pin(late, lat: 41.0201, at: 13 * 3600), file: file, line: line)
 
     let unlinked = try make()
     try F.trip(unlinked, at: 0, status: .uncertain, park: (.low, 41.02))

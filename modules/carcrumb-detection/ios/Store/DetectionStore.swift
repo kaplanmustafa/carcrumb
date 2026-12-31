@@ -702,7 +702,7 @@ public final class InMemoryDetectionStore: DetectionStore {
     let point = ManualEdits.manualParkPoint(latitude: latitude, longitude: longitude, at: now)
     _ = writeParking(point, tripID: tripID, source: .manual) // always written (high, manual)
     var result = ManualEditResult.make(tripID: tripID, before: before, after: try parks())
-    result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, tripID: tripID)
+    result.correctedMeters = ManualEdits.correctedMeters(from: before.geofence, to: point, newestTripID: newest?.id)
     return result
   }
 
