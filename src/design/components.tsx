@@ -39,6 +39,7 @@ import {
   buttonStyle,
   controlSize,
   font,
+  accessibilityHidden,
   foregroundStyle,
   ignoreSafeArea,
   keyboardType,
@@ -474,7 +475,7 @@ export function PrimaryButton({ label, iconName, onPress }: { label: string; ico
       onPress={onPress}
       modifiers={[buttonStyle('borderedProminent'), controlSize('large'), tint(color.accent)]}>
       {iconName ? (
-        <Label title={label} icon={<Image systemName={icon[iconName]} modifiers={[foregroundStyle(color.onAccent)]} />} />
+        <Label title={label} icon={<Image systemName={icon[iconName]} modifiers={[foregroundStyle(color.onAccent), accessibilityHidden(true)]} />} />
       ) : undefined}
     </Button>
   );

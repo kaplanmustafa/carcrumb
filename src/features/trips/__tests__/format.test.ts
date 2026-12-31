@@ -104,6 +104,31 @@ describe('cameraForRoute', () => {
   });
 });
 
+describe.each([343, 360, 370, 400])('cameraForRoute on a %i x 320 pt map', (mapWidth) => {
+  const mercator = (lat: number) => (Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)) * 180) / Math.PI;
+  it.each([
+    ['north-south', 41, 0.0221, 0],
+    ['east-west', 41, 0, 0.05],
+    ['diagonal', 41, 0.05, 0.07],
+    ['very short', 41, 0.00005, 0],
+    ['near the equator', 0, 0.1, 0.1],
+    ['far north', 69, 0.1, 0.1],
+  ])('%s: both ends are inside, with room for the pins', (_name, lat, dLat, dLon) => {
+    const ends = [
+      { latitude: lat, longitude: -40 },
+      { latitude: lat + dLat, longitude: -40 + dLon },
+    ];
+    const cam = cameraForRoute(ends)!;
+    const pointsPerLon = mapWidth / (360 / 2 ** cam.zoom);
+    for (const end of ends) {
+      const x = Math.abs(end.longitude - cam.coordinates.longitude) * pointsPerLon;
+      const y = Math.abs(mercator(end.latitude) - mercator(cam.coordinates.latitude)) * pointsPerLon;
+      expect(mapWidth / 2 - x).toBeGreaterThan(35);
+      expect(160 - y).toBeGreaterThan(35);
+    }
+  });
+});
+
 describe('12/24-hour setting', () => {
   afterEach(() => {
     jest.restoreAllMocks();
