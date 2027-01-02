@@ -1361,6 +1361,32 @@ final class StopStepsTests: StopRulesTestCase {
     XCTAssertFalse(effects.contains(.stopGPS))
   }
 
+  /// Same with the link back and GPS silent since the stop: the 6 min stop still splits.
+  func testNoisyFirstFixWithTheLinkBackStillSplits() {
+    let (_, effects) = run(driveToStop() + [
+      (605, .motion(.walking)),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
+      (700, .motion(.stationary)),
+      (950, .carLink(connected: true)),
+      (965, .location(sample(41.0001, -40.0, speed: 6, at: 965, accuracy: 35))),
+      (966, .location(sample(41.0002, -40.0, speed: 7, at: 966))),
+    ])
+    XCTAssertEqual(tripStarts(effects), [t0, at(966)])
+  }
+
+  /// Under 3 min, no link, 40 s walked: one trip, no park.
+  func testNoisyFirstFixAfterAVeryShortStopStaysSameTrip() {
+    let (state, effects) = run(driveToStop(linked: false) + [
+      (605, .motion(.walking)),
+      (645, .motion(.stationary)),
+      (725, .location(sample(41.0001, -40.0, speed: 6, at: 725, accuracy: 35))),
+      (726, .location(sample(41.0002, -40.0, speed: 7, at: 726))),
+    ])
+    XCTAssertEqual(state.name, "DRIVING")
+    XCTAssertEqual(tripStarts(effects), [t0])
+    XCTAssertFalse(hasEndTrip(effects))
+  }
+
   /// The same noisy fix twice is still one fix; a fix without speed in between does not matter.
   func testWhatBacksANoisyFastFix() {
     let first = sample(41.001, -40.0, speed: 6, at: 700, accuracy: 60)
