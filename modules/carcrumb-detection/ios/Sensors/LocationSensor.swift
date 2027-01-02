@@ -90,6 +90,10 @@ final class LocationSensor: NSObject {
 
   private var authorizationContinuations: [CheckedContinuation<CLAuthorizationStatus, Never>] = []
   private var started = false
+  /// Significant-change monitoring was started in this process.
+  private var significantStarted = false
+  /// When that was, until its first fix arrives (`OpenAppWakeRule`).
+  private var firstSignificantFixSince: Date?
 
   override init() {
     super.init()
@@ -126,10 +130,17 @@ final class LocationSensor: NSObject {
     updateServiceSession(for: status)
     if status == .authorizedAlways {
       // Both are cheap (cell/Wi-Fi based) and relaunch a terminated app. Need Always.
-      manager.startMonitoringSignificantLocationChanges()
+      // Once per process: each start may be answered with the current place, and this runs again
+      // for the authorization callback every new manager gets.
+      if !significantStarted {
+        significantStarted = true
+        firstSignificantFixSince = Date()
+        manager.startMonitoringSignificantLocationChanges()
+      }
       manager.startMonitoringVisits()
     } else {
       manager.stopMonitoringSignificantLocationChanges()
+      significantStarted = false
       manager.stopMonitoringVisits()
       // It could not wake the app any more; do not leave the place registered with iOS.
       clearRestGeofence()
@@ -497,6 +508,23 @@ final class LocationSensor: NSObject {
     clearPending = false
   }
 
+  /// The park and rest circles registered with iOS that the phone has not left: one already left
+  /// sends no second exit. Empty when the monitor is not available.
+  private func watchedCircles() async -> [OpenAppWakeRule.Circle] {
+    guard let monitor = await awaitMonitor() else { return [] }
+    var circles: [OpenAppWakeRule.Circle] = []
+    for id in [Self.parkConditionID, Self.restConditionID] {
+      guard let record = await monitor.record(for: id), record.lastEvent.state != .unsatisfied,
+            let condition = record.condition as? CLMonitor.CircularGeographicCondition
+      else { continue }
+      let center = LocationSample(
+        latitude: condition.center.latitude, longitude: condition.center.longitude,
+        accuracy: 0, speed: -1, timestamp: Date())
+      circles.append(.init(center: center, radius: condition.radius))
+    }
+    return circles
+  }
+
   /// The monitor is opened asynchronously at start; effects may arrive before that.
   private func awaitMonitor() async -> CLMonitor? {
     startMonitorIfNeeded()
@@ -527,8 +555,19 @@ extension LocationSensor: CLLocationManagerDelegate {
   /// manager). They are coarse (hundreds of metres), so they are used only as a wake signal
   /// and never as a `.location` sample: a coarse fix could fake the 30–50 m walk-away check.
   nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    let fix = locations.last.map { LocationSample($0) }
     MainActor.assumeIsolated {
-      self.onEvent?(.wake(.significantLocationChange))
+      let isFirst = self.firstSignificantFixSince.map { OpenAppWakeRule.isStartAnswer(startedAt: $0, now: Date()) } ?? false
+      self.firstSignificantFixSince = nil
+      // In the background (also a relaunch by iOS) every fix wakes, at once.
+      guard isFirst, !self.isAppInBackground, let fix else {
+        self.onEvent?(.wake(.significantLocationChange))
+        return
+      }
+      Task { @MainActor in
+        let circles = await self.watchedCircles()
+        if OpenAppWakeRule.wakes(fix, circles: circles) { self.onEvent?(.wake(.significantLocationChange)) }
+      }
     }
   }
 

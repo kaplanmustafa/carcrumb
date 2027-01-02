@@ -207,7 +207,10 @@ final class TripStartPointTests: XCTestCase {
   /// next usable DRIVING fix decides as before.
   func testPoorFixReturningFromMaybeParkedKeepsItPending() {
     let maybe = pendingThenMaybeParked()
-    let (back, fx) = reducer.reduce(maybe, .location(fix(north: 700, at: 160, accuracy: 150)), now: at(160))
+    // A lone poor fast fix does not end the stop check (2 Jan 2027); the second one does.
+    let (still, _) = reducer.reduce(maybe, .location(fix(north: 700, at: 160, accuracy: 150)), now: at(160))
+    XCTAssertEqual(still.name, "MAYBE_PARKED")
+    let (back, fx) = reducer.reduce(still, .location(fix(north: 710, at: 161, accuracy: 150)), now: at(161))
     XCTAssertEqual(back.name, "DRIVING")
     XCTAssertEqual(startPoints(fx), [])
     XCTAssertNotNil(pendingDeparture(back))
