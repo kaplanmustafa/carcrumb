@@ -1321,6 +1321,46 @@ final class StopStepsTests: StopRulesTestCase {
     XCTAssertEqual(park.location, stop)
   }
 
+  /// The drive before the stop does not back a noisy fix after it.
+  func testStandstillSeparatesANoisyFixFromTheDrive() {
+    let events: [(TimeInterval, DetectionEvent)] = [
+      (0, .wake(.significantLocationChange)),
+      (10, .location(sample(41.01, -39.99, speed: 12, at: 10))),
+      (595, .location(sample(41.0001, -40.0, speed: 6, at: 595))),
+      (600, .location(sample(41.0, -40.0, speed: 0, at: 600))),
+      (603, .location(sample(41.0, -40.0, speed: 6, at: 603, accuracy: 60))),
+    ]
+    guard case let .driving(trip) = run(events).0 else { return XCTFail("not driving") }
+    XCTAssertEqual(trip.lastMovingAt, at(595))
+    XCTAssertEqual(trip.lastStopFix, stop)
+
+    let (state, _) = run(events + [
+      (604, .location(sample(41.0002, -40.0, speed: 1.2, at: 604))),
+      (606, .motion(.walking)),
+      (680, .location(sample(41.0006, -40.0, speed: 1, at: 680))),
+    ])
+    guard case let .parked(park) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(park.location, stop)
+  }
+
+  /// Leaving after a short stop with a poor first fix: no "GPS'siz park" that would stop the
+  /// GPS; the second fast fix resumes the trip and the next good one splits it.
+  func testNoisyFirstFixOfADepartureIsNoWeakGps() {
+    let stopped = driveToStop(linked: false) + [
+      (605, .motion(.walking)),
+      (620, .location(sample(41.00005, -40.0, speed: 0.9, at: 620))),
+      (700, .motion(.stationary)),
+      (840, .location(sample(41.0001, -40.0, speed: 6, at: 840, accuracy: 40))),
+    ]
+    XCTAssertEqual(run(stopped).0.name, "MAYBE_PARKED")
+    let resumed = stopped + [(841, .location(sample(41.0002, -40.0, speed: 7, at: 841, accuracy: 40)))]
+    guard case let .driving(trip) = run(resumed).0 else { return XCTFail("not driving") }
+    XCTAssertEqual(trip.pendingStop, PendingStop(candidate: stop, walkingSince: at(605), endedAt: at(841)))
+    let (_, effects) = run(resumed + [(850, .location(sample(41.002, -40.0, speed: 10, at: 850)))])
+    XCTAssertEqual(tripStarts(effects), [t0, at(841)])
+    XCTAssertFalse(effects.contains(.stopGPS))
+  }
+
   /// The same noisy fix twice is still one fix; a fix without speed in between does not matter.
   func testWhatBacksANoisyFastFix() {
     let first = sample(41.001, -40.0, speed: 6, at: 700, accuracy: 60)

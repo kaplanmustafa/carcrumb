@@ -73,7 +73,7 @@ public struct DetectionConfig: Equatable, Sendable {
   /// Accuracy (m) at or below which a park point can be high confidence.
   public var goodAccuracy: Double = 20
   /// A fix at vehicle speed with worse accuracy is movement only if another fix at vehicle
-  /// speed was taken at most this long before it (2 Jan 2027: one noisy fix indoors is no drive).
+  /// speed was taken at most this long before it, with no good standstill in between (2 Jan 2027: one noisy fix indoors is no drive).
   public var noisyMovementWindow: TimeInterval = 10
   /// GPS speed (m/s) at or below which a fix counts as "car standing still". A park point is
   /// high confidence only if it is such a fix with good accuracy, i.e. taken after the car

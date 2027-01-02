@@ -446,7 +446,10 @@ public struct DetectionReducer: Sendable {
       }
 
     case let .location(sample):
-      noteGPSQuality(sample, in: &evidence)
+      // A lone noisy fast fix is no movement: the stop is still being judged. Nor is it proof of
+      // weak GPS: it may be the first fix of the car leaving, and a park would stop the GPS.
+      let loneNoisy = isLoneNoisyFix(sample, among: trip.buffer)
+      if !loneNoisy { noteGPSQuality(sample, in: &evidence) }
       // Walking evidence only from a GOOD fix at walking speed, and it only extends an open run:
       // a creeping car in a jam or tunnel moves at walking speed too, and poor fixes there must
       // not keep a false walking report alive. While GPS is weak (no good fix), walking
@@ -457,8 +460,7 @@ public struct DetectionReducer: Sendable {
       // The user is walking: fixes may be pedestrian standstills, so they never update the
       // stop point here (only driving speed resets it).
       ingest(sample, into: &trip, now: now, trackStop: false)
-      // A lone noisy fast fix is no movement: the stop is still being judged.
-      if sample.speed >= config.drivingSpeed, !isLoneNoisyFix(sample, among: trip.buffer) {
+      if sample.speed >= config.drivingSpeed, !loneNoisy {
         trip.stopEvidence = evidence
         // Only a good fix splits (a single noisy indoor fix at "driving speed" must not end
         // the trip). An earlier qualified stop that is still pending takes precedence.
@@ -868,13 +870,15 @@ public struct DetectionReducer: Sendable {
 
   /// Vehicle speed with poor accuracy, not backed by a fast fix shortly before it: a phone
   /// indoors reports such fixes. Neither movement nor a stop. In a real drive with poor GPS the
-  /// next fix (~1 s later) already counts. The same fix delivered twice does not back itself.
+  /// next fix (~1 s later) already counts. The same fix delivered twice does not back itself, and
+  /// a fast fix from before a good standstill does not back one after it. `fixes` in time order.
   func isLoneNoisyFix(_ s: LocationSample, among fixes: [LocationSample]) -> Bool {
     guard isVehicleSpeed(s), !isGoodFix(s) else { return false }
-    return !fixes.contains {
-      let gap = s.timestamp.timeIntervalSince($0.timestamp)
-      return isVehicleSpeed($0) && gap > 0 && gap <= config.noisyMovementWindow
+    for fix in fixes.reversed() where fix.timestamp < s.timestamp {
+      if isStandstillFix(fix) { return true }
+      if isVehicleSpeed(fix) { return s.timestamp.timeIntervalSince(fix.timestamp) > config.noisyMovementWindow }
     }
+    return true
   }
 
   /// Faster than walking: the fix was taken in a moving vehicle.
