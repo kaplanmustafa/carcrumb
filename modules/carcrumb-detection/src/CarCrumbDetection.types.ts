@@ -398,7 +398,7 @@ export type DecisionLogCode =
   | 'parkElevation'
   /** parkSkipped…: why a trip ended without a park. Steps after the stop / needed. */
   | 'parkSkippedTooFewSteps'
-  /** No walking was reported and the steps could not be read. */
+  /** The steps could not be read (no permission, no answer). */
   | 'parkSkippedStepsUnknown'
   /** Seconds walked / needed. */
   | 'parkSkippedShortWalk'

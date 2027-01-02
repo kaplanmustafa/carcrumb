@@ -300,7 +300,7 @@ export const ptBR: Dictionary = {
   'log.code.parkElevation': 'Altura medida desde a entrada',
   'log.code.parkSetManually': 'Vaga definida manualmente',
   'log.code.parkSkippedTooFewSteps': 'Sem vaga: poucos passos depois que o carro parou',
-  'log.code.parkSkippedStepsUnknown': 'Sem vaga: nenhuma caminhada informada e não foi possível ler os passos',
+  'log.code.parkSkippedStepsUnknown': 'Sem vaga: não foi possível ler os passos',
   'log.code.parkSkippedShortWalk': 'Sem vaga: caminhada curta demais',
   'log.code.parkSkippedNoStopPoint': 'Sem vaga: não se sabe onde o carro parou',
   'log.code.parkSkippedInterrupted': 'Sem vaga: o app não estava em execução no fim da viagem',

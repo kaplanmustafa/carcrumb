@@ -296,7 +296,7 @@ export const ja: Dictionary = {
   'log.code.parkElevation': '入口からの高さを測定',
   'log.code.parkSetManually': '駐車位置を手動で設定',
   'log.code.parkSkippedTooFewSteps': '駐車位置なし：停車後の歩数が少ない',
-  'log.code.parkSkippedStepsUnknown': '駐車位置なし：歩行の通知がなく、歩数も読み取れない',
+  'log.code.parkSkippedStepsUnknown': '駐車位置なし：歩数を読み取れない',
   'log.code.parkSkippedShortWalk': '駐車位置なし：歩いた時間が短い',
   'log.code.parkSkippedNoStopPoint': '駐車位置なし：停車した場所が不明',
   'log.code.parkSkippedInterrupted': '駐車位置なし：移動の終了時にアプリが動作していなかった',

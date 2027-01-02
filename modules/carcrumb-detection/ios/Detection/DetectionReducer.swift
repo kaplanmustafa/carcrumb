@@ -333,6 +333,11 @@ public struct DetectionReducer: Sendable {
   /// Hard cap: no movement for `drivingHardStationaryTimeout` ends the trip even with the car
   /// link still connected (engine idling, CarPlay left on), so GPS is never on without bound.
   private func checkDrivingTimeout(_ trip: Trip, now: Date) -> (DetectionState, [Effect]) {
+    // The steps were asked for (also before the timeouts below, after a late walking report) and
+    // no answer came in time.
+    if !trip.hadCarLink, let query = trip.stopStepsQuery, query.since == trip.lastMovingAt, isOverdue(query, now: now) {
+      return closeAtStopPoint(trip)
+    }
     let stationaryFor = now.timeIntervalSince(trip.stationarySince)
     let linkLostTimeout = !trip.carLinkConnected && stationaryFor >= config.drivingStationaryTimeout
     let hardTimeout = stationaryFor >= config.drivingHardStationaryTimeout
@@ -347,19 +352,25 @@ public struct DetectionReducer: Sendable {
     var trip = trip
     trip.stopEvidence = nil
     if let query = trip.stopStepsQuery, query.since == trip.lastMovingAt {
-      // abs: the clock may be set back meanwhile.
-      guard abs(now.timeIntervalSince(query.askedAt)) < config.stopStepsTimeout else { return nil }
-      return (.driving(trip), [])
+      return isOverdue(query, now: now) ? nil : (.driving(trip), [])
     }
     trip.stopStepsQuery = StopStepsQuery(since: trip.lastMovingAt, askedAt: now)
     return (.driving(trip), [.queryStopSteps(since: trip.lastMovingAt)])
   }
 
+  /// abs: the clock may be set back meanwhile.
+  private func isOverdue(_ query: StopStepsQuery, now: Date) -> Bool {
+    abs(now.timeIntervalSince(query.askedAt)) >= config.stopStepsTimeout
+  }
+
   private func closeAfterStopSteps(_ trip: Trip, steps: Int) -> (DetectionState, [Effect]) {
     let endedAt = trip.stationarySince
-    // Never a fix taken after the stop: the user has walked away since.
+    // Nobody reported the walking, so `lastStopFix` may be where the user stood still later. It
+    // counts only near the last fix from before the stop; without such a fix there is no park.
     guard steps >= config.unlinkedMinSteps,
-          let stop = trip.lastStopFix ?? pickCandidate(trip, transitionAt: endedAt) else { return closeAtStopPoint(trip) }
+          let before = pickCandidate(trip, transitionAt: endedAt), before.timestamp <= endedAt
+    else { return closeAtStopPoint(trip) }
+    let stop = trip.lastStopFix.flatMap { $0.distance(to: before) < config.parkConfirmDistance ? $0 : nil } ?? before
     let (point, closing) = closeWithPark(trip, candidate: stop, endedAt: endedAt, forceLow: true)
     return (.parked(point), [.stopGPS] + closing)
   }

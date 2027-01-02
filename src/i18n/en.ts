@@ -298,7 +298,7 @@ export const en: Dictionary = {
   'log.code.parkElevation': 'Height measured from the entrance',
   'log.code.parkSetManually': 'Parking spot set by hand',
   'log.code.parkSkippedTooFewSteps': 'No parking spot: too few steps after the car stopped',
-  'log.code.parkSkippedStepsUnknown': 'No parking spot: no walking reported, steps couldn’t be read',
+  'log.code.parkSkippedStepsUnknown': 'No parking spot: steps couldn’t be read',
   'log.code.parkSkippedShortWalk': 'No parking spot: walked too briefly',
   'log.code.parkSkippedNoStopPoint': 'No parking spot: where the car stopped is unknown',
   'log.code.parkSkippedInterrupted': 'No parking spot: the app wasn’t running when the trip ended',

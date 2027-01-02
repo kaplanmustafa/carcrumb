@@ -300,7 +300,7 @@ export const it: Dictionary = {
   'log.code.parkElevation': 'Altezza misurata dall’ingresso',
   'log.code.parkSetManually': 'Parcheggio impostato a mano',
   'log.code.parkSkippedTooFewSteps': 'Nessun parcheggio: troppo pochi passi dopo l’arresto dell’auto',
-  'log.code.parkSkippedStepsUnknown': 'Nessun parcheggio: nessuna camminata segnalata, passi non leggibili',
+  'log.code.parkSkippedStepsUnknown': 'Nessun parcheggio: passi non leggibili',
   'log.code.parkSkippedShortWalk': 'Nessun parcheggio: camminata troppo breve',
   'log.code.parkSkippedNoStopPoint': 'Nessun parcheggio: punto di arresto dell’auto sconosciuto',
   'log.code.parkSkippedInterrupted': 'Nessun parcheggio: l’app non era attiva alla fine del viaggio',

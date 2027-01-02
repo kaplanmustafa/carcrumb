@@ -317,7 +317,7 @@ export const tr = {
   'log.code.parkElevation': 'Girişe göre yükseklik ölçüldü',
   'log.code.parkSetManually': 'Park yeri elle ayarlandı',
   'log.code.parkSkippedTooFewSteps': 'Park yazılmadı: araç durduktan sonra adım sayısı az',
-  'log.code.parkSkippedStepsUnknown': 'Park yazılmadı: yürüme bildirimi gelmedi, adımlar okunamadı',
+  'log.code.parkSkippedStepsUnknown': 'Park yazılmadı: adımlar okunamadı',
   'log.code.parkSkippedShortWalk': 'Park yazılmadı: yürüme süresi kısa',
   'log.code.parkSkippedNoStopPoint': 'Park yazılmadı: aracın durduğu yer bilinmiyor',
   'log.code.parkSkippedInterrupted': 'Park yazılmadı: uygulama yolculuk bitene kadar çalışmadı',

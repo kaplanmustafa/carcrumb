@@ -307,7 +307,7 @@ export const ar: Dictionary = {
   'log.code.parkElevation': 'قيس الارتفاع بالنسبة إلى المدخل',
   'log.code.parkSetManually': 'حُدّد مكان الركن يدويًا',
   'log.code.parkSkippedTooFewSteps': 'لا مكان ركن: عدد الخطوات قليل بعد توقف السيارة',
-  'log.code.parkSkippedStepsUnknown': 'لا مكان ركن: لم يُبلَّغ عن مشي وتعذّرت قراءة الخطوات',
+  'log.code.parkSkippedStepsUnknown': 'لا مكان ركن: تعذّرت قراءة الخطوات',
   'log.code.parkSkippedShortWalk': 'لا مكان ركن: مدة المشي قصيرة',
   'log.code.parkSkippedNoStopPoint': 'لا مكان ركن: مكان توقف السيارة غير معروف',
   'log.code.parkSkippedInterrupted': 'لا مكان ركن: لم يكن التطبيق يعمل عند انتهاء الرحلة',

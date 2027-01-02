@@ -1193,8 +1193,9 @@ final class StopStepsTests: StopRulesTestCase {
       XCTAssertEqual(effects.last, .endTrip(status: .uncertain, endedAt: at(600)))
     }
     let (linked, effects) = run(driveToStop() + [(604, .pedometerAvailability(available: true)), (1500, .tick)])
-    XCTAssertEqual(linked, .parked(point))
-    XCTAssertTrue(effects.contains(.endTrip(status: .confirmed, endedAt: at(600))))
+    // `driveToStop` slows down to 2 m/s at t+598.
+    XCTAssertEqual(linked, .parked(ParkPoint(location: stop, confidence: .low, parkedAt: at(598))))
+    XCTAssertTrue(effects.contains(.endTrip(status: .confirmed, endedAt: at(598))))
   }
 
   /// The car drives on while the answer is on its way: it belongs to the old stop.
@@ -1214,6 +1215,70 @@ final class StopStepsTests: StopRulesTestCase {
     XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
     XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 200), now: at(1301)).0, .parked(point))
     XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 3), now: at(1301)).0, .idle)
+    XCTAssertEqual(reducer.reduce(waiting, .tick, now: at(1330)).0, .idle, "the wait is bounded here as well")
+  }
+
+  /// Out at once, no fix of the standing car: where the user stands still later is not the car.
+  func testPlaceWalkedToIsNotThePark() {
+    let last = sample(41.0001, -40.0, speed: 6, at: 590)
+    var events: [(TimeInterval, DetectionEvent)] = [
+      (0, .wake(.significantLocationChange)),
+      (10, .location(sample(41.01, -39.99, speed: 12, at: 10))),
+      (590, .location(last)),
+      (593, .location(sample(41.00005, -40.0, speed: 1.5, at: 593))),
+      (604, .pedometerAvailability(available: true)),
+    ]
+    for i in 1...11 {
+      let s = 600 + Double(i) * 20
+      events.append((s, .location(sample(41.0 - Double(i) * 0.00023, -40.0, speed: 1.3, at: s))))
+    }
+    events.append((830, .location(sample(41.0 - 11.5 * 0.00023, -40.0, speed: 0.2, at: 830, accuracy: 10))))
+    let (waiting, asked) = run(events + [(1500, .tick)])
+    XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
+    let (state, effects) = reducer.reduce(waiting, .stopSteps(since: at(590), count: 300), now: at(1501))
+    XCTAssertEqual(state, .parked(ParkPoint(location: last, confidence: .low, parkedAt: at(590))))
+    XCTAssertTrue(effects.contains(.endTrip(status: .uncertain, endedAt: at(593))))
+  }
+
+  /// Indoor car park: the last fix is from the entrance, then GPS is gone.
+  func testIndoorCarParkParksAtTheLastFix() {
+    let entrance = sample(41.0, -40.0, speed: 3, at: 590)
+    let waiting = run([
+      (0, .wake(.significantLocationChange)),
+      (10, .location(sample(41.01, -39.99, speed: 12, at: 10))),
+      (590, .location(entrance)),
+      degraded(595),
+      (604, .pedometerAvailability(available: true)),
+      (1500, .tick),
+    ]).0
+    XCTAssertEqual(
+      reducer.reduce(waiting, .stopSteps(since: at(590), count: 30), now: at(1501)).0,
+      .parked(ParkPoint(location: entrance, confidence: .low, parkedAt: at(590))))
+  }
+
+  /// A jam shorter than the timeout asks nothing.
+  func testShortJamAsksNothing() {
+    let (state, effects) = run(drive() + [(1480, .tick), (1490, .location(sample(41.001, -40.0, speed: 9, at: 1490)))])
+    XCTAssertEqual(state.name, "DRIVING")
+    XCTAssertEqual(effects.filter { $0 == .queryStopSteps(since: at(590)) }, [])
+    XCTAssertFalse(hasEndTrip(effects))
+  }
+
+  /// Walking, then a false automotive report: back in DRIVING, the steps still decide.
+  func testAsksAfterAFalseAutomotiveReport() {
+    let (waiting, asked) = run(drive() + [
+      (606, .motion(.walking, startedAt: at(605))), (620, .motion(.automotive)), (1500, .tick),
+    ])
+    XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
+    XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 40), now: at(1501)).0, .parked(point))
+  }
+
+  /// The car link appears while waiting: the trip follows the rules of a linked one.
+  func testCarLinkWhileWaitingIgnoresTheAnswer() {
+    let linked = run(drive() + [(1500, .tick), (1501, .carLink(connected: true))]).0
+    let (state, effects) = reducer.reduce(linked, .stopSteps(since: at(590), count: 50), now: at(1502))
+    XCTAssertEqual(state.name, "DRIVING")
+    XCTAssertEqual(effects, [])
   }
 
   /// A resumed trip lost the answer with its process: not persisted, so it asks again.

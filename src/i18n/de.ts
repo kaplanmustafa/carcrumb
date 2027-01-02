@@ -298,7 +298,7 @@ export const de: Dictionary = {
   'log.code.parkElevation': 'Höhe ab der Einfahrt gemessen',
   'log.code.parkSetManually': 'Parkplatz von Hand gesetzt',
   'log.code.parkSkippedTooFewSteps': 'Kein Parkplatz: zu wenige Schritte nach dem Anhalten',
-  'log.code.parkSkippedStepsUnknown': 'Kein Parkplatz: kein Gehen gemeldet, Schritte nicht lesbar',
+  'log.code.parkSkippedStepsUnknown': 'Kein Parkplatz: Schritte nicht lesbar',
   'log.code.parkSkippedShortWalk': 'Kein Parkplatz: zu kurz gegangen',
   'log.code.parkSkippedNoStopPoint': 'Kein Parkplatz: Halteort des Autos unbekannt',
   'log.code.parkSkippedInterrupted': 'Kein Parkplatz: App lief am Fahrtende nicht',

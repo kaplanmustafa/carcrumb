@@ -296,7 +296,7 @@ export const zhHans: Dictionary = {
   'log.code.parkElevation': '已测量相对入口的高度',
   'log.code.parkSetManually': '手动设置了停车位置',
   'log.code.parkSkippedTooFewSteps': '未记录停车位置：停车后步数太少',
-  'log.code.parkSkippedStepsUnknown': '未记录停车位置：未收到步行通知，且无法读取步数',
+  'log.code.parkSkippedStepsUnknown': '未记录停车位置：无法读取步数',
   'log.code.parkSkippedShortWalk': '未记录停车位置：步行时间太短',
   'log.code.parkSkippedNoStopPoint': '未记录停车位置：不知道车停在哪里',
   'log.code.parkSkippedInterrupted': '未记录停车位置：行程结束时 App 未在运行',
