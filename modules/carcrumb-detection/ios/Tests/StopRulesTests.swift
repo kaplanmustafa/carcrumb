@@ -1247,6 +1247,7 @@ final class StopStepsTests: StopRulesTestCase {
       var events: [(TimeInterval, DetectionEvent)] = [
         (0, .wake(.significantLocationChange)),
         (lastGood, .location(sample(41.002, -40.0, speed: 12, at: lastGood))),
+        (589, .location(sample(41.0006, -40.0, speed: 8, at: 589, accuracy: 35))),
         (590, .location(sample(41.0005, -40.0, speed: 8, at: 590, accuracy: 35))),
         (600, .location(sample(41.0, -40.0, speed: 0, at: 600, accuracy: 30))),
         (604, .pedometerAvailability(available: true)),
@@ -1280,6 +1281,36 @@ final class StopStepsTests: StopRulesTestCase {
     XCTAssertEqual(
       reducer.reduce(waiting, .stopSteps(since: at(590), count: 30), now: at(1501)).0,
       .parked(ParkPoint(location: entrance, confidence: .low, parkedAt: at(590))))
+  }
+
+  /// One noisy fast fix indoors is no drive: the steps still count from the real stop, and the
+  /// park stays at the car.
+  func testLoneNoisyFastFixIsNoMovement() {
+    let (waiting, asked) = run(drive() + [
+      (700, .location(sample(41.001, -40.0, speed: 3, at: 700, accuracy: 60))),
+      (900, .location(sample(41.001, -40.0, speed: 6, at: 900, accuracy: 60))),
+      (1500, .tick),
+    ])
+    XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
+    XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 200), now: at(1501)).0, .parked(point))
+  }
+
+  /// Poor GPS in a real drive: two fast fixes in a row are movement, so is a single good one.
+  func testRepeatedNoisyOrGoodFastFixIsMovement() {
+    let repeated: [(TimeInterval, DetectionEvent)] = [
+      (700, .location(sample(41.001, -40.0, speed: 6, at: 700, accuracy: 60))),
+      (710, .location(sample(41.002, -40.0, speed: 6, at: 710, accuracy: 60))),
+    ]
+    let good: [(TimeInterval, DetectionEvent)] = [(710, .location(sample(41.002, -40.0, speed: 3, at: 710)))]
+    for events in [repeated, good] {
+      guard case let .driving(trip) = run(drive() + events).0 else { return XCTFail("not driving") }
+      XCTAssertEqual(trip.lastMovingAt, at(710))
+      XCTAssertNil(trip.stoppedAt)
+    }
+    // Too far apart to back each other.
+    let apart = [repeated[0], (711, DetectionEvent.location(sample(41.002, -40.0, speed: 6, at: 711, accuracy: 60)))]
+    guard case let .driving(trip) = run(drive() + apart).0 else { return XCTFail("not driving") }
+    XCTAssertEqual(trip.lastMovingAt, at(590))
   }
 
   /// A jam shorter than the timeout asks nothing.

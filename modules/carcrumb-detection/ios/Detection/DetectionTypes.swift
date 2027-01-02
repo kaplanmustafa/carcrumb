@@ -72,6 +72,9 @@ public struct DetectionConfig: Equatable, Sendable {
   public var geofenceRadius: Double = 150
   /// Accuracy (m) at or below which a park point can be high confidence.
   public var goodAccuracy: Double = 20
+  /// A fix at vehicle speed with worse accuracy is movement only if the fix before it, at most
+  /// this long ago, was at vehicle speed too (2 Jan 2027: one noisy fix indoors is no drive).
+  public var noisyMovementWindow: TimeInterval = 10
   /// GPS speed (m/s) at or below which a fix counts as "car standing still". A park point is
   /// high confidence only if it is such a fix with good accuracy, i.e. taken after the car
   /// stopped (DECISIONS "Park noktası": order of events, not age, decides confidence).

@@ -39,7 +39,8 @@ import Foundation
 ///   stops without that much walking return to the same trip.
 /// - Back in DRIVING from MAYBE_PARKED, walking-phase fixes are never park candidates
 ///   (`candidateExcludedSince`).
-/// - Movement evidence is a GPS fix at vehicle speed (> `maxWalkingSpeed`, slow traffic included); driving confirmation separately needs `drivingSpeed`. Walking speed and a bare Core Motion
+/// - Movement evidence is a GPS fix at vehicle speed (> `maxWalkingSpeed`, slow traffic included); a
+///   single one with poor accuracy is not (`isLoneNoisyFix`, 2 Jan 2027); driving confirmation separately needs `drivingSpeed`. Walking speed and a bare Core Motion
 ///   `automotive` (idling engine vibration) do not reset the stationary clock.
 /// - Park point = last good standstill fix (else the last good-accuracy fix) at or before the
 ///   walking start reported by Core Motion, taken from the ring buffer, the stop point (`lastStopFix`) and the moving-only anchor.
@@ -812,7 +813,9 @@ public struct DetectionReducer: Sendable {
 
   /// Appends a fix and updates the movement / stop bookkeeping.
   private func ingest(_ sample: LocationSample, into trip: inout Trip, now: Date, trackStop: Bool = true) {
+    let previous = trip.buffer.last
     append(sample, to: &trip)
+    if isLoneNoisyFix(sample, after: previous) { return }
     let standstill = isStandstillFix(sample)
     defer { if !standstill { trip.lastApproachFix = sample } }
 
@@ -861,6 +864,15 @@ public struct DetectionReducer: Sendable {
   /// Good accuracy, car standing still.
   func isStandstillFix(_ s: LocationSample) -> Bool {
     isGoodFix(s) && s.speed >= 0 && s.speed <= config.stoppedSpeed
+  }
+
+  /// Vehicle speed with poor accuracy, not backed by a fast fix just before it: a phone indoors
+  /// reports such fixes. Neither movement nor a stop. In a real drive with poor GPS the next
+  /// fix (~1 s later) already counts.
+  func isLoneNoisyFix(_ s: LocationSample, after previous: LocationSample?) -> Bool {
+    guard isVehicleSpeed(s), !isGoodFix(s) else { return false }
+    guard let previous, isVehicleSpeed(previous) else { return true }
+    return abs(s.timestamp.timeIntervalSince(previous.timestamp)) > config.noisyMovementWindow
   }
 
   /// Faster than walking: the fix was taken in a moving vehicle.
