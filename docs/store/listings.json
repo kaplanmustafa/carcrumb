@@ -2,7 +2,7 @@
   "en": {
     "name": "CarCrumb",
     "subtitle": "Automatic parking & trip log",
-    "keywords": "garage,vehicle,drive,driving,mileage,location,spot,forget,history,bluetooth,map,locator",
+    "keywords": "garage,vehicle,drive,driving,mileage,location,spot,forget,history,bluetooth,map,locator,car,find",
     "promo": "Never forget where you parked again. CarCrumb saves your trips and parking spot on its own, and your data stays only on your iPhone.",
     "description": [
       "Never forget where you parked. CarCrumb works out on its own when you are driving and when you have parked, and saves your trips and parking spot while your phone stays in your pocket. No extra hardware needed.",
@@ -39,7 +39,7 @@
   "de": {
     "name": "CarCrumb",
     "subtitle": "Parkplatz & Fahrten merken",
-    "keywords": "parken,parkhaus,wagen,fahrtenbuch,kilometer,standort,finden,vergessen,verlauf,bluetooth,karte",
+    "keywords": "parken,parkhaus,wagen,fahrtenbuch,kilometer,standort,finden,vergessen,verlauf,bluetooth,karte,auto",
     "promo": "Vergiss nie wieder, wo du geparkt hast. CarCrumb speichert Fahrten und Parkplatz von selbst, und deine Daten bleiben nur auf deinem iPhone.",
     "description": [
       "Vergiss nie wieder, wo du geparkt hast. CarCrumb erkennt von selbst, wann du fährst und wann du parkst, und speichert Fahrten und Parkplatz, während dein iPhone in der Tasche bleibt. Zusätzliche Hardware brauchst du nicht.",
@@ -150,7 +150,7 @@
   "it": {
     "name": "CarCrumb",
     "subtitle": "Parcheggio e viaggi automatici",
-    "keywords": "macchina,garage,posto,guida,chilometri,posizione,trova,dimenticare,cronologia,bluetooth,mappa",
+    "keywords": "macchina,garage,posto,guida,chilometri,posizione,trova,dimenticare,cronologia,bluetooth,mappa,auto",
     "promo": "Non dimenticare più dove hai parcheggiato. CarCrumb salva da solo viaggi e parcheggio, e i tuoi dati restano solo sul tuo iPhone.",
     "description": [
       "Non dimenticare dove hai parcheggiato. CarCrumb capisce da solo quando guidi e quando parcheggi, e salva viaggi e parcheggio mentre l'iPhone resta in tasca. Non serve alcun dispositivo aggiuntivo.",
