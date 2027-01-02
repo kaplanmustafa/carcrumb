@@ -92,8 +92,8 @@ final class LocationSensor: NSObject {
   private var started = false
   /// Significant-change monitoring was started in this process.
   private var significantStarted = false
-  /// The first fix after that start has not arrived yet (`OpenAppWakeRule`).
-  private var firstSignificantFixPending = false
+  /// When that was, until its first fix arrives (`OpenAppWakeRule`).
+  private var firstSignificantFixSince: Date?
 
   override init() {
     super.init()
@@ -134,7 +134,7 @@ final class LocationSensor: NSObject {
       // for the authorization callback every new manager gets.
       if !significantStarted {
         significantStarted = true
-        firstSignificantFixPending = true
+        firstSignificantFixSince = Date()
         manager.startMonitoringSignificantLocationChanges()
       }
       manager.startMonitoringVisits()
@@ -508,12 +508,14 @@ final class LocationSensor: NSObject {
     clearPending = false
   }
 
-  /// The park and rest circles registered with iOS. Empty when the monitor is not available.
+  /// The park and rest circles registered with iOS that the phone has not left: one already left
+  /// sends no second exit. Empty when the monitor is not available.
   private func watchedCircles() async -> [OpenAppWakeRule.Circle] {
     guard let monitor = await awaitMonitor() else { return [] }
     var circles: [OpenAppWakeRule.Circle] = []
     for id in [Self.parkConditionID, Self.restConditionID] {
-      guard let condition = await monitor.record(for: id)?.condition as? CLMonitor.CircularGeographicCondition
+      guard let record = await monitor.record(for: id), record.lastEvent.state != .unsatisfied,
+            let condition = record.condition as? CLMonitor.CircularGeographicCondition
       else { continue }
       let center = LocationSample(
         latitude: condition.center.latitude, longitude: condition.center.longitude,
@@ -555,8 +557,8 @@ extension LocationSensor: CLLocationManagerDelegate {
   nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
     let fix = locations.last.map { LocationSample($0) }
     MainActor.assumeIsolated {
-      let isFirst = self.firstSignificantFixPending
-      self.firstSignificantFixPending = false
+      let isFirst = self.firstSignificantFixSince.map { OpenAppWakeRule.isStartAnswer(startedAt: $0, now: Date()) } ?? false
+      self.firstSignificantFixSince = nil
       // In the background (also a relaunch by iOS) every fix wakes, at once.
       guard isFirst, !self.isAppInBackground, let fix else {
         self.onEvent?(.wake(.significantLocationChange))

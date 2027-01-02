@@ -66,7 +66,7 @@ Trafikte duran araç "Olası park"tan "Sürüş"e geri döner; park ancak yürü
 
 **Kurallar:**
 
-- **Uyandırıcılar:** Önemli konum değişikliği, CLVisit ve son park noktası etrafında ~150 m geofence; park yoksa ya da uzaksa bekleme çemberi (aşağıda). Uygulama açılışı (2 Ocak 2027, kullanıcı kararı): uygulama ekrandayken gelen ilk önemli konum değişikliği, izlenen park ya da bekleme çemberinin içindeyse GPS'i açmaz (telefon zaten orada; çemberden çıkış ayrıca uyandırır). Çember yoksa, konum belirsizse (> 500 m) ya da uygulama arka plandaysa eskisi gibi uyandırır. Geofence, zorla kapatmaya en dayanıklı uyanma yolu.
+- **Uyandırıcılar:** Önemli konum değişikliği, CLVisit ve son park noktası etrafında ~150 m geofence; park yoksa ya da uzaksa bekleme çemberi (aşağıda). Uygulama açılışı (2 Ocak 2027, kullanıcı kararı): uygulama ekrandayken, açılıştan sonraki ilk 60 sn içinde gelen ilk önemli konum değişikliği, daha önce çıkılmamış park ya da bekleme çemberinin içindeyse (doğruluk payıyla) GPS'i açmaz (telefon zaten orada; çemberden çıkış ayrıca uyandırır). Çember yoksa, konum belirsizse (> 500 m) ya da uygulama arka plandaysa eskisi gibi uyandırır. Geofence, zorla kapatmaya en dayanıklı uyanma yolu.
 - **Gerçek başlangıç:** Uyanınca `queryActivityStarting` ile en fazla son 2 saatin hareket kaydından (önceki yolculuğun bitişinden geriye gitmeden) sürüşün gerçek başlangıcı geriye dönük bulunur. 7 günlük sorgu yalnızca kurtarma içindir.
 - **Sürüş sırasında:** `CLLocationUpdate.liveUpdates(.automotiveNavigation)` + `CLBackgroundActivitySession`. Mavi gösterge yalnızca bu sırada yanar.
 - **Trafik ile park ayrımı:** Kırmızı ışıkta `automotive` ve `stationary` birlikte true gelir; karar süreye değil, yürüme başlangıcı + 30–50 m uzaklaşmaya dayanır.

@@ -23,6 +23,13 @@ final class OpenAppWakeRuleTests: XCTestCase {
     XCTAssertTrue(OpenAppWakeRule.wakes(fix(), circles: []))
   }
 
+  func testOnlyTheFirstMinuteCountsAsTheAnswerToTheStart() {
+    let start = Date(timeIntervalSince1970: 1_790_000_000)
+    for (seconds, expected) in [(0.0, true), (60, true), (61, false), (-1, false)] {
+      XCTAssertEqual(OpenAppWakeRule.isStartAnswer(startedAt: start, now: start.addingTimeInterval(seconds)), expected)
+    }
+  }
+
   func testDoubtfulOrFastFixWakes() {
     XCTAssertTrue(OpenAppWakeRule.wakes(fix(accuracy: 501), circles: [circle]))
     XCTAssertTrue(OpenAppWakeRule.wakes(fix(accuracy: -1), circles: [circle]))

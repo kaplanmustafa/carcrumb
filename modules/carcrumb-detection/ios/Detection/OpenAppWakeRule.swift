@@ -7,7 +7,8 @@ import Foundation
 /// Pure decision (no CoreLocation), so `swift test` covers it. Only for the first fix of a
 /// process, with the app on screen; every other significant change wakes as before.
 public enum OpenAppWakeRule {
-  /// A circle iOS watches (park or rest geofence): leaving it wakes the app by itself.
+  /// A circle iOS watches and the phone has not left (park or rest geofence): leaving it wakes
+  /// the app by itself.
   public struct Circle: Equatable, Sendable {
     public var center: LocationSample
     public var radius: Double
@@ -20,6 +21,13 @@ public enum OpenAppWakeRule {
 
   /// Significant-change fixes are coarse; one worse than this says nothing about a circle.
   public static let maxAccuracy: Double = 500
+
+  /// Later than this after the start, the first fix is a real change, not the answer to the start.
+  public static let startAnswerWindow: TimeInterval = 60
+
+  public static func isStartAnswer(startedAt: Date, now: Date) -> Bool {
+    (0...startAnswerWindow).contains(now.timeIntervalSince(startedAt))
+  }
 
   /// false: the phone is still inside a watched circle and not at vehicle speed. In doubt
   /// (no circle, poor or unknown accuracy, outside) true: a missed drive is worse than GPS.
