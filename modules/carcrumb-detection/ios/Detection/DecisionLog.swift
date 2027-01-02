@@ -12,6 +12,8 @@ public enum DecisionLogCode: String, Codable, CaseIterable, Sendable {
   case drivingStarted, driveNotConfirmed, maybeParked, drivingResumed
   case tripSavedConfirmed, tripSavedUncertain
   case parkSavedHigh, parkSavedLow, parkSavedUnlinked, parkNotSaved, parkSetManually, parkElevation
+  case parkSkippedTooFewSteps, parkSkippedStepsUnknown, parkSkippedShortWalk, parkSkippedNoStopPoint
+  case parkSkippedInterrupted
   case shortTripRecorded
   case shortTripNoPark, shortTripMotionUnavailable, shortTripNoAnswer, shortTripNoDrive
   case shortTripDriveTooShort, shortTripDriveTooOld, shortTripDeletedTrip, shortTripNoWalking
@@ -116,6 +118,8 @@ public enum DecisionLogRules {
         shortTrip.timeoutReason(hadPark: departure != nil).logEntry(at: now, config: config),
         driveNotConfirmed(maxSpeed: maxSpeed, config: config, now: now),
       ]
+    case let (.driving(trip), .idle), let (.maybeParked(trip, _, _), .idle):
+      return [parkSkipped(from: old, trip: trip, event: event, config: config, now: now)]
     case (.driving, .maybeParked):
       return [DecisionLogEntry(at: now, code: .maybeParked)]
     case (.driving, .driving), (.maybeParked, .driving):
@@ -126,6 +130,29 @@ public enum DecisionLogRules {
     default:
       return []
     }
+  }
+
+  /// Why a trip ended without a park.
+  private static func parkSkipped(
+    from old: DetectionState, trip: Trip, event: DetectionEvent, config: DetectionConfig, now: Date
+  ) -> DecisionLogEntry {
+    func tooFew(_ steps: Int) -> DecisionLogEntry {
+      DecisionLogEntry(at: now, code: .parkSkippedTooFewSteps, value: Double(steps), limit: Double(config.unlinkedMinSteps))
+    }
+    if case .maybeParked = old, let evidence = trip.stopEvidence {
+      let walked = evidence.walked(until: now, grace: config.walkingEvidenceGrace)
+      if walked < config.timeoutWalkPark {
+        return DecisionLogEntry(
+          at: now, code: .parkSkippedShortWalk, value: walked.rounded(.down), limit: config.timeoutWalkPark)
+      }
+      if trip.pedometerAvailable == true, evidence.stepsSinceWalking < config.unlinkedMinSteps {
+        return tooFew(evidence.stepsSinceWalking)
+      }
+    }
+    if case let .stopSteps(_, count?) = event {
+      return count < config.unlinkedMinSteps ? tooFew(count) : DecisionLogEntry(at: now, code: .parkSkippedNoStopPoint)
+    }
+    return DecisionLogEntry(at: now, code: trip.hadCarLink ? .parkSkippedNoStopPoint : .parkSkippedStepsUnknown)
   }
 
   static func wakeCode(_ event: DetectionEvent, leftRestGeofence: Bool) -> DecisionLogCode? {

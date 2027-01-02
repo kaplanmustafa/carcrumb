@@ -52,6 +52,8 @@ describe('decisionRows', () => {
     expect(detail(entry('shortTripDriveTooOld', 14, 10))).toContain('Ölçülen 14 dk, izin verilen en çok 10 dk');
     expect(detail(entry('shortTripTooFewSteps', 3, 10))).toContain('Ölçülen 3, gereken en az 10');
     expect(detail(entry('shortTripTooClose', 180, 250))).toContain('Ölçülen 180 m, gereken en az 250 m');
+    expect(detail(entry('parkSkippedTooFewSteps', 4, 10))).toContain('Ölçülen 4, gereken en az 10');
+    expect(detail(entry('parkSkippedShortWalk', 20, 60))).toContain('Ölçülen 20 sn, gereken en az 60 sn');
     expect(detail(entry('tripsRecovered', 2))).toBe('Bugün 16:03 · Sayı: 2');
   });
 

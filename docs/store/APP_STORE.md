@@ -9,7 +9,7 @@ Açık kalanlar `{{...}}` ile işaretli.
 
 | Alan | Değer |
 | --- | --- |
-| Ad (≤30) | CarCrumb: Arabam Nerede |
+| Ad (≤30) | CarCrumb |
 | Alt başlık (≤30) | Otomatik park ve yolculuk |
 | Paket kimliği | `app.carcrumb.ios` |
 | SKU | `carcrumb-ios` |
@@ -149,7 +149,7 @@ The app follows the device language (10 languages; English if the device languag
 Şu an cihaza kurulum EAS'in dahili dağıtımıyla (`preview` profili, ad hoc) yapılıyor. TestFlight bunun yerine:
 cihaz kaydı gerektirmez, 90 gün geçerlidir, otomatik güncellenir.
 
-1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb: Arabam Nerede", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir. (22 Aralık 2026: oluşturuldu, Apple ID 6850788598.)
+1. **Kullanıcı (App Store Connect):** Uygulamalar → + → Yeni Uygulama. Platform iOS, ad "CarCrumb", birincil dil Türkçe, paket kimliği `app.carcrumb.ios`, SKU `carcrumb`, tam erişim. Oluşan **Apple ID** (sayı) bana iletilir. (22 Aralık 2026: oluşturuldu, Apple ID 6850788598.)
 2. **Ben:** `eas.json` → `submit.production.ios.ascAppId` alanına bu sayı yazılır.
 3. **Onayla:** `eas build -p ios --profile production` (EAS ücretsiz planının aylık derleme kotasından düşer; ücret yok).
    Sonraki derlemeler (31 Aralık 2026) kotayı kullanmaz: GitHub → Actions → **TestFlight** → Run workflow (`main`); derler ve gönderir. Bir kereye mahsus `EXPO_TOKEN` gerekir: expo.dev → carcrumb → Access tokens'ta **Developer** rolünde bir robot kullanıcı ve anahtarı oluştur, GitHub → Settings → Environments → **testflight** ortamına `EXPO_TOKEN` adıyla ekle (ortam önceden, dal kuralı yalnızca `main` olarak oluşturulur; genel repo secret'ı yapılmaz, çünkü onu her dal okuyabilir). Anahtar yalnızca buraya yazılır; repoya, sohbete ya da dosyaya konmaz. Şüphede expo.dev'den iptal edilir. GitHub'da Mac bulunamazsa önce yeniden çalıştır; olmazsa 3. ve 4. adım yedektir. Deneme çalıştırması (`submit` kapalı) da bir derleme numarası kullanır.

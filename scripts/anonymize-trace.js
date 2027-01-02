@@ -29,7 +29,7 @@
  *   within a stop, all the state machine uses, stay. `altitudeBaseline` (restored state) is deleted.
  * - Everything else (speed, accuracy, motion activity, car link, port types;
  *   `locationSignal` events with `degraded`: GPS unavailable / accuracy limited; `steps` events
- *   with `count`: CMPedometer step count since it started; `pedometerAvailability` events with
+ *   with `count`: CMPedometer step count since it started; `count` of `stopSteps`; `pedometerAvailability` events with
  *   `available`: step counting available and authorized) is copied unchanged.
  * - Safety check: if a `name` / `deviceName` key or a MAC-like address
  *   (`xx:xx:xx:xx:xx:xx` / `xx-xx-…`) is still anywhere in the result (e.g. a new trace field

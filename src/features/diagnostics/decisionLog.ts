@@ -16,6 +16,8 @@ const meters = (n: number) => t('unit.meters', { value: plain(n) });
 /** Codes with numbers: the unit, and whether the limit is a minimum or a maximum. */
 const measures: Partial<Record<DecisionLogCode, { format: (n: number) => string; limit: 'min' | 'max' }>> = {
   driveNotConfirmed: { format: speed, limit: 'min' },
+  parkSkippedTooFewSteps: { format: plain, limit: 'min' },
+  parkSkippedShortWalk: { format: seconds, limit: 'min' },
   shortTripDriveTooShort: { format: seconds, limit: 'min' },
   shortTripDriveTooOld: { format: minutes, limit: 'max' },
   shortTripTooFewSteps: { format: plain, limit: 'min' },

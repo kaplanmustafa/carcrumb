@@ -14,6 +14,7 @@ import Foundation
 //   {"event":{"relativeMeters":-3.1,"type":"altitude"},"t":1800000650}
 //   {"event":{"degraded":true,"type":"locationSignal"},"t":1800000640}
 //   {"event":{"count":14,"type":"steps"},"t":1800000660}
+//   {"event":{"count":42,"since":1800000590,"type":"stopSteps"},"t":1800001491}
 //   {"event":{"available":true,"type":"pedometerAvailability"},"t":1800000604}
 //   {"restore":{"savedAt":1800000300,"state":{…},"version":1},"t":1800000590}
 //   {"restoreResting":{"savedAt":1800000300,"state":"PARKED"},"t":1800000590}
@@ -53,6 +54,9 @@ import Foundation
 //   input; no location data, the anonymiser copies it unchanged.
 // - `steps` events (21 Dec 2026, "GPS'siz park"): CMPedometer step count since the pedometer
 //   started (on only in MAYBE_PARKED). A reducer input; no location data, copied unchanged.
+// - `stopSteps` events (2 Jan 2027, "Yürüme bildirimi gelmezse"): steps since the car last moved,
+//   read once from the history; no `count` when it could not be read. A reducer input; no
+//   location data, the anonymiser shifts `since` like every date.
 // - `pedometerAvailability` events (21 Dec 2026, "Adım şartı"): CMPedometer available and
 //   authorized. A reducer input; copied unchanged.
 // - `shortTrip` events (28 Dec 2026, "Çok kısa yolculuk"): the accepted drive from the motion
@@ -289,7 +293,7 @@ public enum TraceFormat {
 
 extension DetectionEvent: Codable {
   private enum CodingKeys: String, CodingKey {
-    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count, available, evidence
+    case type, source, activity, startedAt, sample, connected, relativeMeters, degraded, count, since, available, evidence
   }
 
   /// Stable event type name; also safe to log (no payload).
@@ -302,6 +306,7 @@ extension DetectionEvent: Codable {
     case .altitude: return "altitude"
     case .locationSignal: return "locationSignal"
     case .steps: return "steps"
+    case .stopSteps: return "stopSteps"
     case .pedometerAvailability: return "pedometerAvailability"
     case .shortTrip: return "shortTrip"
     case .tick: return "tick"
@@ -321,6 +326,8 @@ extension DetectionEvent: Codable {
     case "altitude": self = .altitude(relativeMeters: try c.decode(Double.self, forKey: .relativeMeters))
     case "locationSignal": self = .locationSignal(degraded: try c.decode(Bool.self, forKey: .degraded))
     case "steps": self = .steps(count: try c.decode(Int.self, forKey: .count))
+    case "stopSteps":
+      self = .stopSteps(since: try c.decode(Date.self, forKey: .since), count: try c.decodeIfPresent(Int.self, forKey: .count))
     case "pedometerAvailability": self = .pedometerAvailability(available: try c.decode(Bool.self, forKey: .available))
     case "shortTrip": self = .shortTrip(try c.decode(ShortTripEvidence.self, forKey: .evidence))
     case "tick": self = .tick
@@ -342,6 +349,9 @@ extension DetectionEvent: Codable {
     case let .altitude(relativeMeters): try c.encode(relativeMeters, forKey: .relativeMeters)
     case let .locationSignal(degraded): try c.encode(degraded, forKey: .degraded)
     case let .steps(count): try c.encode(count, forKey: .count)
+    case let .stopSteps(since, count):
+      try c.encode(since, forKey: .since)
+      try c.encodeIfPresent(count, forKey: .count)
     case let .pedometerAvailability(available): try c.encode(available, forKey: .available)
     case let .shortTrip(evidence): try c.encode(evidence, forKey: .evidence)
     case .tick: break

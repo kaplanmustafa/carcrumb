@@ -212,6 +212,8 @@ private struct Builder {
         add("geofence", "Uyandırma geofence'i kuruldu (\(ReportFormat.metres(radius)) m)")
       case .clearGeofence:
         add("geofence", "Geofence kaldırıldı")
+      case .queryStopSteps:
+        add("note", "Yürüme bildirimi yok: duruştan beri atılan adımlar sorgulandı")
       case .startAltimeter, .stopAltimeter:
         break
       }
@@ -271,6 +273,8 @@ private struct Builder {
           add("signal", degraded ? "Konum sinyali zayıf (unavailable / accuracy limited)" : "Konum sinyali düzeldi")
         }
         lastSignalDegraded = degraded
+      case let .stopSteps(_, count):
+        add("note", "Duruştan beri atılan adım: \(count.map(String.init) ?? "okunamadı")")
       case .location, .tick, .altitude, .steps, .pedometerAvailability, .shortTrip:
         break
       }
@@ -307,7 +311,7 @@ private struct Builder {
     case let .wake(source): return ": \(source.rawValue)"
     case let .carLink(connected): return connected ? ": bağlandı" : ": koptu"
     case let .locationSignal(degraded): return degraded ? ": zayıf" : ": düzeldi"
-    case .tick, .altitude, .steps, .pedometerAvailability, .shortTrip: return ""
+    case .tick, .altitude, .steps, .stopSteps, .pedometerAvailability, .shortTrip: return ""
     }
   }
 
