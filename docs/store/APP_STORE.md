@@ -24,7 +24,7 @@ Açık kalanlar `{{...}}` ile işaretli.
 | Pazarlama URL | https://kaplanmustafa.github.io/carcrumb/ (isteğe bağlı) |
 | Ülkeler | Tüm ülkeler (kullanıcı kararı, 21 Aralık 2026). Diller (22 Aralık 2026): tr, en, de, fr, es, it, pt-BR, ar, ja, zh-Hans; her dil için ayrı mağaza sayfası, cihaz dili desteklenmiyorsa İngilizce |
 
-Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
+Ad her dilde yalnızca "CarCrumb" (kullanıcı kararı, 2 Ocak 2027). Ad ve alt başlıktaki kelimeler aramada zaten sayılır; anahtar kelimelerde tekrarlanmaz.
 
 ### Anahtar kelimeler (≤100 karakter, virgülle, boşluksuz)
 
