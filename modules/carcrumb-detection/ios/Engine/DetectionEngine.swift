@@ -566,7 +566,7 @@ public final class DetectionEngine: @unchecked Sendable {
       // "Kurtarma": keeps the mark current while motion access is refused, also if the app is
       // never opened in that time.
       if case .wake = event, Self.motionDenied { scanForMissedTrips(now: now) }
-    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps, .shortTrip:
+    case .motion(.walking, _), .motion(.running, _), .altitude, .locationSignal, .steps, .stopSteps, .shortTrip:
       syncCarLinkLevel(now: now)
       syncPedometerAvailability(now: now)
     case .motion, .carLink:
@@ -881,6 +881,10 @@ public final class DetectionEngine: @unchecked Sendable {
     if case .maybeDriving = persisted?.state, !restored.isGPSState {
       note([DecisionLogRules.driveNotConfirmed(maxSpeed: nil, config: reducer.config, now: now)], now: now)
     }
+    // The app did not run while the trip ended.
+    if effects.contains(where: \.isEndTrip), !effects.contains(where: \.isSaveParking) {
+      note(.parkSkippedInterrupted, at: now)
+    }
     lastTripEndedAt = persisted?.lastTripEndedAt
     tripID = restored.hasOpenTrip || effects.contains(where: \.isEndTrip) ? persisted?.tripID : nil
     // The restored trip keeps recording into its existing route (seq continues in the store;
@@ -1099,6 +1103,11 @@ public final class DetectionEngine: @unchecked Sendable {
       case .stopAltimeter:
         altimeter.stopReporting()
         pedometer.stop()
+      case let .queryStopSteps(since):
+        // Always answered; without an answer from Core Motion the reducer stops waiting itself.
+        pedometer.queryCount(from: min(since, now), to: now) { [weak self] count in
+          self?.send(.stopSteps(since: since, count: count))
+        }
       }
     }
     return parkGeofenceSet
@@ -1714,6 +1723,7 @@ extension Effect {
     case .clearGeofence: return "clearGeofence"
     case .startAltimeter: return "startAltimeter"
     case .stopAltimeter: return "stopAltimeter"
+    case .queryStopSteps: return "queryStopSteps"
     }
   }
 }

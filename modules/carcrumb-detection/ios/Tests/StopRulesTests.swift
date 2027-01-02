@@ -1137,6 +1137,100 @@ final class StepRequirementTests: StopRulesTestCase {
   }
 }
 
+// MARK: - Yürüme bildirimi gelmezse
+
+/// DECISIONS "Yürüme bildirimi gelmezse" (2 Jan 2027): an unlinked trip about to end without a park
+/// asks for the steps since the car last moved.
+final class StopStepsTests: StopRulesTestCase {
+  var point: ParkPoint { ParkPoint(location: stop, confidence: .low, parkedAt: at(600)) }
+
+  /// Last vehicle-speed fix at t+590, standstill at t+600, no walking report ever.
+  func drive(pedometer: Bool? = true) -> [(TimeInterval, DetectionEvent)] {
+    var events: [(TimeInterval, DetectionEvent)] = [
+      (0, .wake(.significantLocationChange)),
+      (10, .location(sample(41.01, -39.99, speed: 12, at: 10))),
+      (590, .location(sample(41.0001, -40.0, speed: 6, at: 590))),
+      (600, .location(sample(41.0, -40.0, speed: 0, at: 600))),
+    ]
+    if let pedometer { events.append((604, .pedometerAvailability(available: pedometer))) }
+    return events
+  }
+
+  func testStepsAfterTheStopWriteOlasiPark() {
+    let (waiting, asked) = run(drive() + [(1500, .tick)])
+    XCTAssertEqual(waiting.name, "DRIVING")
+    XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
+    XCTAssertFalse(hasEndTrip(asked))
+    // Not asked twice while waiting.
+    XCTAssertEqual(reducer.reduce(waiting, .tick, now: at(1515)).1, [])
+
+    let (state, effects) = reducer.reduce(waiting, .stopSteps(since: at(590), count: 10), now: at(1501))
+    XCTAssertEqual(state, .parked(point))
+    XCTAssertEqual(effects, [
+      .stopGPS, .endTrip(status: .uncertain, endedAt: at(600)), .saveParking(point), .setGeofence(center: stop, radius: 150),
+    ])
+  }
+
+  func testWithoutEnoughStepsThereIsNoPark() {
+    let ended: [Effect] = [.stopGPS, .endTrip(status: .uncertain, endedAt: at(600))]
+    let waiting = run(drive() + [(1500, .tick)]).0
+    for count in [9, 0, nil] {
+      let (state, effects) = reducer.reduce(waiting, .stopSteps(since: at(590), count: count), now: at(1501))
+      XCTAssertEqual(state, .idle)
+      XCTAssertEqual(effects, ended)
+    }
+    // No answer: the wait is bounded.
+    let (state, effects) = reducer.reduce(waiting, .tick, now: at(1530))
+    XCTAssertEqual(state, .idle)
+    XCTAssertEqual(effects, ended)
+  }
+
+  func testNotAskedWithoutPedometerOrWithCarLink() {
+    for pedometer in [false, nil] {
+      let (state, effects) = run(drive(pedometer: pedometer) + [(1500, .tick)])
+      XCTAssertEqual(state, .idle)
+      XCTAssertTrue(parks(effects).isEmpty)
+      XCTAssertEqual(effects.last, .endTrip(status: .uncertain, endedAt: at(600)))
+    }
+    let (linked, effects) = run(driveToStop() + [(604, .pedometerAvailability(available: true)), (1500, .tick)])
+    XCTAssertEqual(linked, .parked(point))
+    XCTAssertTrue(effects.contains(.endTrip(status: .confirmed, endedAt: at(600))))
+  }
+
+  /// The car drives on while the answer is on its way: it belongs to the old stop.
+  func testAnswerOfAnEarlierStopIsIgnored() {
+    let moving = run(drive() + [(1500, .tick), (1501, .location(sample(41.001, -40.0, speed: 9, at: 1501)))]).0
+    let (state, effects) = reducer.reduce(moving, .stopSteps(since: at(590), count: 50), now: at(1502))
+    XCTAssertEqual(state, moving)
+    XCTAssertEqual(effects, [])
+    // The next stop is asked for again.
+    XCTAssertEqual(reducer.reduce(moving, .tick, now: at(2401)).1, [.queryStopSteps(since: at(1501))])
+  }
+
+  /// Walking reported only after the MAYBE_PARKED timeout: no step session could run, ask too.
+  func testWalkingReportedAfterTheTimeoutAsksForSteps() {
+    let (waiting, asked) = run(drive() + [(1300, .motion(.walking, startedAt: at(605)))])
+    XCTAssertEqual(waiting.name, "DRIVING")
+    XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
+    XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 200), now: at(1301)).0, .parked(point))
+    XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 3), now: at(1301)).0, .idle)
+  }
+
+  /// A resumed trip lost the answer with its process: not persisted, so it asks again.
+  func testQueryIsNotPersisted() throws {
+    let waiting = run(drive() + [(1500, .tick)]).0
+    let decoded = try JSONDecoder().decode(DetectionState.self, from: JSONEncoder().encode(waiting))
+    XCTAssertEqual(reducer.reduce(decoded, .tick, now: at(1510)).1, [.queryStopSteps(since: at(590))])
+  }
+
+  func testWireFormat() throws {
+    for count in [42, nil] {
+      let record = TraceRecord(time: t0, event: .stopSteps(since: at(-900), count: count))
+      XCTAssertEqual(try TraceFormat.decodeLines(TraceFormat.encodeLine(record)), [record])
+    }
+  }
+}
+
 // MARK: - Trace fixtures
 
 final class StopScenarioTraceTests: XCTestCase {

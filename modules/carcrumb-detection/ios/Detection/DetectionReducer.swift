@@ -58,7 +58,12 @@ import Foundation
 ///   (leaving it wakes the app; the field showed no wake at all after unlinked parks). Which
 ///   park is shown as current and the confidence rules are unchanged (store). Its timeout paths
 ///   (Karar A/B, hard cap, stale restore) still write no park, except the MAYBE_PARKED timeout
-///   safety net (`timeoutWalkPark`).
+///   safety net (`timeoutWalkPark`) and the step history (next rule).
+/// - "Yürüme bildirimi gelmezse" (2 Jan 2027): Core Motion may never report the walking, or only
+///   after the MAYBE_PARKED timeout. Before an unlinked trip ends in DRIVING without a park, the
+///   engine is asked once for the steps since the car last moved (`queryStopSteps`); at least
+///   `unlinkedMinSteps` → LOW "Olası park" at the stop point, else no park as before. The trip
+///   stays open at most `stopStepsTimeout` for the answer. Not asked without a pedometer.
 /// - The geofence only changes with a new park (Karar D): one monitored condition, owned by the
 ///   most recent park, high or low. The reducer never clears it.
 /// - "Başlangıç noktası" (22 Dec 2026): MAYBE_DRIVING entered from PARKED carries that park
@@ -280,12 +285,21 @@ public struct DetectionReducer: Sendable {
         // only a good fix at driving speed (split) or a park ends it.
         trip.stopEvidence = startEvidence(trip, walkingSince: transition, now: now)
         // The walking start may lie in the past: the weak-GPS rule and the timeout count from it.
-        return evaluateMaybeParked(trip, candidate: candidate, walkingSince: transition, now: now)
+        let result = evaluateMaybeParked(trip, candidate: candidate, walkingSince: transition, now: now)
+        // Reported after the timeout had already passed: no pedometer session could count yet.
+        if case .idle = result.0, let waiting = awaitStopSteps(trip, now: now) { return waiting }
+        return result
       }
       // `automotive` alone is not movement evidence (idling vibration flips it).
 
     case let .pedometerAvailability(available):
       trip.pedometerAvailable = available
+
+    case let .stopSteps(since, count):
+      // Tolerance: dates pass through JSON in traces.
+      guard let query = trip.stopStepsQuery, !trip.hadCarLink, query.since == trip.lastMovingAt,
+            abs(since.timeIntervalSince(query.since)) < 0.001 else { break }
+      return closeAfterStopSteps(trip, steps: count ?? 0)
 
     case .wake, .tick, .altitude, .steps, .shortTrip:
       // Wake is not movement evidence either (SLC/visit are coarse and fire at standstill);
@@ -323,7 +337,31 @@ public struct DetectionReducer: Sendable {
     let linkLostTimeout = !trip.carLinkConnected && stationaryFor >= config.drivingStationaryTimeout
     let hardTimeout = stationaryFor >= config.drivingHardStationaryTimeout
     guard linkLostTimeout || hardTimeout else { return (.driving(trip), []) }
-    return closeAtStopPoint(trip)
+    return awaitStopSteps(trip, now: now) ?? closeAtStopPoint(trip)
+  }
+
+  /// "Yürüme bildirimi gelmezse": asks for the steps since the car last moved, or keeps waiting
+  /// for them. nil: nothing to wait for (car link, no pedometer, or no answer in time).
+  private func awaitStopSteps(_ trip: Trip, now: Date) -> (DetectionState, [Effect])? {
+    guard !trip.hadCarLink, trip.pedometerAvailable == true else { return nil }
+    var trip = trip
+    trip.stopEvidence = nil
+    if let query = trip.stopStepsQuery, query.since == trip.lastMovingAt {
+      // abs: the clock may be set back meanwhile.
+      guard abs(now.timeIntervalSince(query.askedAt)) < config.stopStepsTimeout else { return nil }
+      return (.driving(trip), [])
+    }
+    trip.stopStepsQuery = StopStepsQuery(since: trip.lastMovingAt, askedAt: now)
+    return (.driving(trip), [.queryStopSteps(since: trip.lastMovingAt)])
+  }
+
+  private func closeAfterStopSteps(_ trip: Trip, steps: Int) -> (DetectionState, [Effect]) {
+    let endedAt = trip.stationarySince
+    // Never a fix taken after the stop: the user has walked away since.
+    guard steps >= config.unlinkedMinSteps,
+          let stop = trip.lastStopFix ?? pickCandidate(trip, transitionAt: endedAt) else { return closeAtStopPoint(trip) }
+    let (point, closing) = closeWithPark(trip, candidate: stop, endedAt: endedAt, forceLow: true)
+    return (.parked(point), [.stopGPS] + closing)
   }
 
   /// Ends a DRIVING trip whose end was not observed (stationary timeouts, stale restore):
@@ -474,7 +512,7 @@ public struct DetectionReducer: Sendable {
         evidence.altitudeBaseline = relativeMeters
       }
 
-    case .wake, .tick, .shortTrip:
+    case .wake, .tick, .shortTrip, .stopSteps:
       break
     }
     trip.stopEvidence = evidence
@@ -526,6 +564,7 @@ public struct DetectionReducer: Sendable {
   private func backToDriving(_ trip: Trip, walkingSince: Date, proven: Bool, now: Date) -> (DetectionState, [Effect]) {
     var trip = trip
     trip.stopEvidence = nil
+    trip.stopStepsQuery = nil // an answer that came in MAYBE_PARKED was ignored: ask again
     if proven {
       // A good fix at vehicle speed: the car moves again, an older exclusion ends here too.
       dropWalkingFixes(from: &trip, since: min(trip.candidateExcludedSince ?? walkingSince, walkingSince))

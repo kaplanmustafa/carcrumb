@@ -243,7 +243,7 @@ public struct ShortTripGate: Sendable {
     case .carLink(connected: true):
       linkSeen = true
       return .reduce
-    case .carLink, .shortTrip:
+    case .carLink, .shortTrip, .stopSteps:
       return .reduce
     case let .location(sample):
       if sample.speed >= config.drivingSpeed { return .reduce } // a normal trip begins

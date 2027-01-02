@@ -108,6 +108,9 @@ public struct DetectionConfig: Equatable, Sendable {
   /// (`Trip.pedometerAvailable == true`). A user sitting in a car (jam, tunnel, drive-through,
   /// bus) whose phone falsely reports walking takes no steps.
   public var unlinkedMinSteps: Int = 10
+  /// "Yürüme bildirimi gelmezse": longest wait in DRIVING for the step history of the stop before
+  /// an unlinked trip ends without a park.
+  public var stopStepsTimeout: TimeInterval = 30
   /// "GPS'siz park": relative altitude change (CMAltimeter, metres) since the first reading in
   /// MAYBE_PARKED that counts as a floor change and confirms the park (low) while GPS is weak.
   public var floorChangeMeters: Double = 2.5
@@ -221,6 +224,9 @@ public struct Trip: Equatable, Sendable {
   /// (poor accuracy). Decided by the first usable fix until `until`, then dropped. Never set
   /// for a short-stop split. Contains the park's coordinates (never in a trace restore).
   public var pendingDeparture: PendingDeparture?
+  /// The step history was asked for (`.queryStopSteps`) and the trip waits for `.stopSteps`.
+  /// Not persisted: the answer would reach another process, so a resumed trip asks again.
+  public var stopStepsQuery: StopStepsQuery? = nil
 
   public init(
     startedAt: Date,
@@ -311,6 +317,17 @@ extension Trip: Codable {
     try c.encodeIfPresent(candidateExcludedSince, forKey: .candidateExcludedSince)
     try c.encodeIfPresent(pedometerAvailable, forKey: .pedometerAvailable)
     try c.encodeIfPresent(pendingDeparture, forKey: .pendingDeparture)
+  }
+}
+
+/// An open `.queryStopSteps`. It is over once the car moved (`since` no longer `lastMovingAt`).
+public struct StopStepsQuery: Equatable, Sendable {
+  public var since: Date
+  public var askedAt: Date
+
+  public init(since: Date, askedAt: Date) {
+    self.since = since
+    self.askedAt = askedAt
   }
 }
 
@@ -570,6 +587,9 @@ public enum DetectionEvent: Equatable, Sendable {
   /// CMPedometer step count since the pedometer started (on only while MAYBE_PARKED, together
   /// with the altitude events). A rising count is walking evidence ("GPS'siz park").
   case steps(count: Int)
+  /// Answer to `.queryStopSteps`: steps from the history since the car last moved. nil: it could
+  /// not be read. Applies only in DRIVING, to the query with the same `since`.
+  case stopSteps(since: Date, count: Int?)
   /// CMPedometer available and authorized ("Adım şartı"). Fed by the engine when it differs
   /// from what the trip believes (before walking reports, wakes and ticks, after a trip begins).
   case pedometerAvailability(available: Bool)
@@ -612,6 +632,9 @@ public enum Effect: Equatable, Codable, Sendable {
   /// and every session of the same stop counts from the same origin.
   case startAltimeter(since: Date)
   case stopAltimeter
+  /// An unlinked trip is about to end without a park because no walking was reported in time:
+  /// read the step history since `since` once and answer with `.stopSteps`.
+  case queryStopSteps(since: Date)
 }
 
 extension Array where Element == Effect {

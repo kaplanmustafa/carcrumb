@@ -396,6 +396,15 @@ export type DecisionLogCode =
    * "Kat tahmini".
    */
   | 'parkElevation'
+  /** parkSkipped…: why a trip ended without a park. Steps after the stop / needed. */
+  | 'parkSkippedTooFewSteps'
+  /** No walking was reported and the steps could not be read. */
+  | 'parkSkippedStepsUnknown'
+  /** Seconds walked / needed. */
+  | 'parkSkippedShortWalk'
+  | 'parkSkippedNoStopPoint'
+  /** The app did not run while the trip ended. */
+  | 'parkSkippedInterrupted'
   | 'shortTripRecorded'
   /** Why the very short trip rule wrote nothing at the timeout (one per timeout). */
   | 'shortTripNoPark'

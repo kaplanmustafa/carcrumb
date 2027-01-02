@@ -166,6 +166,22 @@ final class DecisionLogTests: XCTestCase {
     // The store's results are noted by the engine.
     XCTAssertEqual(codes(maybeParked, .parked(Self.park), effects: [end]), [])
     XCTAssertEqual(codes(maybeDriving, .parked(Self.park), effects: [begin, end]), [])
+    // Ended without a park: why.
+    var counted = trip
+    counted.pedometerAvailable = true
+    counted.stopEvidence = StopEvidence(walkedBefore: 90, stepsSinceWalking: 4)
+    func stop(_ trip: Trip) -> DetectionState {
+      .maybeParked(trip: trip, candidate: Self.fix(at: 0, speed: 0), walkingSince: Self.t0)
+    }
+    XCTAssertEqual(codes(stop(counted), .idle, effects: [end]), [.parkSkippedTooFewSteps])
+    counted.stopEvidence = StopEvidence(walkedBefore: 20, stepsSinceWalking: 40)
+    XCTAssertEqual(codes(stop(counted), .idle, effects: [end]), [.parkSkippedShortWalk])
+    let linked = Trip(startedAt: Self.t0, hadCarLink: true)
+    XCTAssertEqual(codes(.driving(trip), .idle, .stopSteps(since: Self.t0, count: 9), effects: [end]), [.parkSkippedTooFewSteps])
+    XCTAssertEqual(codes(.driving(trip), .idle, .stopSteps(since: Self.t0, count: 10), effects: [end]), [.parkSkippedNoStopPoint])
+    XCTAssertEqual(codes(.driving(trip), .idle, .stopSteps(since: Self.t0, count: nil), effects: [end]), [.parkSkippedStepsUnknown])
+    XCTAssertEqual(codes(.driving(trip), .idle, effects: [end]), [.parkSkippedStepsUnknown])
+    XCTAssertEqual(codes(.driving(linked), .idle, effects: [end]), [.parkSkippedNoStopPoint])
     XCTAssertEqual(codes(maybeDriving, .idle).last, .driveNotConfirmed)
     XCTAssertEqual(codes(maybeDriving, .idle).count, 2)
   }
