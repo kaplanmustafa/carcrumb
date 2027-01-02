@@ -1,8 +1,8 @@
 {
   "en": {
-    "name": "CarCrumb: Find My Parked Car",
+    "name": "CarCrumb",
     "subtitle": "Automatic parking & trip log",
-    "keywords": "garage,vehicle,drive,driving,mileage,location,spot,forget,history,bluetooth,map,locator",
+    "keywords": "garage,vehicle,drive,driving,mileage,location,spot,forget,history,bluetooth,map,locator,car,find",
     "promo": "Never forget where you parked again. CarCrumb saves your trips and parking spot on its own, and your data stays only on your iPhone.",
     "description": [
       "Never forget where you parked. CarCrumb works out on its own when you are driving and when you have parked, and saves your trips and parking spot while your phone stays in your pocket. No extra hardware needed.",
@@ -37,9 +37,9 @@
     ]
   },
   "de": {
-    "name": "CarCrumb: Wo ist mein Auto?",
+    "name": "CarCrumb",
     "subtitle": "Parkplatz & Fahrten merken",
-    "keywords": "parken,parkhaus,wagen,fahrtenbuch,kilometer,standort,finden,vergessen,verlauf,bluetooth,karte",
+    "keywords": "parken,parkhaus,wagen,fahrtenbuch,kilometer,standort,finden,vergessen,verlauf,bluetooth,karte,auto",
     "promo": "Vergiss nie wieder, wo du geparkt hast. CarCrumb speichert Fahrten und Parkplatz von selbst, und deine Daten bleiben nur auf deinem iPhone.",
     "description": [
       "Vergiss nie wieder, wo du geparkt hast. CarCrumb erkennt von selbst, wann du fährst und wann du parkst, und speichert Fahrten und Parkplatz, während dein iPhone in der Tasche bleibt. Zusätzliche Hardware brauchst du nicht.",
@@ -74,7 +74,7 @@
     ]
   },
   "fr": {
-    "name": "CarCrumb : où est ma voiture",
+    "name": "CarCrumb",
     "subtitle": "Parking et trajets auto",
     "keywords": "stationnement,garage,garer,place,conduite,kilomètres,position,retrouver,historique,bluetooth,carte",
     "promo": "N’oubliez plus jamais où vous êtes garé. CarCrumb enregistre seul vos trajets et votre place, et vos données restent uniquement sur votre iPhone.",
@@ -111,7 +111,7 @@
     ]
   },
   "es": {
-    "name": "CarCrumb: ¿Dónde aparqué?",
+    "name": "CarCrumb",
     "subtitle": "Parking y viajes automáticos",
     "keywords": "coche,aparcamiento,garaje,estacionar,carro,conducir,kilómetros,ubicación,historial,bluetooth,mapa",
     "promo": "No vuelvas a olvidar dónde aparcaste. CarCrumb guarda solo tus viajes y tu aparcamiento, y tus datos se quedan solo en tu iPhone.",
@@ -148,9 +148,9 @@
     ]
   },
   "it": {
-    "name": "CarCrumb: Dov'è la mia auto",
+    "name": "CarCrumb",
     "subtitle": "Parcheggio e viaggi automatici",
-    "keywords": "macchina,garage,posto,guida,chilometri,posizione,trova,dimenticare,cronologia,bluetooth,mappa",
+    "keywords": "macchina,garage,posto,guida,chilometri,posizione,trova,dimenticare,cronologia,bluetooth,mappa,auto",
     "promo": "Non dimenticare più dove hai parcheggiato. CarCrumb salva da solo viaggi e parcheggio, e i tuoi dati restano solo sul tuo iPhone.",
     "description": [
       "Non dimenticare dove hai parcheggiato. CarCrumb capisce da solo quando guidi e quando parcheggi, e salva viaggi e parcheggio mentre l'iPhone resta in tasca. Non serve alcun dispositivo aggiuntivo.",
@@ -185,7 +185,7 @@
     ]
   },
   "pt-BR": {
-    "name": "CarCrumb: Onde estacionei?",
+    "name": "CarCrumb",
     "subtitle": "Vaga e viagens automáticas",
     "keywords": "carro,estacionamento,garagem,veículo,dirigir,km,localização,achar,histórico,bluetooth,mapa",
     "promo": "Nunca mais esqueça onde estacionou. O CarCrumb salva sozinho suas viagens e sua vaga, e seus dados ficam só no seu iPhone.",
@@ -222,7 +222,7 @@
     ]
   },
   "ar": {
-    "name": "CarCrumb: أين سيارتي؟",
+    "name": "CarCrumb",
     "subtitle": "حفظ الموقف والرحلات تلقائيًا",
     "keywords": "موقف,كراج,قيادة,ركن,مكان,خريطة,موقع,سجل,نسيان,bluetooth",
     "promo": "لن تنسى مكان ركن سيارتك بعد الآن. يحفظ CarCrumb رحلاتك ومكان الركن من تلقاء نفسه، وتبقى بياناتك على iPhone فقط.",
@@ -259,7 +259,7 @@
     ]
   },
   "ja": {
-    "name": "CarCrumb: 駐車場所を自動記録",
+    "name": "CarCrumb",
     "subtitle": "車の位置とドライブ履歴を自動保存",
     "keywords": "駐車場,車,どこ,運転,走行距離,地図,立体駐車場,忘れ,bluetooth",
     "promo": "車をどこに停めたか、もう忘れません。CarCrumbが移動と駐車位置を自動で記録。データはiPhoneの中だけに保存されます。",
@@ -296,7 +296,7 @@
     ]
   },
   "zh-Hans": {
-    "name": "CarCrumb：我的车停哪了",
+    "name": "CarCrumb",
     "subtitle": "自动记录停车位置与行程",
     "keywords": "停车场,找车,车库,汽车,驾驶,里程,地图,定位,轨迹,忘记,蓝牙",
     "promo": "再也不会忘记车停在哪里。CarCrumb 自动保存行程和停车位置，数据只留在你的 iPhone 上。",
