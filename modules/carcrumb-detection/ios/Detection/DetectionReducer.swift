@@ -366,11 +366,18 @@ public struct DetectionReducer: Sendable {
   private func closeAfterStopSteps(_ trip: Trip, steps: Int) -> (DetectionState, [Effect]) {
     let endedAt = trip.stationarySince
     // Nobody reported the walking, so `lastStopFix` may be where the user stood still later. It
-    // counts only near the last fix from before the stop; without such a fix there is no park.
-    guard steps >= config.unlinkedMinSteps,
-          let before = pickCandidate(trip, transitionAt: endedAt), before.timestamp <= endedAt
-    else { return closeAtStopPoint(trip) }
-    let stop = trip.lastStopFix.flatMap { $0.distance(to: before) < config.parkConfirmDistance ? $0 : nil } ?? before
+    // counts only if taken soon after the stop or near the last fix from before it. Older fixes
+    // than `bufferWindow` (GPS lost long before the stop) are not where the car is.
+    let oldest = endedAt.addingTimeInterval(-config.bufferWindow)
+    let before = pickCandidate(trip, transitionAt: endedAt).flatMap {
+      $0.timestamp >= oldest && $0.timestamp <= endedAt ? $0 : nil
+    }
+    let atStop = trip.lastStopFix.flatMap { fix -> LocationSample? in
+      guard fix.timestamp >= oldest else { return nil }
+      if fix.timestamp <= endedAt.addingTimeInterval(config.stopFixMaxDelay) { return fix }
+      return before.map { fix.distance(to: $0) < config.parkConfirmDistance } == true ? fix : nil
+    }
+    guard steps >= config.unlinkedMinSteps, let stop = atStop ?? before else { return closeAtStopPoint(trip) }
     let (point, closing) = closeWithPark(trip, candidate: stop, endedAt: endedAt, forceLow: true)
     return (.parked(point), [.stopGPS] + closing)
   }

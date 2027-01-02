@@ -1240,6 +1240,32 @@ final class StopStepsTests: StopRulesTestCase {
     XCTAssertTrue(effects.contains(.endTrip(status: .uncertain, endedAt: at(593))))
   }
 
+  /// GPS was poor just before the stop and good right after it: the standing car's own fix counts.
+  func testGoodFixRightAfterTheStopWins() {
+    let parked = sample(41.0, -40.0, speed: 0, at: 605)
+    func waiting(lastGood: TimeInterval, stopFix: Bool) -> DetectionState {
+      var events: [(TimeInterval, DetectionEvent)] = [
+        (0, .wake(.significantLocationChange)),
+        (lastGood, .location(sample(41.002, -40.0, speed: 12, at: lastGood))),
+        (590, .location(sample(41.0005, -40.0, speed: 8, at: 590, accuracy: 35))),
+        (600, .location(sample(41.0, -40.0, speed: 0, at: 600, accuracy: 30))),
+        (604, .pedometerAvailability(available: true)),
+      ]
+      if stopFix { events.append((605, .location(parked))) }
+      // Later fixes push the ones from the stop out of the buffer.
+      events.append((700, .location(sample(41.0, -40.0, speed: -1, at: 700, accuracy: 60))))
+      return run(events + [(1500, .tick)]).0
+    }
+    func answer(_ state: DetectionState) -> DetectionState {
+      reducer.reduce(state, .stopSteps(since: at(590), count: 50), now: at(1501)).0
+    }
+    let point = ParkPoint(location: parked, confidence: .low, parkedAt: at(605))
+    XCTAssertEqual(answer(waiting(lastGood: 585, stopFix: true)), .parked(point))
+    XCTAssertEqual(answer(waiting(lastGood: 100, stopFix: true)), .parked(point))
+    // The only known fix is minutes older than the stop: no park.
+    XCTAssertEqual(answer(waiting(lastGood: 100, stopFix: false)), .idle)
+  }
+
   /// Indoor car park: the last fix is from the entrance, then GPS is gone.
   func testIndoorCarParkParksAtTheLastFix() {
     let entrance = sample(41.0, -40.0, speed: 3, at: 590)

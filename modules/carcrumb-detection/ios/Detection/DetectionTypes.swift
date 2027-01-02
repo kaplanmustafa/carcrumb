@@ -111,6 +111,9 @@ public struct DetectionConfig: Equatable, Sendable {
   /// "Yürüme bildirimi gelmezse": longest wait in DRIVING for the step history of the stop before
   /// an unlinked trip ends without a park.
   public var stopStepsTimeout: TimeInterval = 30
+  /// "Yürüme bildirimi gelmezse": a fix taken up to this long after the car stopped is still the
+  /// car (about `parkConfirmDistance` of walking).
+  public var stopFixMaxDelay: TimeInterval = 30
   /// "GPS'siz park": relative altitude change (CMAltimeter, metres) since the first reading in
   /// MAYBE_PARKED that counts as a floor change and confirms the park (low) while GPS is weak.
   public var floorChangeMeters: Double = 2.5
