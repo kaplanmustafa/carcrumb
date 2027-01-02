@@ -706,15 +706,18 @@ final class ShortStopTests: StopRulesTestCase {
     XCTAssertEqual(fx.last, .beginTrip(startedAt: at(850), startPoint: startAtStop(at: 850)))
   }
 
-  /// Finding 1: a single noisy fix at "driving speed" (80 m accuracy indoors) never splits, by
-  /// either path; the qualified stop stays pending and the next good fast fix splits.
+  /// Finding 1: noisy fixes at "driving speed" (80 m accuracy indoors) never split, by either
+  /// path; the qualified stop stays pending and the next good fast fix splits. A single one does
+  /// not even end the stop check (2 Jan 2027), two in a row go back to the trip.
   func testNoisyFastFixDoesNotSplit() {
     let noisy = sample(41.0003, -40.0, speed: 6, at: 870, accuracy: 80)
-    let (direct, directFx) = run(stopWithWalking() + [(870, .location(noisy))])
+    XCTAssertEqual(run(stopWithWalking() + [(870, .location(noisy))]).0.name, "MAYBE_PARKED")
+    let again = sample(41.0003, -40.0, speed: 6, at: 871, accuracy: 80)
+    let (direct, directFx) = run(stopWithWalking() + [(870, .location(noisy)), (871, .location(again))])
     guard case let .driving(directTrip) = direct else { return XCTFail("got \(direct.name)") }
     XCTAssertEqual(tripStarts(directFx), [t0])
     XCTAssertFalse(hasEndTrip(directFx))
-    XCTAssertEqual(directTrip.pendingStop, PendingStop(candidate: stop, walkingSince: at(605), endedAt: at(870)))
+    XCTAssertEqual(directTrip.pendingStop, PendingStop(candidate: stop, walkingSince: at(605), endedAt: at(871)))
 
     let viaAutomotive = stopWithWalking() + [
       (850, .motion(.automotive, startedAt: at(845))),
@@ -1293,6 +1296,42 @@ final class StopStepsTests: StopRulesTestCase {
     ])
     XCTAssertEqual(asked.last, .queryStopSteps(since: at(590)))
     XCTAssertEqual(reducer.reduce(waiting, .stopSteps(since: at(590), count: 200), now: at(1501)).0, .parked(point))
+  }
+
+  /// While the stop is being judged: the park is still confirmed, at the car.
+  func testLoneNoisyFastFixKeepsTheStopCheck() {
+    let (state, _) = run(driveToStop() + [
+      (605, .motion(.walking)),
+      (620, .location(sample(41.0002, -40.0, speed: 6, at: 620, accuracy: 60))),
+      (680, .location(sample(41.0006, -40.0, speed: 1, at: 680))),
+    ])
+    guard case let .parked(park) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(park.location, stop)
+  }
+
+  /// Between the standstill and a late walking start: the park point is the car, not the walker.
+  func testLoneNoisyFastFixDoesNotHideTheStandstill() {
+    let (state, _) = run(driveToStop() + [
+      (603, .location(sample(41.0, -40.0, speed: 6, at: 603, accuracy: 60))),
+      (604, .location(sample(41.0002, -40.0, speed: 1.2, at: 604))),
+      (606, .motion(.walking)),
+      (680, .location(sample(41.0006, -40.0, speed: 1, at: 680))),
+    ])
+    guard case let .parked(park) = state else { return XCTFail("got \(state.name)") }
+    XCTAssertEqual(park.location, stop)
+  }
+
+  /// The same noisy fix twice is still one fix; a fix without speed in between does not matter.
+  func testWhatBacksANoisyFastFix() {
+    let first = sample(41.001, -40.0, speed: 6, at: 700, accuracy: 60)
+    let unknown = sample(41.001, -40.0, speed: -1, at: 701, accuracy: 60)
+    let second = sample(41.0011, -40.0, speed: 6, at: 702, accuracy: 60)
+    let cases: [([LocationSample], TimeInterval)] = [([first, first], 590), ([first, unknown, second], 702)]
+    for (fixes, movedAt) in cases {
+      let events = fixes.map { ($0.timestamp.timeIntervalSince(t0), DetectionEvent.location($0)) }
+      guard case let .driving(trip) = run(drive() + events).0 else { return XCTFail("not driving") }
+      XCTAssertEqual(trip.lastMovingAt, at(movedAt))
+    }
   }
 
   /// Poor GPS in a real drive: two fast fixes in a row are movement, so is a single good one.

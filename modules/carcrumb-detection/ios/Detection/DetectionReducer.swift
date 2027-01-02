@@ -457,7 +457,8 @@ public struct DetectionReducer: Sendable {
       // The user is walking: fixes may be pedestrian standstills, so they never update the
       // stop point here (only driving speed resets it).
       ingest(sample, into: &trip, now: now, trackStop: false)
-      if sample.speed >= config.drivingSpeed {
+      // A lone noisy fast fix is no movement: the stop is still being judged.
+      if sample.speed >= config.drivingSpeed, !isLoneNoisyFix(sample, among: trip.buffer) {
         trip.stopEvidence = evidence
         // Only a good fix splits (a single noisy indoor fix at "driving speed" must not end
         // the trip). An earlier qualified stop that is still pending takes precedence.
@@ -813,9 +814,8 @@ public struct DetectionReducer: Sendable {
 
   /// Appends a fix and updates the movement / stop bookkeeping.
   private func ingest(_ sample: LocationSample, into trip: inout Trip, now: Date, trackStop: Bool = true) {
-    let previous = trip.buffer.last
     append(sample, to: &trip)
-    if isLoneNoisyFix(sample, after: previous) { return }
+    if isLoneNoisyFix(sample, among: trip.buffer) { return }
     let standstill = isStandstillFix(sample)
     defer { if !standstill { trip.lastApproachFix = sample } }
 
@@ -866,13 +866,15 @@ public struct DetectionReducer: Sendable {
     isGoodFix(s) && s.speed >= 0 && s.speed <= config.stoppedSpeed
   }
 
-  /// Vehicle speed with poor accuracy, not backed by a fast fix just before it: a phone indoors
-  /// reports such fixes. Neither movement nor a stop. In a real drive with poor GPS the next
-  /// fix (~1 s later) already counts.
-  func isLoneNoisyFix(_ s: LocationSample, after previous: LocationSample?) -> Bool {
+  /// Vehicle speed with poor accuracy, not backed by a fast fix shortly before it: a phone
+  /// indoors reports such fixes. Neither movement nor a stop. In a real drive with poor GPS the
+  /// next fix (~1 s later) already counts. The same fix delivered twice does not back itself.
+  func isLoneNoisyFix(_ s: LocationSample, among fixes: [LocationSample]) -> Bool {
     guard isVehicleSpeed(s), !isGoodFix(s) else { return false }
-    guard let previous, isVehicleSpeed(previous) else { return true }
-    return abs(s.timestamp.timeIntervalSince(previous.timestamp)) > config.noisyMovementWindow
+    return !fixes.contains {
+      let gap = s.timestamp.timeIntervalSince($0.timestamp)
+      return isVehicleSpeed($0) && gap > 0 && gap <= config.noisyMovementWindow
+    }
   }
 
   /// Faster than walking: the fix was taken in a moving vehicle.
@@ -916,11 +918,12 @@ public struct DetectionReducer: Sendable {
 
   /// The newest good standstill fix of the stop that `last` (the newest good fix) belongs to.
   /// Core Motion may date the walking start a few steps late, so `last` can already be a
-  /// pedestrian's fix. nil when the vehicle moved after the standstill (any accuracy), or when it
+  /// pedestrian's fix. nil when the vehicle moved after the standstill (a lone noisy fix is no movement), or when it
   /// is `parkConfirmDistance` or more from `last`: then it may be an earlier stop (red light
   /// before a slow car park ramp).
   private func standstillFix(in fixes: [LocationSample], near last: LocationSample) -> LocationSample? {
     for fix in fixes.reversed() {
+      if isLoneNoisyFix(fix, among: fixes) { continue }
       if isVehicleSpeed(fix) { return nil }
       if isStandstillFix(fix) { return fix.distance(to: last) < config.parkConfirmDistance ? fix : nil }
     }
